@@ -1,0 +1,8 @@
+[
+  { "id": "blue", "label": "Blue", "hex": "#1a73e8" },
+  { "id": "teal", "label": "Teal", "hex": "#00897b" },
+  { "id": "green", "label": "Green", "hex": "#188038" },
+  { "id": "amber", "label": "Amber", "hex": "#e37400" },
+  { "id": "purple", "label": "Purple", "hex": "#8430ce" },
+  { "id": "rose", "label": "Rose", "hex": "#d01884" }
+]

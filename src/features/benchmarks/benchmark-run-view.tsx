@@ -1,0 +1,814 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  DataList,
+  EmptyState,
+  Icon,
+  Select,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  useSnackbar,
+  type Column,
+  type Tone,
+} from "@/components/ui";
+import { ErrorState } from "@/components/error-state";
+import { PageHeader } from "@/components/page-header";
+import {
+  useBenchCompare,
+  useBenchControl,
+  useBenchExport,
+  useBenchItems,
+  useBenchReport,
+  useBenchRun,
+  useCloneBenchRun,
+  useStepBenchRun,
+} from "@/lib/api/queries";
+import type {
+  BenchCandidate,
+  BenchCandidateSummary,
+  BenchItem,
+  BenchPairwise,
+  BenchRun,
+  BenchRunStatus,
+} from "@/lib/api/schemas";
+import { formatCost, formatDate, formatLatency, formatNumber, formatPercent, formatTime } from "@/lib/utils/format";
+import { candidateKey, candidateLabel, formatPicoUsd, STATUS_LABEL, STATUS_TONE } from "./shared";
+
+const STATE_TONE: Record<BenchItem["state"], Tone> = {
+  pending: "neutral",
+  leased: "primary",
+  done: "success",
+  failed: "error",
+  skipped: "warning",
+};
+
+export function BenchmarkRunView({ id }: { id: string }) {
+  const router = useRouter();
+  const { show } = useSnackbar();
+  const detail = useBenchRun(id);
+
+  const status = detail.data?.run.status ?? "ready";
+  const run = detail.data?.run;
+  const counts = detail.data?.counts;
+  const progress = detail.data?.progressPct ?? 0;
+  // With a queue consumer the tab must not drive the run: the consumer steps and
+  // finalizes, and this view just polls for progress.
+  const queueDriven = detail.data?.driver === "queue";
+
+  const { mutate: stepNow } = useStepBenchRun(id);
+  const stepRef = useRef(false);
+  useEffect(() => {
+    if (status !== "running" || queueDriven) return;
+    const timer = window.setInterval(() => {
+      if (stepRef.current) return;
+      stepRef.current = true;
+      stepNow(undefined, { onSettled: () => (stepRef.current = false) });
+    }, 1_200);
+    return () => window.clearInterval(timer);
+  }, [status, queueDriven, stepNow]);
+
+  const { mutate: finalizeNow } = useBenchControl(id, "finalize");
+  const finalizeRef = useRef(false);
+  useEffect(() => {
+    if (status !== "finalizing" || queueDriven) return;
+    // Finalization is chunked for large head-to-head suites, so keep asking
+    // until the run completes instead of calling it once.
+    const timer = window.setInterval(() => {
+      if (finalizeRef.current) return;
+      finalizeRef.current = true;
+      finalizeNow(undefined, { onSettled: () => (finalizeRef.current = false) });
+    }, 1_500);
+    return () => window.clearInterval(timer);
+  }, [status, queueDriven, finalizeNow]);
+
+  const { mutate: start, isPending: starting } = useBenchControl(id, "start");
+  const { mutate: pause, isPending: pausing } = useBenchControl(id, "pause");
+  const { mutate: resume, isPending: resuming } = useBenchControl(id, "resume");
+  const { mutate: cancel, isPending: cancelling } = useBenchControl(id, "cancel");
+  const { mutate: clone, isPending: cloning } = useCloneBenchRun(id);
+
+  const cloneRun = () =>
+    clone(undefined, {
+      onSuccess: (next) => router.push(`/dashboard/benchmarks/${next.id}`),
+      onError: (error) => show({ message: error.message }),
+    });
+
+  if (detail.isError && !detail.data) {
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} title="Couldn't load this benchmark" />;
+  }
+
+  if (!run || !counts) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-24" />
+        <Skeleton className="h-72" />
+      </div>
+    );
+  }
+
+  const terminal = status === "completed" || status === "cancelled" || status === "failed";
+  const candidates = run.config.candidates;
+
+  return (
+    <div>
+      <PageHeader
+        description={`${run.suiteName} · ${candidates.length} candidates · run ${run.id}`}
+        actions={
+          <>
+            {status === "ready" ? (
+              <Button icon="play_arrow" loading={starting} onClick={() => start(undefined)}>
+                Start
+              </Button>
+            ) : null}
+            {status === "running" ? (
+              <Button variant="tonal" icon="pause" loading={pausing} onClick={() => pause(undefined)}>
+                Pause
+              </Button>
+            ) : null}
+            {status === "paused" ? (
+              <Button icon="play_arrow" loading={resuming} onClick={() => resume(undefined)}>
+                Resume
+              </Button>
+            ) : null}
+            {terminal ? (
+              <Button icon="replay" loading={cloning} onClick={cloneRun}>
+                Run again
+              </Button>
+            ) : (
+              <Button variant="text" icon="content_copy" loading={cloning} onClick={cloneRun}>
+                Clone
+              </Button>
+            )}
+            {!terminal ? (
+              <Button variant="text" icon="stop_circle" className="text-error" loading={cancelling} onClick={() => cancel(undefined)}>
+                Cancel
+              </Button>
+            ) : null}
+            <Link href="/dashboard/benchmarks">
+              <Button variant="text" icon="arrow_back">
+                All benchmarks
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <Card variant="outlined" className="mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge>
+          <span className="type-body-medium text-on-surface">{run.suiteName}</span>
+          {run.stoppedAtBudget ? <Badge tone="warning">Stopped at the spending limit</Badge> : null}
+          {run.summary?.lowSample ? <Badge tone="warning">Low sample</Badge> : null}
+          {queueDriven && !terminal ? <Badge tone="neutral">Queue-driven</Badge> : null}
+          <span className="ml-auto type-body-medium tabular-nums text-on-surface">
+            {formatPicoUsd(run.spendPico)} <span className="text-on-surface-variant">of {formatCost(run.config.budgetUsd)}</span>
+          </span>
+        </div>
+
+        <div className="mt-3">
+          <div
+            className="h-2 overflow-hidden rounded-pill bg-surface-container-highest"
+            role="progressbar"
+            aria-label="Benchmark progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
+            <div className="h-full rounded-pill bg-primary transition-[width] duration-500" style={{ width: `${progress}%` }} />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 type-label-medium text-on-surface-variant">
+            <span>{formatPercent(progress / 100)} complete</span>
+            <span>{formatNumber(counts.done)} done</span>
+            <span>{formatNumber(counts.failed)} failed</span>
+            <span>{formatNumber(counts.skipped)} skipped</span>
+            <span>{formatNumber(counts.pending + counts.leased)} pending</span>
+          </div>
+        </div>
+
+        {run.error ? (
+          <p role="alert" className="mt-3 rounded-field bg-error-container px-3 py-2 type-body-medium text-on-error-container">
+            {run.error}
+          </p>
+        ) : null}
+      </Card>
+
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="tasks">Tasks</TabsTrigger>
+          <TabsTrigger value="setup">Setup</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview">
+          <OverviewTab id={id} run={run} status={status} />
+        </TabsContent>
+        <TabsContent value="tasks">
+          <TasksTab id={id} candidates={candidates} />
+        </TabsContent>
+        <TabsContent value="setup">
+          <SetupTab id={id} run={run} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/**
+ * Head-to-head verdict for a pairwise run. "Clearly better" is only used when
+ * the exact sign test is under 0.05; otherwise the copy says there is no clear
+ * difference, the same rule the pass/fail comparison follows.
+ */
+function HeadToHead({ pairwise }: { pairwise: BenchPairwise }) {
+  const clear = pairwise.pValue < 0.05 && pairwise.firstWins !== pairwise.secondWins;
+  const winner = pairwise.firstWins > pairwise.secondWins ? pairwise.first : pairwise.second;
+  const loser = winner.key === pairwise.first.key ? pairwise.second : pairwise.first;
+  const sentence = clear
+    ? `${winner.label} was clearly better: ${formatNumber(Math.max(pairwise.firstWins, pairwise.secondWins))} tasks won to ${formatNumber(Math.min(pairwise.firstWins, pairwise.secondWins))}.`
+    : `No clear difference between ${pairwise.first.label} and ${pairwise.second.label} across ${formatNumber(pairwise.judged)} judged tasks.`;
+
+  return (
+    <Card variant="outlined">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon name="compare_arrows" size={20} className="text-primary" />
+        <h2 className="type-title-medium text-on-surface">Head-to-head</h2>
+        <Badge tone={clear ? "success" : "neutral"}>{clear ? "Clear difference" : "No clear difference"}</Badge>
+        <span className="type-label-medium text-on-surface-variant">
+          {formatNumber(pairwise.judged)} judged tasks
+        </span>
+      </div>
+      <p className="mt-2 type-body-large text-on-surface">{sentence}</p>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[pairwise.first, pairwise.second].map((candidate) => {
+          const wins = candidate.key === pairwise.first.key ? pairwise.firstWins : pairwise.secondWins;
+          return (
+            <div key={candidate.key}>
+              <p className="type-label-medium text-on-surface-variant">{candidate.label}</p>
+              <p className="type-title-medium tabular-nums text-on-surface">{formatNumber(wins)} wins</p>
+            </div>
+          );
+        })}
+        <div>
+          <p className="type-label-medium text-on-surface-variant">Ties</p>
+          <p className="type-title-medium tabular-nums text-on-surface">{formatNumber(pairwise.ties)}</p>
+        </div>
+        <div>
+          <p className="type-label-medium text-on-surface-variant">Adjusted p-value</p>
+          <p className="type-title-medium tabular-nums text-on-surface">{pairwise.pValue.toFixed(3)}</p>
+        </div>
+      </div>
+      <p className="mt-3 type-label-medium text-on-surface-variant">
+        An AI grader picked a winner in both presentation orders; a split decision counts as a tie.
+        {pairwise.errors > 0 ? ` ${formatNumber(pairwise.errors)} tasks could not be judged.` : ""}
+        {pairwise.skipped > 0
+          ? ` ${formatNumber(pairwise.skipped)} tasks were not judged because the spending limit was reached.`
+          : ""}
+        {clear ? "" : ` Neither model is claimed to beat ${loser.label} here.`}
+      </p>
+    </Card>
+  );
+}
+
+function OverviewTab({ id, run, status }: { id: string; run: BenchRun; status: BenchRunStatus }) {
+  const summary = run.summary;
+
+  const ranked = useMemo(
+    () =>
+      summary
+        ? [...summary.candidates].sort((a, b) => {
+            const aScore = a.score ?? -1;
+            const bScore = b.score ?? -1;
+            if (bScore !== aScore) return bScore - aScore;
+            return a.costPer1kTasksPico - b.costPer1kTasksPico;
+          })
+        : [],
+    [summary],
+  );
+
+  const columns: Column<BenchCandidateSummary>[] = [
+    {
+      key: "candidate",
+      header: "Candidate",
+      width: "flex-[2]",
+      cell: (candidate) => (
+        <div className="min-w-0">
+          <p className="truncate type-body-medium text-on-surface">{candidate.label}</p>
+          <p className="truncate type-label-medium text-on-surface-variant">
+            {candidate.candidateKey}
+            {candidate.bestValue ? " · best value" : ""}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "score",
+      header: "Score",
+      width: "w-20",
+      align: "end",
+      cell: (candidate) => (
+        <span className="type-body-medium tabular-nums text-on-surface">
+          {candidate.score === null ? "—" : formatPercent(candidate.score)}
+        </span>
+      ),
+    },
+    {
+      key: "pass",
+      header: "Pass rate",
+      width: "w-24",
+      align: "end",
+      hideBelow: "sm",
+      cell: (candidate) => (
+        <span className="type-body-medium tabular-nums text-on-surface-variant">
+          {candidate.passRate === null ? "—" : formatPercent(candidate.passRate)}
+        </span>
+      ),
+    },
+    {
+      key: "cost",
+      header: "Cost / 1k",
+      width: "w-28",
+      align: "end",
+      cell: (candidate) => (
+        <span className="type-body-medium tabular-nums text-on-surface">{formatPicoUsd(candidate.costPer1kTasksPico)}</span>
+      ),
+    },
+    {
+      key: "latency",
+      header: "Latency",
+      width: "w-24",
+      align: "end",
+      hideBelow: "md",
+      cell: (candidate) => (
+        <span className="type-body-medium tabular-nums text-on-surface-variant">
+          {candidate.totalMedianMs === null ? "—" : formatLatency(candidate.totalMedianMs)}
+        </span>
+      ),
+    },
+    {
+      key: "errors",
+      header: "Errors",
+      width: "w-20",
+      align: "end",
+      hideBelow: "sm",
+      cell: (candidate) => (
+        <span className="type-body-medium tabular-nums text-on-surface-variant">{formatPercent(candidate.errorRate)}</span>
+      ),
+    },
+  ];
+
+  const scored = ranked.filter((candidate) => candidate.score !== null);
+  const first = scored[0]?.candidateKey ?? "";
+  const second = scored[1]?.candidateKey ?? "";
+  const comparison = useBenchCompare(id, first, second, Boolean(first && second));
+
+  const router = summary?.candidates.find((candidate) => candidate.candidateKey.startsWith("router:"));
+  const baseline = summary?.candidates
+    .filter((candidate) => candidate.candidateKey.startsWith("model:"))
+    .sort((a, b) => b.costPer1kTasksPico - a.costPer1kTasksPico)[0];
+  const report = useBenchReport(id, router?.candidateKey ?? "", baseline?.candidateKey ?? "", Boolean(router && baseline));
+
+  const points = (summary?.candidates ?? [])
+    .filter((candidate) => candidate.score !== null)
+    .map((candidate) => ({
+      id: candidate.candidateKey,
+      label: candidate.label,
+      score: candidate.score!,
+      costPico: candidate.costPer1kTasksPico,
+    }));
+
+  if (!summary) {
+    return (
+      <Card variant="outlined">
+        <EmptyState
+          icon="hourglass_empty"
+          title={status === "running" ? "Collecting results" : "No results yet"}
+          description={
+            status === "running"
+              ? "Scores, costs and the paired comparison appear here as tasks finish."
+              : "Start the run to collect results. The summary is written when the run finishes."
+          }
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="neutral">{formatNumber(summary.tasks)} tasks</Badge>
+        <Badge tone="neutral">{formatNumber(summary.items)} requests</Badge>
+        <Badge tone="neutral">Energy estimate</Badge>
+        {summary.stoppedAtBudget ? <Badge tone="warning">Stopped at the spending limit</Badge> : null}
+      </div>
+      <p className="type-body-medium text-on-surface-variant">{summary.sampleNote}</p>
+
+      <div className="rounded-card border border-outline-variant bg-surface-container-lowest">
+        <DataList
+          label="Leaderboard"
+          rows={ranked}
+          columns={columns}
+          getRowKey={(candidate) => candidate.candidateKey}
+          rowLabel={(candidate) => `${candidate.label}, score ${candidate.score === null ? "none" : formatPercent(candidate.score)}`}
+          estimateSize={64}
+          className="h-[320px]"
+        />
+      </div>
+
+      {summary.pairwise ? <HeadToHead pairwise={summary.pairwise} /> : null}
+
+      {!summary.pairwise && comparison.data ? (
+        <Card variant="outlined">
+          <div className="flex flex-wrap items-center gap-2">
+            <Icon name="compare_arrows" size={20} className="text-primary" />
+            <h2 className="type-title-medium text-on-surface">Paired comparison</h2>
+            <Badge tone={comparison.data.clear ? "success" : "neutral"}>
+              {comparison.data.clear ? "Clear difference" : "No clear difference"}
+            </Badge>
+            <span className="type-label-medium text-on-surface-variant">
+              {formatNumber(comparison.data.tasks)} paired tasks
+            </span>
+          </div>
+          <p className="mt-2 type-body-large text-on-surface">{comparison.data.sentence}</p>
+          <p className="mt-1 type-label-medium text-on-surface-variant">
+            Adjusted p-value {comparison.data.adjustedPValue.toFixed(3)} · discordant pairs{" "}
+            {formatNumber(comparison.data.discordant.aOnly)} / {formatNumber(comparison.data.discordant.bOnly)}
+          </p>
+        </Card>
+      ) : null}
+
+      {points.length > 0 ? (
+        <Card variant="outlined">
+          <div className="flex flex-wrap items-center gap-2">
+            <Icon name="scatter_plot" size={20} className="text-primary" />
+            <h2 className="type-title-medium text-on-surface">Quality vs cost</h2>
+          </div>
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            Higher is better and further left is cheaper. Cost is per 1,000 completed tasks.
+          </p>
+          <BenchScatter points={points} />
+        </Card>
+      ) : null}
+
+      {report.data ? (
+        <Card variant="outlined">
+          <div className="flex flex-wrap items-center gap-2">
+            <Icon name="route" size={20} className="text-primary" />
+            <h2 className="type-title-medium text-on-surface">Routing report</h2>
+            <Badge tone="primary">{report.data.routerKey}</Badge>
+            <span className="type-label-medium text-on-surface-variant">baseline {report.data.baselineKey}</span>
+          </div>
+          {report.data.headline ? <p className="mt-2 type-body-large text-on-surface">{report.data.headline}</p> : null}
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <ReportMetric label="Quality retained" value={report.data.qualityRetained === null ? "—" : formatPercent(report.data.qualityRetained)} />
+            <ReportMetric label="Cost saved" value={report.data.costSaved === null ? "—" : formatPercent(report.data.costSaved)} />
+            <ReportMetric label="Routing accuracy" value={report.data.routingAccuracy === null ? "—" : formatPercent(report.data.routingAccuracy)} />
+          </dl>
+          <p className="mt-2 type-label-medium text-on-surface-variant">{report.data.note}</p>
+        </Card>
+      ) : null}
+
+      <Card variant="outlined">
+        <div className="flex flex-wrap items-center gap-2">
+          <Icon name="bolt" size={20} className="text-on-surface-variant" />
+          <h2 className="type-title-medium text-on-surface">Energy</h2>
+          <Badge tone="neutral">Estimate</Badge>
+        </div>
+        <p className="mt-1 type-body-medium text-on-surface-variant">{summary.energy.caveat}</p>
+        <p className="mt-1 type-label-medium text-on-surface-variant">Table {summary.energy.tableVersion}</p>
+      </Card>
+    </div>
+  );
+}
+
+function ReportMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="type-label-medium text-on-surface-variant">{label}</dt>
+      <dd className="type-title-medium tabular-nums text-on-surface">{value}</dd>
+    </div>
+  );
+}
+
+function BenchScatter({ points }: { points: Array<{ id: string; label: string; score: number; costPico: number }> }) {
+  const width = 560;
+  const height = 240;
+  const pad = { left: 48, right: 16, top: 16, bottom: 32 };
+  const maxCost = Math.max(...points.map((point) => point.costPico), 1);
+  const x = (cost: number) => pad.left + (cost / maxCost) * (width - pad.left - pad.right);
+  const y = (score: number) => pad.top + (1 - score) * (height - pad.top - pad.bottom);
+
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`Quality versus cost for ${points.map((point) => point.label).join(", ")}`}
+        className="h-auto w-full min-w-[420px]"
+      >
+        {[0, 0.25, 0.5, 0.75, 1].map((tick) => (
+          <g key={tick}>
+            <line
+              x1={pad.left}
+              x2={width - pad.right}
+              y1={y(tick)}
+              y2={y(tick)}
+              className="stroke-outline-variant"
+              strokeWidth={1}
+            />
+            <text x={pad.left - 8} y={y(tick) + 4} textAnchor="end" className="fill-on-surface-variant text-[10px]">
+              {formatPercent(tick)}
+            </text>
+          </g>
+        ))}
+        <line x1={pad.left} x2={pad.left} y1={pad.top} y2={height - pad.bottom} className="stroke-outline-variant" strokeWidth={1} />
+        <line x1={pad.left} x2={width - pad.right} y1={height - pad.bottom} y2={height - pad.bottom} className="stroke-outline-variant" strokeWidth={1} />
+        <text x={width - pad.right} y={height - 8} textAnchor="end" className="fill-on-surface-variant text-[10px]">
+          Cost per 1k tasks
+        </text>
+        {points.map((point) => {
+          const cx = x(point.costPico);
+          const label = point.label.length > 18 ? `${point.label.slice(0, 17)}…` : point.label;
+          // Flip the label to the left of the dot when it would run past the plot.
+          const flip = cx + 8 + label.length * 6 > width - pad.right;
+          return (
+            <g key={point.id}>
+              <circle cx={cx} cy={y(point.score)} r={5} className="fill-primary">
+                <title>
+                  {point.label}: {formatPercent(point.score)} at {formatPicoUsd(point.costPico)} per 1k tasks
+                </title>
+              </circle>
+              <text
+                x={flip ? cx - 8 : cx + 8}
+                y={y(point.score) + 4}
+                textAnchor={flip ? "end" : "start"}
+                className="fill-on-surface text-[10px]"
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function TasksTab({ id, candidates }: { id: string; candidates: BenchCandidate[] }) {
+  const [filter, setFilter] = useState<"all" | "wrong" | "errors">("all");
+  const [candidate, setCandidate] = useState("all");
+  const items = useBenchItems(id, filter, candidate === "all" ? "" : candidate);
+
+  const options = useMemo(
+    () => [
+      { value: "all", label: "All candidates" },
+      ...candidates.map((entry) => ({ value: candidateKey(entry), label: candidateLabel(entry) })),
+    ],
+    [candidates],
+  );
+
+  const columns: Column<BenchItem>[] = [
+    {
+      key: "task",
+      header: "Task",
+      width: "w-28",
+      cell: (item) => <span className="truncate type-label-medium text-on-surface-variant">{item.taskId}</span>,
+    },
+    {
+      key: "candidate",
+      header: "Candidate",
+      width: "flex-[2]",
+      cell: (item) => <span className="truncate type-body-medium text-on-surface">{candidateLabel(item.candidate)}</span>,
+    },
+    {
+      key: "score",
+      header: "Score",
+      width: "w-20",
+      align: "end",
+      cell: (item) => (
+        <span className="type-body-medium tabular-nums text-on-surface">
+          {item.score === null ? "—" : item.score === 1 ? "Pass" : item.score === 0 ? "Fail" : formatPercent(item.score)}
+        </span>
+      ),
+    },
+    {
+      key: "latency",
+      header: "Latency",
+      width: "w-24",
+      align: "end",
+      hideBelow: "sm",
+      cell: (item) => (
+        <span className="type-body-medium tabular-nums text-on-surface-variant">
+          {item.totalMs === null ? "—" : formatLatency(item.totalMs)}
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      header: "State",
+      width: "w-24",
+      cell: (item) => <Badge tone={STATE_TONE[item.state]}>{item.state}</Badge>,
+    },
+    {
+      key: "error",
+      header: "Error",
+      width: "flex-[2]",
+      hideBelow: "md",
+      cell: (item) => (
+        <span className="truncate type-label-medium text-on-surface-variant" title={item.error ?? undefined}>
+          {item.error ?? "—"}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter tasks">
+          <Chip selected={filter === "all"} onClick={() => setFilter("all")}>
+            All
+          </Chip>
+          <Chip selected={filter === "wrong"} onClick={() => setFilter("wrong")}>
+            Wrong
+          </Chip>
+          <Chip selected={filter === "errors"} onClick={() => setFilter("errors")}>
+            Errors
+          </Chip>
+        </div>
+        <div className="ml-auto w-56">
+          <Select label="Candidate" size="sm" value={candidate} options={options} onValueChange={setCandidate} />
+        </div>
+      </div>
+
+      {items.isError ? (
+        <ErrorState error={items.error} onRetry={() => void items.refetch()} title="Couldn't load task results" />
+      ) : (
+        <div className="rounded-card border border-outline-variant bg-surface-container-lowest">
+          <DataList
+            label="Task results"
+            rows={items.data?.items ?? []}
+            columns={columns}
+            getRowKey={(item) => item.id}
+            rowLabel={(item) => `${item.taskId}, ${candidateLabel(item.candidate)}, ${item.state}`}
+            loading={items.isLoading}
+            estimateSize={56}
+            className="h-[420px]"
+            empty={
+              <EmptyState
+                icon="checklist"
+                title="No results in this view"
+                description={
+                  filter === "all"
+                    ? "Task results appear here as the run executes."
+                    : "Try another filter or wait for more tasks to finish."
+                }
+                action={
+                  filter === "all" ? undefined : (
+                    <Button variant="text" icon="filter_alt_off" onClick={() => setFilter("all")}>
+                      Show all tasks
+                    </Button>
+                  )
+                }
+              />
+            }
+          />
+        </div>
+      )}
+      <p className="type-label-medium text-on-surface-variant">
+        Showing up to 200 matching requests. Scores are judged against the scorer for this task set.
+      </p>
+    </div>
+  );
+}
+
+function SetupTab({ id, run }: { id: string; run: BenchRun }) {
+  const { show } = useSnackbar();
+  const exported = useBenchExport(id);
+  const manifest = run.manifest;
+
+  const download = () => {
+    if (!exported.data) return;
+    const blob = new Blob([JSON.stringify(exported.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `benchmark-${run.id}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    show({ message: "Export downloaded." });
+  };
+
+  const config = run.config;
+
+  return (
+    <div className="space-y-4">
+      <Card variant="outlined">
+        <h2 className="type-title-medium text-on-surface">Run configuration</h2>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <SetupField label="Task set" value={run.suiteName} />
+          <SetupField label="Candidates" value={config.candidates.map(candidateLabel).join(", ")} />
+          <SetupField label="Budget" value={formatCost(config.budgetUsd)} />
+          <SetupField label="Spend" value={formatPicoUsd(run.spendPico)} />
+          <SetupField label="Temperature" value={String(config.temperature)} />
+          <SetupField label="Max tokens" value={formatNumber(config.maxTokens)} />
+          <SetupField label="Repeats" value={String(config.repeats)} />
+          <SetupField label="Concurrency" value={`${config.concurrency} total · ${config.perProviderConcurrency} per provider`} />
+          <SetupField label="Provider pinned" value={config.pinProvider ? "Yes" : "No"} />
+          <SetupField label="Created" value={`${formatDate(run.createdAt)} ${formatTime(run.createdAt)}`} />
+          <SetupField label="Started" value={run.startedAt ? `${formatDate(run.startedAt)} ${formatTime(run.startedAt)}` : "—"} />
+          <SetupField label="Finished" value={run.finishedAt ? `${formatDate(run.finishedAt)} ${formatTime(run.finishedAt)}` : "—"} />
+        </dl>
+      </Card>
+
+      <Card variant="outlined">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="type-title-medium text-on-surface">Manifest</h2>
+          {manifest ? <Badge tone="success">Recorded</Badge> : <Badge tone="neutral">Not started</Badge>}
+        </div>
+        {manifest ? (
+          <div className="mt-3 space-y-3">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <SetupField label="Catalog version" value={manifest.catalogVersion} />
+              <SetupField label="Gateway version" value={manifest.gatewayVersion} />
+              <SetupField label="Policy version" value={manifest.policyVersion ?? "—"} />
+              <SetupField label="Suite hash" value={manifest.suiteHash} />
+              <SetupField label="Config hash" value={manifest.configHash} />
+              <SetupField label="Energy table" value={manifest.energyTableVersion} />
+            </dl>
+            <div>
+              <p className="type-label-large text-on-surface-variant">Endpoints served</p>
+              {Object.keys(manifest.endpointsServed).length === 0 ? (
+                <p className="type-body-medium text-on-surface-variant">No endpoints recorded yet.</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {Object.entries(manifest.endpointsServed).map(([candidate, endpoints]) => (
+                    <li key={candidate} className="type-body-medium text-on-surface">
+                      <span className="text-on-surface-variant">{candidate}:</span> {endpoints.join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            The manifest is written when the run starts, so endpoints served and version hashes are recorded.
+          </p>
+        )}
+      </Card>
+
+      <Card variant="outlined">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="type-title-medium text-on-surface">Export</h2>
+          <Badge tone="neutral">{exported.data ? formatNumber(exported.data.items.length) : "—"} items</Badge>
+        </div>
+        <p className="mt-1 type-body-medium text-on-surface-variant">
+          Download the run, summary, manifest and every task result as JSON. Scores and costs are included.
+        </p>
+        <div className="mt-3">
+          <Button variant="outlined" icon="download" loading={exported.isLoading} disabled={!exported.data} onClick={download}>
+            Download JSON
+          </Button>
+        </div>
+        {exported.isError ? (
+          <p role="alert" className="mt-2 type-body-medium text-error">
+            The export could not be loaded. Try again.
+          </p>
+        ) : null}
+      </Card>
+
+      <Card variant="outlined">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="type-title-medium text-on-surface">Energy</h2>
+          <Badge tone="neutral">Estimate</Badge>
+        </div>
+        {run.summary ? (
+          <p className="mt-1 type-body-medium text-on-surface-variant">{run.summary.energy.caveat}</p>
+        ) : (
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            Energy estimates appear with the summary after the run finishes.
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function SetupField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="type-label-medium text-on-surface-variant">{label}</dt>
+      <dd className="truncate type-body-medium text-on-surface">{value}</dd>
+    </div>
+  );
+}

@@ -1,0 +1,681 @@
+import { z } from "zod";
+import { modelResearchSchema } from "../../../server/catalog/schema";
+
+/**
+ * Wire contract for the Admin API. These schemas are the single source of truth
+ * for the mock handlers today and for the Hono/Zod routes on the gateway later.
+ */
+
+export const runtimeSchema = z.enum(["local", "worker"]);
+export type Runtime = z.infer<typeof runtimeSchema>;
+
+export const capabilitySchema = z.enum(["tools", "vision", "reasoning", "json", "embedding"]);
+export type Capability = z.infer<typeof capabilitySchema>;
+
+export const providerStatusSchema = z.enum(["ready", "degraded", "paused", "missing_key"]);
+export type ProviderStatus = z.infer<typeof providerStatusSchema>;
+
+export const providerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["cloud", "local"]),
+  status: providerStatusSchema,
+  keySet: z.boolean(),
+  keyTail: z.string().nullable(),
+  modelCount: z.number(),
+  docsUrl: z.string().nullable(),
+  secretName: z.string().nullable(),
+  /** Extra catalog detail for exports; absent on older payloads. */
+  baseUrl: z.string().nullable().optional(),
+  dataPolicy: z
+    .object({ trainsOnData: z.boolean().nullable(), retention: z.string(), zdr: z.boolean() })
+    .nullable()
+    .optional(),
+});
+export type Provider = z.infer<typeof providerSchema>;
+
+export const endpointSchema = z.object({
+  id: z.string(),
+  modelId: z.string(),
+  providerId: z.string(),
+  providerName: z.string(),
+  providerModelId: z.string(),
+  contextWindow: z.number(),
+  inputPricePerMTok: z.number(),
+  outputPricePerMTok: z.number(),
+  quantization: z.string().nullable(),
+  status: z.enum(["ready", "degraded", "paused"]),
+  local: z.boolean(),
+  latencyMs: z.number(),
+  /** Extra catalog detail for exports; absent on older payloads. */
+  maxCompletionTokens: z.number().nullable().optional(),
+  cacheReadPricePerMTok: z.number().nullable().optional(),
+  cacheWritePricePerMTok: z.number().nullable().optional(),
+  requestPricePerMTok: z.number().nullable().optional(),
+  supportedParameters: z.array(z.string()).optional(),
+  source: z
+    .object({ name: z.string(), confidence: z.string(), fetchedAt: z.string() })
+    .nullable()
+    .optional(),
+});
+export type Endpoint = z.infer<typeof endpointSchema>;
+
+export const modelSchema = z.object({
+  id: z.string(),
+  author: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  contextWindow: z.number(),
+  maxOutput: z.number().nullable(),
+  capabilities: z.array(capabilitySchema),
+  inputPricePerMTok: z.number(),
+  outputPricePerMTok: z.number(),
+  providerCount: z.number(),
+  ready: z.boolean(),
+  tier: z.enum(["small", "medium", "large"]),
+  releasedAt: z.number(),
+  /** Extra catalog detail for exports; absent on older payloads. */
+  family: z.string().nullable().optional(),
+  modalities: z
+    .object({ input: z.array(z.string()), output: z.array(z.string()) })
+    .nullable()
+    .optional(),
+  openWeights: z.boolean().nullable().optional(),
+  aliases: z.array(z.string()).optional(),
+  research: modelResearchSchema.optional(),
+  publishedPrice: z.object({ input: z.number().nullable(), output: z.number().nullable() }).optional(),
+});
+export type Model = z.infer<typeof modelSchema>;
+
+export const modelPageSchema = z.object({
+  items: z.array(modelSchema),
+  total: z.number(),
+  nextCursor: z.string().nullable(),
+});
+export type ModelPage = z.infer<typeof modelPageSchema>;
+
+/** A complete, self-contained catalog download: every model, provider and endpoint. */
+export const catalogExportSchema = z.object({
+  exportedAt: z.number(),
+  catalogVersion: z.string(),
+  generatedAt: z.number(),
+  source: z.object({
+    name: z.string(),
+    url: z.string(),
+    license: z.string(),
+    attribution: z.string(),
+  }),
+  counts: z.object({
+    providers: z.number(),
+    models: z.number(),
+    endpoints: z.number(),
+  }),
+  providers: z.array(providerSchema),
+  models: z.array(modelSchema),
+  endpoints: z.array(endpointSchema),
+});
+export type CatalogExport = z.infer<typeof catalogExportSchema>;
+
+export const statusSchema = z.object({
+  runtime: runtimeSchema,
+  version: z.string(),
+  catalogVersion: z.string(),
+  catalogUpdatedAt: z.number(),
+  catalogSize: z.number(),
+  health: z.enum(["running", "degraded", "setup_needed"]),
+  authRequired: z.boolean(),
+  adminTokenConfigured: z.boolean(),
+  baseUrl: z.string(),
+});
+export type GatewayStatus = z.infer<typeof statusSchema>;
+
+export const seriesPointSchema = z.object({ t: z.number(), v: z.number() });
+export type SeriesPoint = z.infer<typeof seriesPointSchema>;
+
+export const statsSchema = z.object({
+  range: z.enum(["1h", "24h", "7d"]),
+  requests: z.number(),
+  spendUsd: z.number(),
+  avgLatencyMs: z.number(),
+  errorRate: z.number(),
+  requestSeries: z.array(seriesPointSchema),
+  spendSeries: z.array(seriesPointSchema),
+  latencySeries: z.array(seriesPointSchema),
+});
+export type Stats = z.infer<typeof statsSchema>;
+
+export const tierSchema = z.enum(["small", "medium", "large"]);
+export type Tier = z.infer<typeof tierSchema>;
+
+export const presetSchema = z.enum(["balanced", "cheapest", "fastest", "best_quality", "custom"]);
+export type Preset = z.infer<typeof presetSchema>;
+
+export const conditionSchema = z.enum(["image", "tools", "short", "code", "math", "long"]);
+export type Condition = z.infer<typeof conditionSchema>;
+
+export const targetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("tier"), tier: tierSchema }),
+  z.object({ kind: z.literal("model"), modelId: z.string() }),
+  z.object({ kind: z.literal("chain"), tiers: z.array(tierSchema).min(1) }),
+]);
+export type RoutingTarget = z.infer<typeof targetSchema>;
+
+export const fallbackSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  target: targetSchema,
+});
+export type Fallback = z.infer<typeof fallbackSchema>;
+
+export const ruleSchema = z.object({
+  id: z.string(),
+  when: conditionSchema,
+  target: targetSchema,
+});
+export type Rule = z.infer<typeof ruleSchema>;
+
+export const policySchema = z.object({
+  preset: presetSchema,
+  fallbacks: z.array(fallbackSchema),
+  rules: z.array(ruleSchema),
+  advancedYaml: z.string().nullable(),
+  updatedAt: z.number(),
+});
+export type Policy = z.infer<typeof policySchema>;
+
+export const traceCandidateSchema = z.object({
+  modelId: z.string(),
+  modelName: z.string(),
+  tier: tierSchema,
+  providerId: z.string(),
+  providerName: z.string(),
+  estimatedCostUsd: z.number().nullable(),
+  latencyMs: z.number(),
+  reason: z.string().nullable(),
+});
+export type TraceCandidate = z.infer<typeof traceCandidateSchema>;
+
+export const traceSchema = z.object({
+  id: z.string(),
+  createdAt: z.number(),
+  selected: traceCandidateSchema,
+  fallbacks: z.array(traceCandidateSchema),
+  filtered: z.array(traceCandidateSchema),
+  signals: z.array(z.string()),
+  rulesApplied: z.array(z.string()),
+});
+export type RoutingTrace = z.infer<typeof traceSchema>;
+
+const assessmentAdvice = z.object({ recommended: z.boolean(), reason: z.string() });
+const recommendationSchema = z.object({
+  modelId: z.string(), modelName: z.string(), providerId: z.string(), providerName: z.string(),
+  configured: z.boolean(), estimatedCostUsd: z.number().nullable(),
+  evidence: z.enum(["benchmark", "catalog"]), reasoning: z.array(z.string()), surface: z.enum(["gateway", "native"]),
+});
+export const smartRoutingSchema = z.object({
+  assessment: z.object({
+    task: z.string(), complexity: z.enum(["simple", "moderate", "complex"]), modalities: z.array(z.string()),
+    structuredOutput: z.boolean(), estimatedOutputTokens: z.number(), notes: z.array(z.string()),
+    research: assessmentAdvice, planning: assessmentAdvice, decomposition: assessmentAdvice.extend({ steps: z.array(z.string()) }),
+  }),
+  available: z.array(recommendationSchema), overall: z.array(recommendationSchema), native: z.array(recommendationSchema),
+  notes: z.array(z.string()),
+});
+export type SmartRoutingResult = z.infer<typeof smartRoutingSchema>;
+
+export const MAX_PROMPT_OPTIMIZATION_CHARS = 12_000;
+export const promptOptimizationInputSchema = z.object({
+  prompt: z.string().max(MAX_PROMPT_OPTIMIZATION_CHARS).refine((prompt) => Boolean(prompt.trim()), "Enter a prompt."),
+  inputModalities: z.array(z.enum(["text", "image", "audio", "pdf", "video"])).max(5).optional(),
+  usesTools: z.boolean().optional(),
+  structuredOutput: z.boolean().optional(),
+  max_tokens: z.number().int().min(1).max(1_000_000).optional(),
+}).strict();
+export type PromptOptimizationInput = z.infer<typeof promptOptimizationInputSchema>;
+
+export const promptOptimizationSchema = z.object({
+  optimizedPrompt: z.string(),
+  changes: z.array(z.string()),
+  clarifyingQuestion: z.string().nullable(),
+  source: z.enum(["ollama", "baseline"]),
+  model: z.string().nullable(),
+  notes: z.array(z.string()),
+  original: smartRoutingSchema,
+  optimized: smartRoutingSchema,
+});
+export type PromptOptimization = z.infer<typeof promptOptimizationSchema>;
+
+export const attemptSchema = z.object({
+  providerId: z.string(),
+  providerName: z.string(),
+  modelId: z.string(),
+  outcome: z.enum(["success", "error", "timeout", "skipped"]),
+  at: z.number(),
+  latencyMs: z.number(),
+  reason: z.string().nullable(),
+});
+export type Attempt = z.infer<typeof attemptSchema>;
+
+export const requestSchema = z.object({
+  id: z.string(),
+  at: z.number(),
+  requestedModel: z.string(),
+  servedModel: z.string(),
+  providerId: z.string(),
+  providerName: z.string(),
+  latencyMs: z.number(),
+  promptTokens: z.number(),
+  completionTokens: z.number(),
+  costUsd: z.number(),
+  status: z.enum(["ok", "error"]),
+  retried: z.boolean(),
+  attempts: z.array(attemptSchema),
+  trace: traceSchema.nullable(),
+  prompt: z.string().nullable(),
+  response: z.string().nullable(),
+});
+export type RequestLog = z.infer<typeof requestSchema>;
+
+export const requestPageSchema = z.object({
+  items: z.array(requestSchema),
+  total: z.number(),
+  nextCursor: z.string().nullable(),
+});
+export type RequestPage = z.infer<typeof requestPageSchema>;
+
+export const accessKeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  note: z.string().nullable(),
+  prefix: z.string(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+  /** Optional guardrails from the gateway. The console ignores them for now. */
+  rateLimitPerMin: z.number().nullable().optional(),
+  monthlyCapUsd: z.number().nullable().optional(),
+  revokedAt: z.number().nullable().optional(),
+});
+export type AccessKey = z.infer<typeof accessKeySchema>;
+
+export const createdKeySchema = z.object({
+  key: accessKeySchema,
+  secret: z.string(),
+});
+export type CreatedKey = z.infer<typeof createdKeySchema>;
+
+export const settingsSchema = z.object({
+  keepRequestLog: z.boolean(),
+  storePrompts: z.boolean(),
+  retentionDays: z.union([z.literal(7), z.literal(30), z.literal(90), z.null()]),
+  localAuthEnabled: z.boolean(),
+  /** Backend-only guardrails; optional so existing mock payloads stay valid. */
+  probeEnabled: z.boolean().optional(),
+  probeDailyBudgetUsd: z.number().optional(),
+  codeExecEnabled: z.boolean().optional(),
+  hfTokenSet: z.boolean().optional(),
+  monthlyCapUsd: z.number().nullable().optional(),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+export const sessionSchema = z.object({
+  authenticated: z.boolean(),
+  authRequired: z.boolean(),
+});
+export type Session = z.infer<typeof sessionSchema>;
+
+export const policyVersionSchema = z.object({
+  id: z.string(),
+  createdAt: z.number(),
+  policy: policySchema,
+  note: z.string(),
+});
+export type PolicyVersion = z.infer<typeof policyVersionSchema>;
+
+export const localRuntimeSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  detected: z.boolean(),
+  modelCount: z.number(),
+  baseUrl: z.string(),
+});
+export type LocalRuntime = z.infer<typeof localRuntimeSchema>;
+
+export const providerTestSchema = z.object({
+  ok: z.boolean(),
+  latencyMs: z.number(),
+  message: z.string(),
+});
+export type ProviderTest = z.infer<typeof providerTestSchema>;
+
+export const chatMessageSchema = z.object({
+  role: z.enum(["user", "assistant", "system"]),
+  content: z.string(),
+});
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const chatRequestSchema = z.object({
+  model: z.string(),
+  messages: z.array(chatMessageSchema),
+  systemPrompt: z.string().optional(),
+  temperature: z.number().optional(),
+  maxTokens: z.number().optional(),
+  explain: z.boolean().optional(),
+});
+export type ChatRequest = z.infer<typeof chatRequestSchema>;
+
+/* ------------------------------------------------------------------------ */
+/* Benchmarks                                                               */
+/* ------------------------------------------------------------------------ */
+
+export const benchCandidateSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("model"), modelId: z.string(), providerId: z.string().optional() }),
+  z.object({ kind: z.literal("router"), routerId: z.string() }),
+]);
+export type BenchCandidate = z.infer<typeof benchCandidateSchema>;
+
+export const benchSuiteSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  source: z.enum(["builtin", "upload", "huggingface", "manual"]),
+  license: z.string().optional(),
+  attribution: z.string().optional(),
+  contentHash: z.string(),
+  taskCount: z.number(),
+  createdAt: z.number(),
+});
+export type BenchSuite = z.infer<typeof benchSuiteSchema>;
+
+export const benchTaskSchema = z.object({
+  id: z.string(),
+  suiteId: z.string(),
+  index: z.number(),
+  category: z.enum(["code", "math", "reasoning", "knowledge", "summarization", "general"]),
+  messages: z.array(chatMessageSchema),
+  scorer: z.object({ kind: z.string() }).passthrough(),
+  expected: z.unknown().optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
+export type BenchTask = z.infer<typeof benchTaskSchema>;
+
+export const benchJudgeConfigSchema = z.object({
+  model: z.string(),
+  rubricId: z.string(),
+  allowCandidateJudge: z.boolean().default(false),
+});
+export type BenchJudgeConfig = z.infer<typeof benchJudgeConfigSchema>;
+
+export const benchRunConfigSchema = z.object({
+  suiteId: z.string(),
+  taskLimit: z.number().optional(),
+  sampleSeed: z.number(),
+  candidates: z.array(benchCandidateSchema),
+  pinProvider: z.boolean(),
+  temperature: z.number(),
+  maxTokens: z.number(),
+  repeats: z.number(),
+  concurrency: z.number(),
+  perProviderConcurrency: z.number(),
+  budgetUsd: z.number(),
+  /** `pairwise` grades the two answers head to head at finalization. */
+  mode: z.enum(["score", "pairwise"]).default("score"),
+  judge: benchJudgeConfigSchema.optional(),
+});
+export type BenchRunConfig = z.infer<typeof benchRunConfigSchema>;
+
+export const benchIntervalSchema = z.object({ low: z.number(), high: z.number() });
+
+export const benchCandidateSummarySchema = z.object({
+  candidateKey: z.string(),
+  label: z.string(),
+  tasks: z.number(),
+  completed: z.number(),
+  errors: z.number(),
+  skipped: z.number(),
+  errorRate: z.number(),
+  score: z.number().nullable(),
+  scoreCI: benchIntervalSchema.nullable(),
+  passRate: z.number().nullable(),
+  passCI: benchIntervalSchema.nullable(),
+  correctCount: z.number(),
+  costPico: z.number(),
+  costPer1kTasksPico: z.number(),
+  costPerCorrectPico: z.number().nullable(),
+  ttfbMedianMs: z.number().nullable(),
+  ttfbP95Ms: z.number().nullable(),
+  totalMedianMs: z.number().nullable(),
+  totalP95Ms: z.number().nullable(),
+  tokensPerSecMedian: z.number().nullable(),
+  energyWhEstimate: z.number(),
+  bestValue: z.boolean(),
+  lowSample: z.boolean(),
+});
+export type BenchCandidateSummary = z.infer<typeof benchCandidateSummarySchema>;
+
+export const benchClaimsSchema = z.object({
+  category: z.string(),
+  version: z.string(),
+  generatedAt: z.string(),
+  total: z.number(),
+  shown: z.number(),
+  evidence: z.object({
+    A: z.number(),
+    B: z.number(),
+    C: z.number(),
+    D: z.number(),
+    none: z.number(),
+  }),
+  measuredLocally: z.number(),
+  supported: z.number(),
+  note: z.string(),
+  models: z.array(
+    z.object({
+      id: z.string(),
+      tier: z.string(),
+      affinity: z.number().nullable(),
+      evidence: z.enum(["A", "B", "C", "D"]).nullable(),
+      measured: z.object({ runs: z.number(), score: z.number() }).nullable(),
+    }),
+  ),
+});
+export type BenchClaims = z.infer<typeof benchClaimsSchema>;
+
+export const benchPairwiseSchema = z.object({
+  first: z.object({ key: z.string(), label: z.string() }),
+  second: z.object({ key: z.string(), label: z.string() }),
+  firstWins: z.number(),
+  secondWins: z.number(),
+  ties: z.number(),
+  judged: z.number(),
+  errors: z.number(),
+  skipped: z.number(),
+  pValue: z.number(),
+});
+export type BenchPairwise = z.infer<typeof benchPairwiseSchema>;
+
+export const benchSummarySchema = z.object({
+  candidates: z.array(benchCandidateSummarySchema),
+  tasks: z.number(),
+  items: z.number(),
+  done: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+  pending: z.number(),
+  spendPico: z.number(),
+  stoppedAtBudget: z.boolean(),
+  lowSample: z.boolean(),
+  sampleNote: z.string(),
+  energy: z.object({ basis: z.literal("estimate"), tableVersion: z.string(), caveat: z.string() }),
+  pairwise: benchPairwiseSchema.optional(),
+});
+export type BenchSummary = z.infer<typeof benchSummarySchema>;
+
+export const benchManifestSchema = z.object({
+  catalogVersion: z.string(),
+  gatewayVersion: z.string(),
+  policyVersion: z.string().nullable(),
+  suiteHash: z.string(),
+  configHash: z.string(),
+  startedAt: z.number(),
+  endpointsServed: z.record(z.string(), z.array(z.string())),
+  energyTableVersion: z.string(),
+});
+export type BenchManifest = z.infer<typeof benchManifestSchema>;
+
+export const benchRunStatusSchema = z.enum([
+  "draft",
+  "ready",
+  "running",
+  "paused",
+  "finalizing",
+  "completed",
+  "cancelled",
+  "failed",
+]);
+export type BenchRunStatus = z.infer<typeof benchRunStatusSchema>;
+
+export const benchRunSchema = z.object({
+  id: z.string(),
+  suiteId: z.string(),
+  suiteName: z.string(),
+  status: benchRunStatusSchema,
+  config: benchRunConfigSchema,
+  manifest: benchManifestSchema.nullable(),
+  summary: benchSummarySchema.nullable(),
+  spendPico: z.number(),
+  stoppedAtBudget: z.boolean(),
+  createdAt: z.number(),
+  startedAt: z.number().nullable(),
+  finishedAt: z.number().nullable(),
+  error: z.string().nullable(),
+});
+export type BenchRun = z.infer<typeof benchRunSchema>;
+
+export const benchItemStateSchema = z.enum(["pending", "leased", "done", "failed", "skipped"]);
+export type BenchItemState = z.infer<typeof benchItemStateSchema>;
+
+export const benchItemSchema = z.object({
+  id: z.string(),
+  runId: z.string(),
+  taskId: z.string(),
+  candidateKey: z.string(),
+  candidate: benchCandidateSchema,
+  repeatIdx: z.number(),
+  state: benchItemStateSchema,
+  attempts: z.number(),
+  output: z.string().nullable(),
+  score: z.number().nullable(),
+  finishReason: z.string().nullable(),
+  endpointId: z.string().nullable(),
+  providerServed: z.string().nullable(),
+  servedModel: z.string().nullable(),
+  ttfbMs: z.number().nullable(),
+  totalMs: z.number().nullable(),
+  tokensIn: z.number().nullable(),
+  tokensOut: z.number().nullable(),
+  costPico: z.number(),
+  judgeCostPico: z.number(),
+  error: z.string().nullable(),
+});
+export type BenchItem = z.infer<typeof benchItemSchema>;
+
+export const benchCountsSchema = z.object({
+  pending: z.number(),
+  leased: z.number(),
+  done: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+});
+export type BenchCounts = z.infer<typeof benchCountsSchema>;
+
+export const benchRunDetailSchema = z.object({
+  run: benchRunSchema,
+  counts: benchCountsSchema,
+  progressPct: z.number(),
+  /** `queue` means the consumer drives the run; the console only polls. */
+  driver: z.enum(["queue", "client"]).default("client"),
+});
+export type BenchRunDetail = z.infer<typeof benchRunDetailSchema>;
+
+export const benchItemPageSchema = z.object({
+  items: z.array(benchItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type BenchItemPage = z.infer<typeof benchItemPageSchema>;
+
+export const benchStepSchema = z.object({
+  executed: z.number(),
+  status: benchRunStatusSchema,
+  done: z.boolean(),
+  needsFinalize: z.boolean(),
+  spendPico: z.number(),
+  stoppedAtBudget: z.boolean(),
+});
+export type BenchStep = z.infer<typeof benchStepSchema>;
+
+export const benchStepResultSchema = z.object({ step: benchStepSchema, run: benchRunSchema });
+export type BenchStepResult = z.infer<typeof benchStepResultSchema>;
+
+export const benchEstimateSchema = z.object({
+  tasks: z.number(),
+  items: z.number(),
+  costPico: z.number(),
+  estimatedUsd: z.number(),
+  estimatedMinutes: z.number(),
+  judgeCostPico: z.number(),
+  unpricedCandidates: z.array(z.string()),
+  caveats: z.array(z.string()),
+});
+export type BenchEstimate = z.infer<typeof benchEstimateSchema>;
+
+export const benchDryRunSchema = z.object({
+  dryRun: z.literal(true),
+  estimate: benchEstimateSchema,
+  defaultBudgetUsd: z.number(),
+});
+export type BenchDryRun = z.infer<typeof benchDryRunSchema>;
+
+export const benchComparisonSchema = z.object({
+  a: z.string(),
+  b: z.string(),
+  tasks: z.number(),
+  scoreA: z.number(),
+  scoreB: z.number(),
+  difference: z.number(),
+  interval: benchIntervalSchema.nullable(),
+  pValue: z.number(),
+  adjustedPValue: z.number(),
+  clear: z.boolean(),
+  discordant: z.object({ aOnly: z.number(), bOnly: z.number() }),
+  judged: z.boolean(),
+  sentence: z.string(),
+});
+export type BenchComparison = z.infer<typeof benchComparisonSchema>;
+
+export const benchExportSchema = z.object({
+  run: benchRunSchema,
+  summary: benchSummarySchema.nullable(),
+  manifest: benchManifestSchema.nullable(),
+  items: z.array(benchItemSchema),
+});
+export type BenchExport = z.infer<typeof benchExportSchema>;
+
+export const benchReportSchema = z.object({
+  routerKey: z.string(),
+  baselineKey: z.string(),
+  tasks: z.number(),
+  qualityRetained: z.number().nullable(),
+  costSaved: z.number().nullable(),
+  latencySaved: z.number().nullable(),
+  energySaved: z.number().nullable(),
+  oracleRegret: z
+    .object({ avgExtraCostPico: z.number(), avgQualityShortfall: z.number(), routingAccuracy: z.number(), tasks: z.number() })
+    .nullable(),
+  routingAccuracy: z.number().nullable(),
+  pareto: z.array(z.object({ id: z.string(), score: z.number(), costPico: z.number() })),
+  headline: z.string().nullable(),
+  note: z.string(),
+  energy: z.object({ basis: z.literal("estimate"), tableVersion: z.string() }),
+});
+export type BenchReport = z.infer<typeof benchReportSchema>;

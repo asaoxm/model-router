@@ -1,0 +1,228 @@
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { GatewayError, errorResponseBody } from "../core/errors";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { Clock } from "../core/clock";
+import { newId } from "../core/clock";
+import { hashString } from "../core/rng";
+import { costPico, usdFromPico } from "../core/money";
+import type { CatalogIndex } from "../catalog/index";
+import type { AdminStore } from "./admin-store";
+import { providerPreferencesSchema } from "../router/pipeline";
+import type { RoutingDeps } from "./catalog-api";
+import { toConsoleTrace } from "./catalog-api";
+import { planRoute } from "../router/plan";
+import type { RouteRequest } from "../router/stages";
+import { executePlan, type FetchLike } from "../router/executor";
+import type { EndpointStat } from "../router/stats";
+import type { TaskType } from "../router/classify";
+import { inspectMessageContent } from "../router/assess";
+import { parseGeminiMedia } from "../adapters/gemini-media";
+import type { RequestLog } from "../../src/lib/api/schemas";
+
+const TASKS: readonly TaskType[] = ["code", "math", "reasoning", "knowledge", "summarization", "general"];
+
+const chatBodySchema = z
+  .object({
+    model: z.string().min(1),
+    messages: z.array(z.object({ role: z.string(), content: z.unknown() })).min(1),
+    stream: z.boolean().optional(),
+    max_tokens: z.number().int().min(1).max(1_000_000).optional(),
+    max_completion_tokens: z.number().int().min(1).max(1_000_000).optional(),
+    models: z.array(z.string().min(1)).optional(),
+    provider: providerPreferencesSchema.optional(),
+    route: z.literal("fallback").optional(),
+    tools: z.array(z.unknown()).optional(),
+    response_format: z.record(z.string(), z.unknown()).optional(),
+    usage: z.record(z.string(), z.unknown()).optional(),
+    service_tier: z.unknown().optional(),
+    speed: z.unknown().optional(),
+  })
+  .passthrough()
+  .superRefine((body, ctx) => {
+    for (const field of ["service_tier", "speed"] as const) {
+      if (body[field] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: `${field} is not implemented; accepting it would route or bill a different service tier.`,
+        });
+      }
+    }
+  });
+
+export interface ChatDeps {
+  routing: RoutingDeps;
+  clock: Clock;
+  admin: AdminStore;
+  keyFor(providerId: string): string | null;
+  fetchImpl?: FetchLike;
+  attemptTimeoutMs?: number;
+  totalDeadlineMs?: number;
+}
+
+/** POST /api/v1/chat/completions and the /v1 alias. */
+export function createChatApi(deps: ChatDeps): Hono {
+  const app = new Hono();
+
+  const handler = async (c: Context) => {
+    const catalog = deps.routing.catalog;
+    if (!catalog) {
+      throw new GatewayError("not_configured", "The catalog is not loaded yet. Run `npm run catalog:sync`.", 503);
+    }
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = chatBodySchema.safeParse(raw ?? {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw GatewayError.badRequest(issue?.message ?? "Invalid request body.", issue?.path.join("."));
+    }
+    const body = parsed.data;
+    const stream = body.stream === true;
+    const parts = body.messages.map((message) => ({ role: message.role, ...inspectMessageContent(message.content) }));
+    const messages = parts.map((message) => ({ role: message.role, content: message.text }));
+    const inputModalities = [...new Set(parts.flatMap((message) => message.modalities))];
+    const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
+    const hasJsonSchema = body.response_format?.type === "json_schema" || body.response_format?.type === "json_object";
+    const hasImages = inputModalities.includes("image");
+    const requestedParameters = ["temperature", "top_p", "logprobs", "top_logprobs", "parallel_tool_calls", "tool_choice"]
+      .filter((parameter) => Object.hasOwn(body, parameter));
+    const maxTokens = body.max_completion_tokens ?? body.max_tokens;
+    const taskOverride = taskFromHeader(c.req.header("x-router-task"));
+    const inlineGeminiMedia = inputModalities.some((modal) => modal === "video" || modal === "pdf")
+      && Boolean(parseGeminiMedia(body.messages));
+
+    const request: RouteRequest = {
+      model: body.model,
+      ...(body.models ? { models: body.models } : {}),
+      ...(body.provider ? { provider: body.provider } : {}),
+      ...(maxTokens ? { max_tokens: maxTokens } : {}),
+      messages,
+      ...(body.route ? { route: body.route } : {}),
+      hasTools,
+      hasJsonSchema,
+      hasImages,
+      inputModalities,
+      ...(inlineGeminiMedia ? { inlineGeminiMedia } : {}),
+      requestedParameters,
+      ...(taskOverride ? { taskOverride } : {}),
+    };
+
+    const stats = deps.routing.stats ? await statsForCatalog(catalog, deps.routing.stats) : undefined;
+    const plan = planRoute(request, {
+      catalog,
+      policy: deps.routing.policy,
+      configuredProviders: deps.routing.configuredProviders,
+      ...(deps.routing.localProvidersDown ? { localProvidersDown: deps.routing.localProvidersDown } : {}),
+      ...(deps.routing.research ? { research: deps.routing.research } : {}),
+      ...(deps.routing.ranker ? { ranker: deps.routing.ranker } : {}),
+      ...(stats ? { stats } : {}),
+      seed: Number.parseInt(hashString(JSON.stringify(body)), 16) || 1,
+      now: deps.clock.now(),
+    });
+
+    const upstreamBody: Record<string, unknown> = { ...body };
+    delete upstreamBody.models;
+    delete upstreamBody.provider;
+    delete upstreamBody.route;
+    delete upstreamBody.usage;
+    if (stream) upstreamBody.stream = true;
+    else delete upstreamBody.stream;
+
+    const outcome = await executePlan(
+      { plan, body: upstreamBody, stream, headers: inboundHeaders(c.req.raw.headers) },
+      {
+        fetch: deps.fetchImpl ?? fetch,
+        clock: deps.clock,
+        catalog,
+        keyFor: deps.keyFor,
+        ...(deps.routing.stats ? { stats: deps.routing.stats } : {}),
+        ...(deps.attemptTimeoutMs ? { attemptTimeoutMs: deps.attemptTimeoutMs } : {}),
+        ...(deps.totalDeadlineMs ? { totalDeadlineMs: deps.totalDeadlineMs } : {}),
+      },
+    );
+
+    const trace = toConsoleTrace(plan, catalog);
+    const served = outcome.served;
+    const provider = catalog.getProvider(served.providerId);
+    const costUsd = usdFromPico(costPico(outcome.usage, served.pricing));
+    const latencyMs = outcome.attempts.reduce((sum, attempt) => sum + attempt.latencyMs, 0);
+    const log: RequestLog = {
+      id: newId("req"),
+      at: deps.clock.now(),
+      requestedModel: body.model,
+      servedModel: served.modelId,
+      providerId: served.providerId,
+      providerName: provider?.name ?? served.providerId,
+      latencyMs,
+      promptTokens: outcome.usage.promptTokens,
+      completionTokens: outcome.usage.completionTokens,
+      costUsd,
+      status: "ok",
+      retried: outcome.attempts.filter((attempt) => attempt.outcome === "error").length > 0,
+      attempts: outcome.attempts.map((attempt) => ({
+        providerId: attempt.providerId,
+        providerName: catalog.getProvider(attempt.providerId)?.name ?? attempt.providerId,
+        modelId: attempt.modelId,
+        outcome: attempt.outcome,
+        at: attempt.at,
+        latencyMs: attempt.latencyMs,
+        reason: attempt.reason,
+      })),
+      trace,
+      prompt: null,
+      response: null,
+    };
+    void deps.admin.recordRequest(log).catch(() => {});
+
+    if (outcome.kind === "stream") {
+      return new Response(outcome.stream, {
+        headers: {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+          "x-modelrouter-provider": served.providerId,
+          "x-router-model": served.modelId,
+          // OpenRouter returns this on every endpoint; `/generation?id=` resolves it.
+          "x-generation-id": log.id,
+        },
+      });
+    }
+
+    return c.json(
+      { ...outcome.body, provider: served.providerId },
+      200,
+      { "x-modelrouter-provider": served.providerId, "x-router-model": served.modelId, "x-generation-id": log.id },
+    );
+  };
+
+  app.post("/api/v1/chat/completions", handler);
+  app.post("/v1/chat/completions", handler);
+  app.onError((error, c) => {
+    const { status, body } = errorResponseBody(error);
+    return c.json(body, status as ContentfulStatusCode);
+  });
+  return app;
+}
+
+async function statsForCatalog(
+  catalog: CatalogIndex,
+  store: NonNullable<RoutingDeps["stats"]>,
+): Promise<ReadonlyMap<string, EndpointStat>> {
+  const ids = catalog.listModels().flatMap((model) => catalog.getEndpoints(model.id).map((endpoint) => endpoint.id));
+  return store.list(ids);
+}
+
+function inboundHeaders(headers: Headers): Record<string, string> {
+  const output: Record<string, string> = {};
+  for (const name of ["http-referer", "x-title"]) {
+    const value = headers.get(name);
+    if (value) output[name] = value;
+  }
+  return output;
+}
+
+function taskFromHeader(value: string | undefined): TaskType | null {
+  return value && (TASKS as readonly string[]).includes(value) ? (value as TaskType) : null;
+}

@@ -1,0 +1,8 @@
+{"id":"greeting","input":{"prompt":"How are you?"},"proposal":"How are you?","preserved":true,"modelExpected":false}
+{"id":"ambiguous","input":{"prompt":"Fix this."},"proposal":"Fix this.","preserved":true,"modelExpected":false}
+{"id":"plain-task","input":{"prompt":"I need a little summary of the meeting notes please. Tell me what people decided and what has to happen next."},"proposal":"Summarize the meeting notes. Identify decisions and next steps.","preserved":true,"modelExpected":true}
+{"id":"code-and-constraint","input":{"prompt":"Review this suggestion for readability. Keep `return 42;`. Do not rename any variables."},"proposal":"Review readability. Keep `return 42;`. Do not rename any variables.","preserved":true,"modelExpected":true}
+{"id":"schema-and-media","input":{"prompt":"Analyze the attached video and image. Return JSON matching {\"type\":\"object\",\"required\":[\"title\"]}.","inputModalities":["image","video"],"structuredOutput":true},"proposal":"Review the attached video and image. Return JSON matching {\"type\":\"object\",\"required\":[\"title\"]}.","preserved":true,"modelExpected":true}
+{"id":"schema-drift","input":{"prompt":"Return JSON matching {\"type\":\"object\",\"required\":[\"title\"]}."},"proposal":"Return JSON describing the \"title\" as part of a \"required\" \"object\" \"type\".","preserved":false,"modelExpected":true}
+{"id":"numeric-drift","input":{"prompt":"Summarize the 2026 report using exactly 3 examples."},"proposal":"Summarize the 2026 report using exactly 4 examples.","preserved":false,"modelExpected":true}
+{"id":"language-drift","input":{"prompt":"दी गई टिप्पणी को संक्षेप में समझाइए।"},"proposal":"Summarize the supplied comment.","preserved":false,"modelExpected":true}

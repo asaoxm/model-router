@@ -1,0 +1,618 @@
+/**
+ * Runtime-specific wiring. This is the only backend module that reads
+ * process.env or the filesystem; the portable packages receive everything as
+ * arguments.
+ *
+ * Benchmark storage is SQLite locally (so a restart keeps runs and items) and
+ * in-memory on the Worker until a D1 binding is configured. The catalog
+ * snapshot is loaded once at startup and validated; routing never re-parses
+ * JSON per request.
+ */
+import type { Hono } from "hono";
+import { systemClock, type Clock } from "./core/clock";
+import { loadConfig, type Config } from "./config/config";
+import { MemoryAdminStore } from "./gateway/admin-store";
+import { createApp, type AppDeps, type CatalogStatus } from "./gateway/app";
+import type { AuthDeps } from "./auth/routes";
+import type { AuthStore } from "./auth/store";
+import { MemoryAuthStore } from "./auth/store";
+import { AuthService } from "./auth/service";
+import { assertTokenConfig, type TokenConfig } from "./auth/tokens";
+import { assertDemoStartupSafe, readDemoStatus, type DemoStatus } from "./auth/demo";
+import { hashPassword } from "./auth/password";
+import type { RoutingDeps } from "./gateway/catalog-api";
+import type { TokenPricing } from "./core/money";
+import { MemoryBenchStore } from "./bench/core/memory";
+import type { ClaimOptions, ItemFilter, ItemResult, BenchStore } from "./bench/core/storage";
+import type { BenchItem, BenchRun, BenchSuite, BenchTask } from "./bench/core/schemas";
+import { BenchEngine, type EngineVersions } from "./bench/engine/engine";
+import { createGatewayBenchExecutor } from "./bench/executor";
+import { createJudgeRunner, createPairwiseJudge } from "./bench/judge";
+import { createScheduler, type QueueBinding, type Scheduler } from "./bench/scheduler";
+import { resolveEnergyTable } from "./bench/stats/energy";
+import { builtinSuite } from "./bench/sources/builtin";
+import { loadCatalogIndex, parseCatalogSnapshot } from "./catalog/load";
+import { discoverLocalOllama, withLocalOllama } from "./catalog/ollama-local";
+import { WORKERS_AI_ACCOUNT } from "./catalog/workers-ai";
+import { readWorkerAsset, WORKER_CATALOG_ASSETS, type WorkerAssets } from "./catalog/worker-assets";
+import type { CatalogIndex } from "./catalog/index";
+import { defaultPolicy, loadPolicy } from "./router/policy";
+import { ProfileIndex } from "./research/index";
+import { createRanker, parseRouterModel } from "./router/learned/ranker";
+import { MemoryEndpointStatsStore } from "./router/stats";
+import { createOllamaPromptOptimizer } from "./adapters/ollama-optimizer";
+
+const GATEWAY_VERSION = "0.1.0-server";
+
+interface Runtime {
+  app: Hono;
+  bench: BenchStore;
+  engine: BenchEngine;
+  scheduler: Scheduler;
+  ready: Promise<void>;
+}
+
+const globalCache = globalThis as typeof globalThis & { __modelrouterRuntime?: Runtime };
+
+export function getRuntime(env?: Record<string, unknown>): Runtime {
+  if (globalCache.__modelrouterRuntime) return globalCache.__modelrouterRuntime;
+
+  const config = loadConfig({ env: process.env as Record<string, string | undefined> });
+  const clock = systemClock;
+  const admin = new MemoryAdminStore(clock);
+  // Opening SQLite is async and Node-only, so the store is a narrow facade that
+  // resolves before `ready`. Worker bundles never import `node:sqlite`.
+  const bench = new LazyBenchStore(openBenchStore(config.runtime, env));
+  const versions: EngineVersions = {
+    catalogVersion: "none",
+    gatewayVersion: GATEWAY_VERSION,
+    policyVersion: null,
+  };
+  const catalogStatus: CatalogStatus = { version: "none", size: 0, updatedAt: 0, loaded: false };
+  const stats = new MemoryEndpointStatsStore();
+  const routing: RoutingDeps = {
+    catalog: null,
+    policy: defaultPolicy(),
+    configuredProviders: new Set<string>(),
+    localProvidersDown: new Set<string>(),
+    stats,
+  };
+
+  const providerKeyFor = (providerId: string): string | null => {
+    const provider = routing.catalog?.getProvider(providerId);
+    if (!provider?.auth.envVar) return null;
+    const supplied = env?.[provider.auth.envVar];
+    return typeof supplied === "string" ? supplied : process.env[provider.auth.envVar] ?? null;
+  };
+
+  const benchExecutor = createGatewayBenchExecutor({
+    routing,
+    clock,
+    keyFor: providerKeyFor,
+  });
+
+  // The grader is just another model call through the same plan/execute path,
+  // so judge cost and provider behaviour are identical to a benchmark item.
+  const judgeExecute = async (input: {
+    model: string;
+    messages: Parameters<typeof benchExecutor.execute>[0]["messages"];
+    maxTokens: number;
+    temperature: number;
+    reserveSpend?: Parameters<typeof benchExecutor.execute>[0]["reserveSpend"];
+  }) => {
+    const result = await benchExecutor.execute({
+      benchItemId: `judge:${input.model}`,
+      candidate: { kind: "model", modelId: input.model },
+      messages: input.messages,
+      maxTokens: input.maxTokens,
+      temperature: input.temperature,
+      pinProvider: false,
+      repeatIdx: 0,
+      reserveSpend: input.reserveSpend,
+    });
+    return {
+      output: result.output,
+      costPico: result.costPico,
+      tokensIn: result.tokensIn,
+      tokensOut: result.tokensOut,
+      ...(result.error ? { error: result.error } : {}),
+    };
+  };
+
+  const engine = new BenchEngine({
+    store: bench,
+    clock,
+    executor: benchExecutor,
+    versions,
+    // Bound four possible upstream attempts per call, including grader retries.
+    stepItems: config.runtime === "worker" ? Math.min(4, config.bench.stepItems) : config.bench.stepItems,
+    ...(config.runtime === "worker" ? { pairwiseJudgeTasks: 3 } : {}),
+    outputLimitBytes: config.bench.outputLimitBytes,
+    energyTable: resolveEnergyTable(config.bench.energy),
+    sizeClassForModel: (modelId) => routing.catalog?.getModel(modelId)?.sizeClass,
+    judge: createJudgeRunner({ clock, execute: judgeExecute }),
+    pairwiseJudge: createPairwiseJudge({ clock, execute: judgeExecute }),
+  });
+
+  const pricing = (modelId: string): TokenPricing | null => {
+    const endpoint = routing.catalog?.cheapestEndpoint(modelId);
+    return endpoint
+      ? {
+          promptPico: endpoint.pricing.promptPico,
+          completionPico: endpoint.pricing.completionPico,
+          ...(endpoint.pricing.requestPico !== undefined ? { requestPico: endpoint.pricing.requestPico } : {}),
+        }
+      : null;
+  };
+
+  const auth: AuthDeps = {
+    service: null,
+    demo: readDemoStatus(process.env as Record<string, string | undefined>),
+    clock,
+  };
+
+  // The console drives runs locally; on Workers a Queues producer binding lets
+  // `/start` hand the run to the queue consumer instead. Only Workers are probed:
+  // locally there is no binding and no request context to resolve one from.
+  const dispatch: AppDeps["dispatch"] = {
+    mode: async () => (config.runtime === "worker" && (queueBindingFrom(env) ?? await workerQueueBinding()) ? "queue" : "client"),
+    enqueue: async (runId) => {
+      const queue = queueBindingFrom(env) ?? await workerQueueBinding();
+      if (!queue) throw new Error("The benchmark queue binding is missing.");
+      await queue.send({ runId });
+    },
+  };
+
+  const app = createApp({
+    config,
+    admin,
+    dispatch,
+    bench,
+    engine,
+    clock,
+    versions,
+    catalog: catalogStatus,
+    routing,
+    optimizePrompt: config.runtime === "local" ? localPromptOptimizer() : undefined,
+    pricing,
+    inlineFinalize: config.runtime !== "worker",
+    hfToken: config.bench.hfToken,
+    auth,
+    providerKeyFor,
+  });
+
+  const scheduler = createScheduler({
+    engine,
+    runtime: config.runtime,
+    queue: queueBindingFrom(env),
+    onError: (runId, error) => console.error(`[bench] run ${runId} stopped: ${(error as Error).message}`),
+  });
+
+  const ready = initialize({ routing, catalogStatus, versions, bench, auth, config, clock, env });
+  const runtime: Runtime = { app, bench, engine, scheduler, ready };
+  globalCache.__modelrouterRuntime = runtime;
+  return runtime;
+}
+
+export function getApp(): Hono {
+  return getRuntime().app;
+}
+
+function localPromptOptimizer() {
+  try {
+    return createOllamaPromptOptimizer({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL });
+  } catch {
+    console.warn("[prompt optimizer] PROMPT_OPTIMIZER_OLLAMA_URL must be a local loopback HTTP origin.");
+    return undefined;
+  }
+}
+
+async function initialize(input: {
+  routing: RoutingDeps;
+  catalogStatus: CatalogStatus;
+  versions: EngineVersions;
+  bench: LazyBenchStore;
+  auth: AuthDeps;
+  config: Config;
+  clock: Clock;
+  env?: Record<string, unknown>;
+}): Promise<void> {
+  await initializeAuth(input);
+  await input.bench.ready;
+  await seedBuiltinSuite(input.bench);
+
+  if (input.config.runtime === "worker") {
+    try {
+      const env = input.env ?? await workerBindings();
+      const assets = env?.ASSETS as WorkerAssets | undefined;
+      if (!assets) throw new Error("The ASSETS binding is missing. Run the Worker build before starting Wrangler.");
+      const override = env?.MODELROUTER_CATALOG_ASSET ?? process.env.MODELROUTER_CATALOG_ASSET;
+      const custom = typeof override === "string" && override.length > 0;
+      const [snapshot, overlay, research, ranker] = await Promise.all([
+        readWorkerAsset(assets, custom ? override : WORKER_CATALOG_ASSETS.snapshot),
+        custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.overlay),
+        custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.research),
+        custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.ranker),
+      ]);
+      const account = env?.[WORKERS_AI_ACCOUNT] ?? process.env[WORKERS_AI_ACCOUNT];
+      const catalog = loadCatalogIndex(snapshot, overlay, typeof account === "string" ? account : undefined);
+      setRuntimeCatalog(input, catalog);
+      for (const provider of catalog.listProviders()) {
+        if (provider.kind === "local") input.routing.localProvidersDown?.add(provider.id);
+        else if (provider.auth.envVar && (env?.[provider.auth.envVar] || process.env[provider.auth.envVar])) {
+          input.routing.configuredProviders.add(provider.id);
+        }
+      }
+      if (research) input.routing.research = ProfileIndex.parse(research);
+      if (ranker) input.routing.ranker = createRanker(parseRouterModel(ranker));
+      if (typeof env?.MODELROUTER_POLICY_YAML === "string") input.routing.policy = loadPolicy(env.MODELROUTER_POLICY_YAML);
+      console.log(`[catalog] Worker catalog loaded with ${catalog.counts.models} models.`);
+    } catch (error) {
+      console.error(`[catalog] Worker catalog failed to load: ${(error as Error).message}`);
+    }
+    return;
+  }
+
+  try {
+    const fs = await import("node:fs");
+    const path = await import("node:path");      const configuredPaths = {
+        catalog: process.env.CATALOG_PATH ?? path.resolve(process.cwd(), "catalog/snapshot.json"),
+        overlay: process.env.ROUTING_RESEARCH_PATH ?? (process.env.CATALOG_PATH ? null : path.resolve(process.cwd(), "catalog/research/routing-catalog.json")),
+        policy: process.env.ROUTING_CONFIG_PATH ?? path.resolve(process.cwd(), "routing.config.yaml"),
+        research: process.env.RESEARCH_INDEX_PATH ?? path.resolve(process.cwd(), "catalog/research/index.json"),
+        ranker: process.env.ROUTER_MODEL_PATH ?? path.resolve(process.cwd(), "catalog/research/router-model.json"),
+      };
+
+    // Paths come from env, so Turbopack cannot trace them. The snapshot is
+    // included explicitly through `outputFileTracingIncludes` in next.config.ts.
+    if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.catalog)) {
+      const snapshotText = fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.catalog, "utf8");
+      const overlay = configuredPaths.overlay;
+      const baseSnapshot = parseCatalogSnapshot(snapshotText);
+      const ollamaTags = await discoverLocalOllama();
+      const catalog = loadCatalogIndex(JSON.stringify(withLocalOllama(baseSnapshot, ollamaTags, new Date().toISOString())), overlay && fs.existsSync(/* turbopackIgnore: true */ overlay)
+        ? fs.readFileSync(/* turbopackIgnore: true */ overlay, "utf8")
+        : undefined, process.env[WORKERS_AI_ACCOUNT]);
+      setRuntimeCatalog(input, catalog);
+
+      // A local provider is available only if its runtime answers. Otherwise a
+      // zero-key plan would route to a process that is not running.
+      const local = await discoverLocalProviders(catalog);
+      for (const provider of catalog.listProviders()) {
+        if (provider.kind === "local") {
+          if (local.up.has(provider.id)) input.routing.configuredProviders.add(provider.id);
+          else input.routing.localProvidersDown?.add(provider.id);
+        } else if (provider.auth.envVar && process.env[provider.auth.envVar]) {
+          input.routing.configuredProviders.add(provider.id);
+        }
+      }
+      console.log(`[catalog] ${local.up.size} local runtime(s) detected, ${local.down.size} not detected`);
+      if (ollamaTags.length) console.log(`[catalog] discovered ${ollamaTags.length} local Ollama model(s)`);
+
+      if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.policy)) {
+        try {
+          input.routing.policy = loadPolicy(
+            fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.policy, "utf8"),
+          );
+        } catch (error) {
+          // Never fall back silently: keep the default and say why in the log.
+          console.error(`[catalog] ${configuredPaths.policy} was rejected: ${(error as Error).message}. Using the default policy.`);
+        }
+      }
+
+      // Research is optional: without it the router stays on the deterministic
+      // rules, and the trace says so.
+      if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.research)) {
+        try {
+          input.routing.research = ProfileIndex.parse(
+            fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.research, "utf8"),
+          );
+          console.log(
+            `[research] ${input.routing.research.counts.models} models, ${input.routing.research.counts.measured} measured, version ${input.routing.research.version}`,
+          );
+        } catch (error) {
+          console.error(`[research] index rejected: ${(error as Error).message}. Routing stays rules-based.`);
+        }
+      }
+
+      if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.ranker)) {
+        try {
+          const ranker = createRanker(
+            parseRouterModel(fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.ranker, "utf8")),
+          );
+          input.routing.ranker = ranker;
+          console.log(
+            `[router] learned ranker ${ranker.version} (pairwise accuracy ${ranker.metrics.pairwiseAccuracy})`,
+          );
+        } catch (error) {
+          console.error(`[router] model rejected: ${(error as Error).message}. Routing stays rules-based.`);
+        }
+      }
+
+      console.log(
+        `[catalog] ${catalog.counts.models} models, ${catalog.counts.endpoints} endpoints, ${input.routing.configuredProviders.size} configured providers`,
+      );
+    } else {
+      console.warn(`[catalog] no snapshot at ${configuredPaths.catalog}; run \`npm run catalog:sync\`.`);
+    }
+  } catch (error) {
+    console.error(`[catalog] failed to load: ${(error as Error).message}`);
+  }
+}
+
+function setRuntimeCatalog(input: { routing: RoutingDeps; catalogStatus: CatalogStatus; versions: EngineVersions }, catalog: CatalogIndex): void {
+  input.routing.catalog = catalog;
+  input.catalogStatus.version = catalog.version;
+  input.catalogStatus.size = catalog.counts.models;
+  input.catalogStatus.updatedAt = catalog.generatedAt;
+  input.catalogStatus.loaded = true;
+  input.versions.catalogVersion = catalog.version;
+}
+
+async function workerBindings(): Promise<Record<string, unknown> | undefined> {
+  const specifier = "@opennextjs/cloudflare";
+  const mod = (await import(/* webpackIgnore: true */ /* @vite-ignore */ specifier)) as {
+    getCloudflareContext?: (options: { async: boolean }) => Promise<{ env?: Record<string, unknown> }>;
+  };
+  return (await mod.getCloudflareContext?.({ async: true }))?.env;
+}
+
+/** Short, parallel probe of every local provider's model list. */
+async function discoverLocalProviders(
+  catalog: CatalogIndex,
+  timeoutMs = 300,
+): Promise<{ up: Set<string>; down: Set<string> }> {
+  const up = new Set<string>();
+  const down = new Set<string>();
+  const locals = catalog.listProviders().filter((provider) => provider.kind === "local");
+
+  await Promise.all(
+    locals.map(async (provider) => {
+      try {
+        const discoveryPath = provider.id === "ollama" ? "/api/tags" : "/models";
+        const origin = provider.id === "ollama" ? "http://127.0.0.1:11434" : provider.baseUrl.replace(/\/$/, "");
+        const response = await fetch(`${origin}${discoveryPath}`, {
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        (response.ok ? up : down).add(provider.id);
+      } catch {
+        down.add(provider.id);
+      }
+    }),
+  );
+
+  return { up, down };
+}
+
+/**
+ * The Worker's Queues producer binding, resolved once per isolate. A local
+ * runtime never calls this: `getCloudflareContext` has nothing to resolve.
+ */
+let workerQueueCache: Promise<QueueBinding | null> | null = null;
+function workerQueueBinding(): Promise<QueueBinding | null> {
+  workerQueueCache ??= (async () => {
+    try {
+      const specifier = "@opennextjs/cloudflare";
+      const mod = (await import(/* webpackIgnore: true */ /* @vite-ignore */ specifier)) as {
+        getCloudflareContext?: (options: { async: boolean }) => Promise<{ env?: Record<string, unknown> }>;
+      };
+      const context = await mod.getCloudflareContext?.({ async: true });
+      return queueBindingFrom(context?.env ?? undefined);
+    } catch {
+      return null;
+    }
+  })();
+  return workerQueueCache;
+}
+
+/** The Queues producer binding, when the runtime was given one. */
+function queueBindingFrom(env: Record<string, unknown> | undefined): QueueBinding | null {
+  const binding = env?.BENCH_QUEUE;
+  if (!binding || typeof (binding as { send?: unknown }).send !== "function") return null;
+  return binding as QueueBinding;
+}
+
+/**
+ * Local installs keep benchmark runs in SQLite, so a server restart resumes
+ * them instead of losing every item. `BENCH_DB_PATH=memory` opts out. On
+ * Workers the same SQL store runs over the D1 binding when one is configured;
+ * without it the Worker keeps the memory store.
+ */
+async function openBenchStore(runtime: Config["runtime"], env?: Record<string, unknown>): Promise<BenchStore> {
+  const configured = process.env.BENCH_DB_PATH;
+  if (runtime === "worker") {
+    const d1 = await workerD1Binding(env);
+    if (d1) {
+      const { openD1BenchStore } = await import("./bench/core/d1");
+      const store = openD1BenchStore(d1);
+      await store.migrate();
+      console.log("[bench] D1 store at binding DB");
+      return store;
+    }
+    return new MemoryBenchStore();
+  }
+  if (configured === "memory") return new MemoryBenchStore();
+
+  const path = await import("node:path");
+  const dbPath = configured ?? path.resolve(process.cwd(), "data/bench.db");
+  const { openSqliteBenchStore } = await import("./bench/core/local/sqlite");
+  const store = openSqliteBenchStore(dbPath);
+  await store.migrate();
+  console.log(`[bench] SQLite store at ${dbPath}`);
+  return store;
+}
+
+/**
+ * Resolve the Worker's D1 binding without importing Cloudflare-only modules on
+ * the Node path. The specifier is indirect so a local build never follows it.
+ */
+async function workerD1Binding(env?: Record<string, unknown>): Promise<import("./bench/core/d1").D1Like | null> {
+  // A queue invocation passes its `env` in; a fetch route has no env argument and
+  // resolves the same binding through the adapter's request context.
+  const injected = env?.DB as import("./bench/core/d1").D1Like | undefined;
+  if (injected) return injected;
+  try {
+    const specifier = "@opennextjs/cloudflare";
+    const mod = (await import(/* webpackIgnore: true */ /* @vite-ignore */ specifier)) as {
+      getCloudflareContext?: (options: { async: boolean }) => Promise<{ env?: Record<string, unknown> }>;
+    };
+    const context = await mod.getCloudflareContext?.({ async: true });
+    const db = context?.env?.DB as import("./bench/core/d1").D1Like | undefined;
+    return db ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sign-in needs three things: a store, a signing secret and a pepper. If any is
+ * missing the app keeps running with the legacy token path, and says so once.
+ * `ready` resolves only after the store is migrated, so no request can race it.
+ */
+async function initializeAuth(input: { auth: AuthDeps; config: Config; clock: Clock }): Promise<void> {
+  const env = process.env as Record<string, string | undefined>;
+  const { jwtSecret, passwordPepper } = input.config.auth;
+
+  let demo: DemoStatus;
+  try {
+    demo = assertDemoStartupSafe(env);
+  } catch (error) {
+    console.error(`[auth] ${(error as Error).message} Demo mode stays off.`);
+    demo = { enabled: false, reason: "off" } as const;
+  }
+  input.auth.demo = demo;
+
+  if (!jwtSecret || !passwordPepper) {
+    if (jwtSecret && !passwordPepper) {
+      console.warn("[auth] JWT_SECRET is set but PASSWORD_PEPPER is not; sign-in stays disabled.");
+    }
+    return;
+  }
+
+  try {
+    const { store, migrate } = await openAuthStore(input.config.runtime);
+    await migrate();
+
+    const tokens: TokenConfig = {
+      secret: jwtSecret,
+      previousSecret: input.config.auth.jwtSecretPrevious,
+      issuer: input.config.auth.jwtIssuer,
+      audience: input.config.auth.jwtAudience,
+      kid: input.config.auth.jwtKid,
+      accessTtlSeconds: input.config.auth.accessTtlSeconds,
+      nowSeconds: () => Math.floor(input.clock.now() / 1_000),
+    };
+    assertTokenConfig(tokens);
+
+    input.auth.service = new AuthService({
+      store,
+      tokens,
+      pepper: passwordPepper,
+      iterations: input.config.auth.passwordIterations,
+      now: () => input.clock.now(),
+      refreshTtlMs: input.config.auth.refreshTtlDays * 24 * 60 * 60 * 1_000,
+    });
+    console.log(`[auth] sign-in enabled (${input.config.auth.passwordIterations} PBKDF2 iterations)`);
+
+    if (demo.enabled) {
+      console.warn(`[auth] ${demo.warning}`);
+      await seedDemoUser({ store, demo, config: input.config, clock: input.clock, pepper: passwordPepper });
+    }
+  } catch (error) {
+    console.error(`[auth] sign-in disabled: ${(error as Error).message}`);
+    input.auth.service = null;
+  }
+}
+
+/**
+ * Local installs get SQLite so accounts survive a restart. Workers keep memory
+ * until a D1 binding exists; `AUTH_DB_PATH=memory` opts out explicitly.
+ */
+async function openAuthStore(runtime: Config["runtime"]): Promise<{ store: AuthStore; migrate: () => Promise<void> }> {
+  const configured = process.env.AUTH_DB_PATH;
+  if (runtime === "worker" || configured === "memory") {
+    return { store: new MemoryAuthStore(), migrate: async () => {} };
+  }
+  const path = await import("node:path");
+  const dbPath = configured ?? path.resolve(process.cwd(), "data/auth.db");
+  const { openSqliteAuthStore } = await import("./auth/local/sqlite");
+  const store = openSqliteAuthStore(dbPath);
+  console.log(`[auth] SQLite store at ${dbPath}`);
+  return { store, migrate: () => store.migrate() };
+}
+
+async function seedDemoUser(input: {
+  store: AuthStore;
+  demo: { enabled: true; credentials: { email: string; password: string } };
+  config: Config;
+  clock: Clock;
+  pepper: string;
+}): Promise<void> {
+  const email = input.demo.credentials.email;
+  if (await input.store.findUserByEmail(email)) return;
+  const passwordHash = await hashPassword(input.demo.credentials.password, input.pepper, {
+    iterations: input.config.auth.passwordIterations,
+  });
+  await input.store.upsertUser({ email, passwordHash, role: "admin", now: input.clock.now() });
+  console.log(`[auth] demo account ${email} seeded`);
+}
+
+/**
+ * A typed facade over the store while it opens. Every request awaits `ready`
+ * first, so the inner store is present by the time a method runs; the guard
+ * keeps a mistake loud instead of acting on an empty database.
+ */
+class LazyBenchStore implements BenchStore {
+  private inner: BenchStore | null = null;
+  readonly ready: Promise<void>;
+
+  constructor(opening: Promise<BenchStore>) {
+    this.ready = opening.then((store) => {
+      this.inner = store;
+    });
+  }
+
+  private get store(): BenchStore {
+    if (!this.inner) throw new Error("Benchmark storage is not ready.");
+    return this.inner;
+  }
+
+  insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]) { return this.store.insertSuite(suite, tasks); }
+  getSuite(id: string) { return this.store.getSuite(id); }
+  listSuites() { return this.store.listSuites(); }
+  deleteSuite(id: string) { return this.store.deleteSuite(id); }
+  listTasks(suiteId: string) { return this.store.listTasks(suiteId); }
+  createRun(run: BenchRun) { return this.store.createRun(run); }
+  getRun(id: string) { return this.store.getRun(id); }
+  listRuns() { return this.store.listRuns(); }
+  updateRun(id: string, patch: Parameters<BenchStore["updateRun"]>[1]) { return this.store.updateRun(id, patch); }
+  deleteRun(id: string) { return this.store.deleteRun(id); }
+  reserveSpend(id: string, maximum: number, limit: number) { return this.store.reserveSpend(id, maximum, limit); }
+  settleSpend(id: string, reserved: number, actual: number) { return this.store.settleSpend(id, reserved, actual); }
+  createItems(items: readonly BenchItem[]) { return this.store.createItems(items); }
+  claimItems(options: ClaimOptions) { return this.store.claimItems(options); }
+  releaseExpiredLeases(runId: string, now: number) { return this.store.releaseExpiredLeases(runId, now); }
+  completeItem(id: string, result: ItemResult) { return this.store.completeItem(id, result); }
+  requeueItem(id: string, error: string) { return this.store.requeueItem(id, error); }
+  skipPending(runId: string) { return this.store.skipPending(runId); }
+  skipItem(id: string) { return this.store.skipItem(id); }
+  getItem(id: string) { return this.store.getItem(id); }
+  listItems(runId: string, filter: ItemFilter, cursor: string | null, limit: number) {
+    return this.store.listItems(runId, filter, cursor, limit);
+  }
+  countItems(runId: string) { return this.store.countItems(runId); }
+  listRunItems(runId: string) { return this.store.listRunItems(runId); }
+  saveJudgment(judgment: Parameters<BenchStore["saveJudgment"]>[0]) { return this.store.saveJudgment(judgment); }
+  listJudgments(runId: string) { return this.store.listJudgments(runId); }
+}
+
+async function seedBuiltinSuite(bench: BenchStore): Promise<void> {
+  try {
+    if (!(await bench.getSuite("builtin-smoke"))) {
+      const { suite, tasks } = builtinSuite(Date.now());
+      await bench.insertSuite(suite, tasks);
+    }
+  } catch {
+    // A concurrent isolate may have seeded first.
+  }
+}

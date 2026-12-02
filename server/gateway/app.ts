@@ -1,0 +1,442 @@
+import { Hono, type Context } from "hono";
+import { deleteCookie, setCookie } from "hono/cookie";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
+import { GatewayError, errorResponseBody } from "../core/errors";
+import type { Clock } from "../core/clock";
+import type { Config } from "../config/config";
+import type { BenchStore } from "../bench/core/storage";
+import type { BenchEngine, EngineVersions } from "../bench/engine/engine";
+import type { TokenPricing } from "../core/money";
+import type { AdminStore } from "./admin-store";
+import { createAuthRoutes, type AuthDeps } from "../auth/routes";
+import { AuthError } from "../auth/tokens";
+import { createBenchApi, type BenchApiDeps } from "./bench-api";
+import { createClaimsApi } from "./claims-api";
+import { createCatalogApi, type RoutingDeps } from "./catalog-api";
+import { createChatApi } from "./chat";
+import { defaultPolicy } from "../router/policy";
+import type { PromptOptimizer } from "../router/prompt-optimize";
+import { createPromptOptimizationApi } from "./prompt-optimization-api";
+import { policySchema, settingsSchema, smartRoutingSchema, type GatewayStatus, type RequestLog } from "../../src/lib/api/schemas";
+
+export interface CatalogStatus {
+  version: string;
+  size: number;
+  updatedAt: number;
+  loaded: boolean;
+}
+
+export interface AppDeps {
+  config: Config;
+  admin: AdminStore;
+  bench: BenchStore;
+  engine: BenchEngine;
+  clock: Clock;
+  versions: EngineVersions;
+  catalog: CatalogStatus;
+  /** Catalog-backed routing. Omit before the snapshot is loaded. */
+  routing?: RoutingDeps;
+  optimizePrompt?: PromptOptimizer;
+  baseUrl?: string;
+  pricing?: (modelId: string) => TokenPricing | null;
+  fetchImpl?: BenchApiDeps["fetchImpl"];
+  /** Provider credentials by provider id; local providers return null. */
+  providerKeyFor?: (providerId: string) => string | null;
+  hfToken?: string | null;
+  /** Compute a finished run's summary inside `/step`. Local fallback only. */
+  inlineFinalize?: boolean;
+  /** Queue dispatch, when the runtime has a Queues producer binding. */
+  dispatch?: BenchApiDeps["dispatch"];
+  /**
+   * JWT sign-in. The object is shared with the runtime, which assigns `service`
+   * once storage and secrets are ready; requests wait on the runtime's `ready`
+   * promise before the app sees them.
+   */
+  auth?: AuthDeps;
+}
+
+const PUBLIC_ADMIN_PATHS = new Set([
+  "/admin/api/session",
+  "/admin/api/login",
+  "/admin/api/logout",
+]);
+
+export function createApp(deps: AppDeps): Hono {
+  const app = new Hono();
+
+  app.get("/health", (c) => c.json({ ok: true, at: deps.clock.now() }));
+
+  app.get("/ready", async (c) => {
+    const checks = { storage: "ok" as "ok" | "down", catalog: deps.catalog.loaded ? ("ok" as const) : ("missing" as const) };
+    try {
+      await deps.admin.getSettings();
+    } catch {
+      checks.storage = "down";
+    }
+    const ready = checks.storage === "ok" && checks.catalog === "ok";
+    return c.json({ ready, checks }, ready ? 200 : 503);
+  });
+
+  /**
+   * OpenRouter generation lookup, served from the local request log. The id is
+   * the `X-Generation-Id` returned by the chat route.
+   */
+  app.get("/api/v1/generation", async (c) => {
+    const id = c.req.query("id")?.trim();
+    if (!id) throw GatewayError.badRequest("An id query parameter is required.", "id");
+    const request = await deps.admin.getRequest(id);
+    if (!request) throw GatewayError.notFound(`Generation ${id} not found.`);
+    return c.json({ data: toOpenRouterGeneration(request) });
+  });
+
+  app.get("/admin/api/session", async (c) => c.json(await sessionFor(deps, c)));
+
+  app.post("/admin/api/login", async (c) => {
+    const body = await readBody(c, z.object({ token: z.string().min(1) }));
+    if (!deps.config.auth.adminToken) {
+      return c.json({ authenticated: true, authRequired: false });
+    }
+    if (body.token !== deps.config.auth.adminToken) throw GatewayError.unauthorized("That admin token is not valid.");
+    setCookie(c, "mr_admin", body.token, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: true,
+      maxAge: 60 * 60 * 12,
+    });
+    return c.json({ authenticated: true, authRequired: true });
+  });
+
+  app.post("/admin/api/logout", (c) => {
+    deleteCookie(c, "mr_admin", { path: "/" });
+    return c.json({ authenticated: false, authRequired: Boolean(deps.config.auth.adminToken) });
+  });
+
+  // Mounted before the guard on purpose: every auth route authenticates
+  // itself and must stay reachable without an access token.
+  app.route(
+    "/admin/api/auth",
+    createAuthRoutes(deps.auth ?? { service: null, demo: { enabled: false, reason: "off" }, clock: deps.clock }),
+  );
+
+  app.use("/admin/api/*", async (c, next) => {
+    const path = new URL(c.req.url).pathname;
+    if (PUBLIC_ADMIN_PATHS.has(path) || path.startsWith("/admin/api/auth/")) return next();
+    await requireAdmin(deps, c);
+    await next();
+  });
+
+  app.get("/admin/api/status", (c) => {
+    const status: GatewayStatus = {
+      runtime: deps.config.runtime,
+      version: deps.versions.gatewayVersion,
+      catalogVersion: deps.catalog.version,
+      catalogUpdatedAt: deps.catalog.updatedAt,
+      catalogSize: deps.catalog.size,
+      health: deps.catalog.loaded ? "running" : "setup_needed",
+      authRequired: Boolean(deps.auth?.service || deps.config.auth.adminToken) || deps.config.runtime === "worker",
+      adminTokenConfigured: Boolean(deps.config.auth.adminToken),
+      baseUrl: deps.baseUrl ?? "",
+    };
+    return c.json(status);
+  });
+
+  app.get("/admin/api/settings", async (c) => c.json(await deps.admin.getSettings()));
+
+  app.put("/admin/api/settings", async (c) => {
+    const patch = await readBody(c, settingsSchema.partial());
+    const saved = await deps.admin.saveSettings(patch);
+    return c.json(saved);
+  });
+
+  app.get("/admin/api/keys", async (c) => c.json(await deps.admin.listKeys()));
+
+  app.post("/admin/api/keys", async (c) => {
+    const body = await readBody(
+      c,
+      z.object({
+        name: z.string().min(1).max(80),
+        note: z.string().max(500).optional(),
+        rateLimitPerMin: z.number().int().min(1).max(100_000).nullable().optional(),
+        monthlyCapUsd: z.number().positive().nullable().optional(),
+      }),
+    );
+    // The secret is returned in this response and never stored or logged.
+    return c.json(
+      await deps.admin.createKey({
+        name: body.name,
+        ...(body.note ? { note: body.note } : {}),
+        rateLimitPerMin: body.rateLimitPerMin ?? null,
+        monthlyCapUsd: body.monthlyCapUsd ?? null,
+      }),
+      201,
+    );
+  });
+
+  app.delete("/admin/api/keys/:id", async (c) => {
+    const revoked = await deps.admin.revokeKey(c.req.param("id"));
+    if (!revoked) throw GatewayError.notFound("Access key not found.");
+    return c.json({ ok: true });
+  });
+
+  app.get("/admin/api/routing/policy", async (c) => c.json(await deps.admin.getPolicy()));
+
+  app.put("/admin/api/routing/policy", async (c) => {
+    const policy = await readBody(c, policySchema);
+    if (policy.advancedYaml) {
+      try {
+        parseYaml(policy.advancedYaml);
+      } catch {
+        throw GatewayError.badRequest("The advanced YAML is not valid YAML.", "advancedYaml");
+      }
+    }
+    const saved = await deps.admin.savePolicy({ ...policy, updatedAt: deps.clock.now() });
+    return c.json(saved);
+  });
+
+  app.get("/admin/api/routing/versions", async (c) => c.json(await deps.admin.listPolicyVersions()));
+
+  app.post("/admin/api/routing/restore", async (c) => {
+    const body = await readBody(c, z.object({ id: z.string().min(1) }));
+    return c.json(await deps.admin.restorePolicy(body.id));
+  });
+
+
+  app.get("/admin/api/stats", async (c) => {
+    const range = c.req.query("range");
+    const safeRange = range === "1h" || range === "7d" ? range : "24h";
+    return c.json(await deps.admin.stats(safeRange, deps.clock.now()));
+  });
+
+  app.get("/admin/api/requests", async (c) => {
+    const status = c.req.query("status");
+    return c.json(
+      await deps.admin.listRequests({
+        cursor: c.req.query("cursor") || null,
+        limit: Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 50))),
+        ...(status === "ok" || status === "error" ? { status } : {}),
+      }),
+    );
+  });
+
+  app.get("/admin/api/requests/:id", async (c) => {
+    const request = await deps.admin.getRequest(c.req.param("id"));
+    if (!request) throw GatewayError.notFound("Request not found.");
+    return c.json(request);
+  });
+
+  app.delete("/admin/api/requests", async (c) => {
+    const deleted = await deps.admin.clearRequests();
+    return c.json({ ok: true, deleted });
+  });
+
+  app.get("/admin/api/providers/local-detect", (c) => c.json([]));
+  app.post("/admin/api/providers/:id/test", (c) =>
+    c.json({ ok: false, latencyMs: 0, message: "Provider probes are not wired yet." }),
+  );
+
+  const routing = deps.routing ?? { catalog: null, policy: defaultPolicy(), configuredProviders: new Set() };
+
+  const catalogApi = createCatalogApi({ routing, clock: deps.clock });
+  app.route("/", catalogApi);
+  app.route("/", createPromptOptimizationApi({
+    optimize: deps.optimizePrompt,
+    recommend: async (input) => {
+      if (!routing.catalog) throw new GatewayError("not_configured", "The routing catalog is not loaded.", 503);
+      // Call the same recommendation action in-process for both drafts.
+      const response = await catalogApi.request("/admin/api/routing/recommend", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
+      });
+      return smartRoutingSchema.parse(await response.json());
+    },
+  }));
+
+  app.route(
+    "/",
+    createChatApi({
+      routing,
+      clock: deps.clock,
+      admin: deps.admin,
+      keyFor: deps.providerKeyFor ?? (() => null),
+      ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+    }),
+  );
+
+  app.route(
+    "/admin/api/bench",
+    createBenchApi({
+      store: deps.bench,
+      engine: deps.engine,
+      clock: deps.clock,
+      ...(deps.hfToken !== undefined ? { hfToken: deps.hfToken } : {}),
+      ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(deps.pricing ? { pricing: deps.pricing } : {}),
+      get catalog() { return routing.catalog ?? undefined; },
+      ...(routing.configuredProviders ? { configuredProviders: routing.configuredProviders } : {}),
+      ...(deps.inlineFinalize !== undefined ? { inlineFinalize: deps.inlineFinalize } : {}),
+      ...(deps.dispatch ? { dispatch: deps.dispatch } : {}),
+    }),
+  );
+
+  app.route(
+    "/admin/api/bench",
+    createClaimsApi({ research: () => routing.research ?? null, store: deps.bench }),
+  );
+
+  app.notFound((c) =>
+    c.json({ error: { message: `No route for ${c.req.method} ${new URL(c.req.url).pathname}.`, code: "invalid_request_error" } }, 404),
+  );
+
+  app.onError((error, c) => {
+    const { status, body } = errorResponseBody(error);
+    if (error instanceof GatewayError && "retryAfterMs" in error) {
+      const retryAfter = Math.ceil(Number((error as GatewayError & { retryAfterMs: number }).retryAfterMs) / 1_000);
+      c.header("Retry-After", String(Math.max(1, retryAfter)));
+    }
+    return c.json(body, status as ContentfulStatusCode);
+  });
+
+  return app;
+}
+
+async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
+  const authorization = c.req.header("authorization");
+  const cookie = c.req.header("cookie") ?? "";
+  const host = c.req.header("host") ?? "";
+  const bearer = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length).trim() : null;
+  const service = deps.auth?.service ?? null;
+  const configured = deps.config.auth.adminToken;
+
+  assertCookieWriteAllowed(c, authorization, cookie, deps.config.runtime === "local");
+
+  if (service) {
+    if (bearer) {
+      try {
+        await service.authenticate(bearer);
+        return;
+      } catch (error) {
+        // The old shared token stays a documented fallback during a migration.
+        if (!configured || bearer !== configured) {
+          throw GatewayError.unauthorized(error instanceof AuthError ? error.message : undefined);
+        }
+        return;
+      }
+    }
+    const fromCookie = /(?:^|;\s*)mr_admin=([^;]+)/.exec(cookie)?.[1];
+    if (configured && fromCookie === configured) return;
+    throw GatewayError.unauthorized("Sign in to continue.");
+  }
+
+  if (configured) {
+    const fromCookie = /(?:^|;\s*)mr_admin=([^;]+)/.exec(cookie)?.[1];
+    if (bearer === configured || fromCookie === configured) return;
+    throw GatewayError.unauthorized();
+  }
+
+  if (deps.config.runtime === "worker") {
+    // Refuse to serve admin routes rather than exposing them unauthenticated.
+    throw new GatewayError(
+      "not_configured",
+      "The admin API refuses to serve /admin/* on Workers until Cloudflare Access or ADMIN_TOKEN is configured.",
+      503,
+    );
+  }
+
+  if (!isLoopbackHost(host)) {
+    throw GatewayError.forbidden("The admin API only accepts loopback connections in local mode.");
+  }
+}
+
+/**
+ * Cross-site write protection that does not punish CLI clients. A browser
+ * always sends `Origin` on a state-changing request, so a foreign origin is
+ * simply refused. A cookie-authenticated request with no `Origin` (curl, a
+ * script) has to opt in with the custom header.
+ */
+function assertCookieWriteAllowed(c: Context, authorization: string | undefined, cookie: string, local: boolean): void {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) return;
+  const origin = c.req.header("origin");
+  const url = new URL(c.req.url);
+  const host = c.req.header("host");
+  // Next can use localhost in the internal request URL even when the browser
+  // connected to 127.0.0.1. Only accept the actual loopback Host for that case.
+  const sameLoopbackOrigin = local && host && isLoopbackHost(host) && isLoopbackHost(url.host)
+    && origin === url.protocol + "//" + host;
+  if (origin && origin !== url.origin && !sameLoopbackOrigin) {
+    throw GatewayError.forbidden("Cross-origin admin requests are refused.");
+  }
+  const cookieAuth = !authorization && /(?:^|;\s*)(?:mr_admin|mr_rt|__Host-mr_rt)=/.test(cookie);
+  if (cookieAuth && !origin && c.req.header("x-mr-csrf") !== "1") {
+    throw GatewayError.forbidden("Cookie-authenticated writes need the x-mr-csrf: 1 header.");
+  }
+}
+
+export function isLoopbackHost(host: string): boolean {
+  const hostname = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "";
+}
+
+async function sessionFor(deps: AppDeps, c: Context): Promise<{ authenticated: boolean; authRequired: boolean }> {
+  const service = deps.auth?.service ?? null;
+  const authorization = c.req.header("authorization");
+  const bearer = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length).trim() : null;
+  const cookie = c.req.header("cookie") ?? "";
+  const configured = deps.config.auth.adminToken;
+  const fromCookie = /(?:^|;\s*)mr_admin=([^;]+)/.exec(cookie)?.[1];
+
+  if (service) {
+    if (bearer) {
+      try {
+        await service.authenticate(bearer);
+        return { authenticated: true, authRequired: true };
+      } catch {
+        // Fall through to the legacy checks below.
+      }
+    }
+    if (configured && fromCookie === configured) return { authenticated: true, authRequired: true };
+    return { authenticated: false, authRequired: true };
+  }
+
+  if (!configured) return { authenticated: deps.config.runtime === "local", authRequired: deps.config.runtime === "worker" };
+  return { authenticated: fromCookie === configured, authRequired: true };
+}
+
+/** Maps our request log onto the documented OpenRouter generation shape. */
+function toOpenRouterGeneration(request: RequestLog) {
+  const createdAt = new Date(request.at).toISOString();
+  return {
+    id: request.id,
+    upstream_id: null,
+    total_cost: request.costUsd,
+    cache_discount: null,
+    upstream_inference_cost: null,
+    created_at: createdAt,
+    model: request.servedModel,
+    upstream_model: request.servedModel,
+    provider_name: request.providerName,
+    latency: request.latencyMs,
+    generation_time: request.latencyMs,
+    finish_reason: request.status === "ok" ? "stop" : "error",
+    tokens_prompt: request.promptTokens,
+    tokens_completion: request.completionTokens,
+    native_tokens_prompt: request.promptTokens,
+    native_tokens_completion: request.completionTokens,
+    num_media_prompt: 0,
+    num_media_completion: 0,
+    origin: "modelrouter",
+    is_byok: false,
+    usage: request.costUsd,
+  };
+}
+
+async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
+  const raw = await c.req.json().catch(() => null);
+  const parsed = schema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw GatewayError.badRequest(issue?.message ?? "Invalid request body.", issue?.path.join("."));
+  }
+  return parsed.data;
+}

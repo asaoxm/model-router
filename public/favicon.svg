@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ModelRouter">
+  <rect width="64" height="64" rx="16" fill="#1a73e8"/>
+  <path d="M16 44V20h7l9 12 9-12h7v24h-7V31l-9 12-9-12v13z" fill="#ffffff"/>
+</svg>

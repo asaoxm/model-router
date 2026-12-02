@@ -1,0 +1,123 @@
+import type { CatalogIndex } from "../catalog/index";
+import type { Modality, SizeClass } from "../catalog/schema";
+import { costPico, picoPerTokenFromPerMTok, usdFromPico } from "../core/money";
+import type { RequestAssessment } from "./assess";
+import type { Candidate, RouteContext } from "./stages";
+import { hasEnoughData } from "./stats";
+
+export interface SmartRecommendation {
+  modelId: string;
+  modelName: string;
+  providerId: string;
+  providerName: string;
+  configured: boolean;
+  estimatedCostUsd: number | null;
+  evidence: "benchmark" | "catalog";
+  reasoning: string[];
+  surface: "gateway" | "native";
+}
+
+export function gatewayModalities(candidate: Candidate, catalog: CatalogIndex): readonly Modality[] {
+  return candidate.endpoint.inputModalities
+    ?? catalog.getModel(candidate.modelId)?.modalities.input.filter((modality) => modality === "text" || modality === "image")
+    ?? [];
+}
+
+const CLASS_FIT: Record<RequestAssessment["complexity"], Record<SizeClass, number>> = {
+  simple: { tiny: 20, small: 24, medium: 9, large: 2, frontier: 0 },
+  moderate: { tiny: 2, small: 10, medium: 22, large: 19, frontier: 15 },
+  complex: { tiny: 0, small: 2, medium: 12, large: 23, frontier: 27 },
+};
+
+function displayEvidence(category: string): string {
+  return category === "code" ? "coding" : category;
+}
+
+export function rankSmartCandidates(
+  kept: readonly Candidate[],
+  ctx: RouteContext,
+  assessment: RequestAssessment,
+  promptTokens: number,
+  providerOrder: readonly string[] = [],
+  inlineGeminiMedia = false,
+): { ordered: Candidate[]; recommendations: SmartRecommendation[] } {
+  const providerPriority = new Map(providerOrder.map((provider, index) => [provider, index]));
+  const eligible = kept.map((candidate) => {
+    const endpoint = candidate.endpoint;
+    const model = ctx.catalog.getModel(candidate.modelId);
+    const research = model?.research;
+    const facts = research?.facts;
+    const category = assessment.evidenceCategory;
+    const measure = category ? research?.scores[category] : undefined;
+    const observedCode = category === "code" && !measure ? research?.codeObservation : undefined;
+    const indexed = category && !measure && !observedCode ? ctx.research?.get(candidate.modelId)?.categories[category] : undefined;
+    const measuredProfile = indexed && indexed[1] >= 2 ? indexed : undefined;
+    const classification = model?.sizeClass;
+    const sizeScore = classification ? CLASS_FIT[assessment.complexity][classification] : 6;
+    const longPricing = endpoint.providerId === research?.id.split("/")[0]
+      && typeof facts?.long_context_threshold_tokens === "number"
+      && typeof facts.long_context_input_price === "number"
+      && typeof facts.long_context_output_price === "number"
+      && promptTokens > facts.long_context_threshold_tokens;
+    const pricing = longPricing ? {
+      ...endpoint.pricing,
+      promptPico: picoPerTokenFromPerMTok(facts.long_context_input_price as number),
+      completionPico: picoPerTokenFromPerMTok(facts.long_context_output_price as number),
+    } : endpoint.pricing;
+    const textCost = usdFromPico(costPico({ promptTokens, completionTokens: assessment.estimatedOutputTokens }, pricing));
+    const costPenalty = Math.min(36, Math.log1p(textCost * 10_000) * (assessment.complexity === "simple" ? 7 : 3));
+    const stat = ctx.stats?.get(endpoint.id);
+    const reliable = hasEnoughData(stat) && ctx.now - stat!.updatedAt < 7 * 86_400_000;
+    const statPenalty = reliable ? (stat?.errorRateEwma ?? 0) * 22 + Math.min(8, (stat?.ttfbMsEwma ?? 0) / 600) : 0;
+    const tierEvidence = measure ? 7 + 22 * measure.lower : observedCode ? 4 + 16 * observedCode.percent / 100
+      : measuredProfile ? 4 + 14 * measuredProfile[0] : 0;
+    const supported = gatewayModalities(candidate, ctx.catalog);
+    const nativeOnly = !inlineGeminiMedia && assessment.modalities.some((modality) => modality !== "text" && !supported.includes(modality));
+    const score = sizeScore + tierEvidence + (facts?.status === "active" ? 4 : 0)
+      + (facts?.reasoning_mode_supported === true && assessment.complexity === "complex" ? 3 : 0)
+      - costPenalty - statPenalty - Number(nativeOnly) * 4;
+
+    const why: string[] = [];
+    if (measure && category) {
+      why.push("Independent " + displayEvidence(category) + " results, with a conservative affinity of " + measure.lower.toFixed(2) + " on a 0–1 scale.");
+    } else if (observedCode) {
+      why.push("Scored " + observedCode.percent.toFixed(1) + "% on Epoch AI's " + observedCode.benchmark + " at " + observedCode.setting + ". This is one coding benchmark.");
+    } else if (measuredProfile && category) {
+      why.push(`Measured ${displayEvidence(category)} profile affinity of ${measuredProfile[0].toFixed(2)} on a 0–1 scale (evidence ${measuredProfile[1] === 3 ? "A" : "B"}).`);
+    } else if (assessment.complexity === "simple") {
+      why.push("Low-cost fit for a short reply" + (classification === "tiny" || classification === "small" ? " from the catalog's smaller tier." : "."));
+    } else {
+      why.push("Ranked using catalog capability, capacity, and estimated cost. Comparable task benchmark evidence is unavailable.");
+    }
+    const attachments = assessment.modalities.filter((modality) => modality !== "text");
+    if (attachments.length) why.push("Catalog supports " + attachments.join(", ") + " input" + (nativeOnly ? " on a native API surface." : " for this provider option."));
+    if (assessment.structuredOutput) why.push("This option supports structured JSON output.");
+    if (longPricing) why.push("Text cost uses the published long context rate.");
+    if (reliable && stat?.ttfbMsEwma !== null) why.push("Recent gateway timing and error observations contributed to the ranking.");
+    const recommendation: SmartRecommendation = {
+      modelId: candidate.modelId,
+      modelName: model?.name ?? candidate.modelId,
+      providerId: endpoint.providerId,
+      providerName: ctx.catalog.getProvider(endpoint.providerId)?.name ?? endpoint.providerId,
+      configured: ctx.configuredProviders.has(endpoint.providerId),
+      estimatedCostUsd: attachments.length ? null : textCost,
+      evidence: measure || observedCode || measuredProfile ? "benchmark" : "catalog",
+      reasoning: why,
+      surface: nativeOnly ? "native" : "gateway",
+    };
+    return { candidate, score, textCost, recommendation, priority: providerPriority.get(endpoint.providerId) ?? providerOrder.length };
+  });
+  eligible.sort((a, b) => a.priority - b.priority || b.score - a.score || a.textCost - b.textCost
+    || a.candidate.modelId.localeCompare(b.candidate.modelId)
+    || a.candidate.endpoint.id.localeCompare(b.candidate.endpoint.id));
+  const models = new Set<string>();
+  const recommendations: SmartRecommendation[] = [];
+  for (const row of eligible) {
+    const key = (ctx.catalog.getModel(row.candidate.modelId)?.research?.id ?? row.candidate.modelId).toLowerCase();
+    if (models.has(key)) continue;
+    models.add(key);
+    recommendations.push(row.recommendation);
+    if (recommendations.length === 3) break;
+  }
+  return { ordered: eligible.map((row) => row.candidate), recommendations };
+}

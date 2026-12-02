@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "modelrouter-console",
+  // Custom entry: re-exports the generated fetch handler and adds the bench
+  // Queues consumer (see worker.ts). The generated worker only exports `fetch`.
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Benchmark runs and suites. Local `wrangler dev` ignores this id and keeps
+  // D1 in .wrangler/ (see `npm run test:d1`); it is only used on deploy, where
+  // `npx wrangler d1 create modelrouter-bench` prints the real id to paste here.
+  // Without a working binding the Worker falls back to in-memory storage.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "modelrouter-bench",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  // One message per benchmark step, so a consumer invocation stays under the
+  // subrequest limit. Without the binding the console still drives runs.
+  "queues": {
+    "producers": [{ "binding": "BENCH_QUEUE", "queue": "modelrouter-bench" }],
+    "consumers": [{ "queue": "modelrouter-bench", "max_batch_size": 1, "max_retries": 5 }]
+  },
+  "vars": {
+    "NEXT_PUBLIC_USE_MOCKS": "false",
+    // Admin routes refuse to serve on Workers without ADMIN_TOKEN or Cloudflare Access.
+    "MODELROUTER_RUNTIME": "worker"
+  }
+}

@@ -1,0 +1,71 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
+import { createOllamaPromptOptimizer } from "./ollama-optimizer";
+import { baselineRewrite, needsModelRewrite, preservesPromptDetails } from "../router/prompt-optimize";
+
+type Fixture = {
+  id: string;
+  input: PromptOptimizationInput;
+  proposal: string;
+  preserved: boolean;
+  modelExpected: boolean;
+};
+const fixtures: Fixture[] = readFileSync("fixtures/routerlm-rewrite-eval.jsonl", "utf8").trim().split(/\r?\n/).map((line) => JSON.parse(line));
+const authored = fixtures.find((row) => row.id === "plain-task")!;
+
+describe("prompt rewrite preservation", () => {
+  it.each(fixtures)("$id", ({ input, proposal, preserved, modelExpected }) => {
+    expect(preservesPromptDetails(input.prompt, proposal)).toBe(preserved);
+    expect(needsModelRewrite(input)).toBe(modelExpected);
+  });
+
+  it("uses a deterministic edit and asks about missing context", () => {
+    expect(baselineRewrite({ prompt: " Fix this. " })).toMatchObject({ optimizedPrompt: "Fix this.", source: "baseline" });
+    expect(baselineRewrite({ prompt: "Fix this." }).clarifyingQuestion).toBeTruthy();
+    expect(baselineRewrite({ prompt: "Fix this.", inputModalities: ["image"] }).clarifyingQuestion).toBeNull();
+  });
+});
+
+describe("local Ollama prompt editor", () => {
+  it("sends the draft as JSON data and returns a validated rewrite", async () => {
+    const send = vi.fn<typeof fetch>(async () => Response.json({
+      done: true, done_reason: "stop", message: {
+        content: JSON.stringify({ optimizedPrompt: authored.proposal, changes: ["Removed filler."], clarifyingQuestion: null }),
+        thinking: "Hidden field",
+      },
+    }));
+    const result = await createOllamaPromptOptimizer({ fetchImpl: send })(authored.input);
+    expect(result).toMatchObject({ source: "ollama", model: "qwen3.5:2b", optimizedPrompt: authored.proposal });
+    expect(JSON.stringify(result)).not.toContain("Hidden field");
+    expect(send.mock.calls[0]?.[0]).toBe("http://127.0.0.1:11434/api/chat");
+    expect(send.mock.calls[0]?.[1]?.redirect).toBe("error");
+    const body = JSON.parse(String(send.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({ model: "qwen3.5:2b", think: false, stream: false, format: { type: "object" } });
+    expect(JSON.parse(body.messages[1].content)).toEqual(authored.input);
+  });
+
+  it("retains a draft when a model changes a value or needs clarification", async () => {
+    const input = { prompt: "Summarize the report in 3 sentences." };
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ done: true, message: { content: JSON.stringify({
+        optimizedPrompt: "Summarize the report in 4 sentences.", changes: [], clarifyingQuestion: null,
+      }) } }))
+      .mockResolvedValueOnce(Response.json({ done: true, message: { content: JSON.stringify({
+        optimizedPrompt: "Summarize the attached report in 3 sentences.", changes: ["Clarified the object."],
+        clarifyingQuestion: "Which report should the model use?",
+      }) } }));
+    const rewrite = createOllamaPromptOptimizer({ fetchImpl: send });
+    expect(await rewrite(input)).toMatchObject({ source: "baseline", optimizedPrompt: input.prompt });
+    expect(await rewrite(input)).toMatchObject({ source: "ollama", optimizedPrompt: input.prompt, changes: [], clarifyingQuestion: expect.any(String) });
+  });
+
+  it("skips uncomplicated greetings and falls back when the host is unavailable", async () => {
+    const send = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
+    const rewrite = createOllamaPromptOptimizer({ fetchImpl: send });
+    expect(() => createOllamaPromptOptimizer({ baseUrl: "http://example.com" })).toThrow("loopback");
+    expect(await rewrite({ prompt: "Hi!" })).toMatchObject({ source: "baseline", optimizedPrompt: "Hi!", changes: [] });
+    expect(send).not.toHaveBeenCalled();
+    expect(await rewrite(authored.input)).toMatchObject({ source: "baseline", optimizedPrompt: authored.input.prompt, notes: expect.any(Array) });
+  });
+});

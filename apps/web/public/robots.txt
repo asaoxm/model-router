@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# The console is a separate app behind sign-in; it is not crawlable.
+Disallow: /login

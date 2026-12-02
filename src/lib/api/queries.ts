@@ -1,0 +1,609 @@
+"use client";
+
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bootstrapSession, signIn, signOut } from "@/lib/auth/session";
+import { ApiError, USE_MOCKS, apiGet, apiSend, encodeId } from "./client";
+import { catalogWorkflowSchema } from "../../../server/catalog/schema";
+import {
+  accessKeySchema,
+  catalogExportSchema,
+  createdKeySchema,
+  endpointSchema,
+  localRuntimeSchema,
+  modelPageSchema,
+  modelSchema,
+  policySchema,
+  policyVersionSchema,
+  providerSchema,
+  providerTestSchema,
+  requestPageSchema,
+  requestSchema,
+  sessionSchema,
+  settingsSchema,
+  statsSchema,
+  statusSchema,
+  traceSchema,
+  smartRoutingSchema,
+  promptOptimizationSchema,
+  benchClaimsSchema,
+  benchComparisonSchema,
+  benchDryRunSchema,
+  benchExportSchema,
+  benchItemPageSchema,
+  benchReportSchema,
+  benchRunDetailSchema,
+  benchRunSchema,
+  benchStepResultSchema,
+  benchSuiteSchema,
+  type BenchRunConfig,
+  type BenchRunDetail,
+  type Model,
+  type PromptOptimizationInput,
+  type Policy,
+  type RequestLog,
+  type Settings,
+} from "./schemas";
+import { z } from "zod";
+
+export const queryKeys = {
+  status: ["status"] as const,
+  session: ["session"] as const,
+  stats: (range: string) => ["stats", range] as const,
+  providers: ["providers"] as const,
+  localRuntimes: ["providers", "local-detect"] as const,
+  models: (filters: ModelFilters) => ["models", filters] as const,
+  endpoints: (modelId: string) => ["models", modelId, "endpoints"] as const,
+  policy: ["routing", "policy"] as const,
+  versions: ["routing", "versions"] as const,
+  requests: (filters: RequestFilters) => ["requests", filters] as const,
+  request: (id: string) => ["requests", "detail", id] as const,
+  keys: ["keys"] as const,
+  settings: ["settings"] as const,
+  benchSuites: ["bench", "suites"] as const,
+  benchRuns: ["bench", "runs"] as const,
+  benchClaims: (category: string, limit: number) => ["bench", "claims", category, limit] as const,
+  benchRun: (id: string) => ["bench", "run", id] as const,
+  benchItems: (id: string, filter: string, candidate: string) => ["bench", "items", id, filter, candidate] as const,
+  benchCompare: (id: string, a: string, b: string) => ["bench", "compare", id, a, b] as const,
+  benchReport: (id: string, router: string, baseline: string) => ["bench", "report", id, router, baseline] as const,
+};
+
+const retry = (count: number, error: unknown) =>
+  error instanceof ApiError && error.status >= 500 && error.status !== 0 ? count < 2 : false;
+
+export function useStatus() {
+  return useQuery({
+    queryKey: queryKeys.status,
+    queryFn: ({ signal }) => apiGet("/status", statusSchema, signal),
+    staleTime: 30_000,
+    retry,
+  });
+}
+
+export function useSession() {
+  return useQuery({
+    queryKey: queryKeys.session,
+    // Silent bootstrap first: one refresh per page load when the access token
+    // is only in memory and the reload lost it.
+    queryFn: async ({ signal }) => {
+      await bootstrapSession();
+      return apiGet("/session", sessionSchema, signal);
+    },
+    staleTime: 10_000,
+    retry,
+  });
+}
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { email: string; password: string }) => signIn(input),
+    onSuccess: () => {
+      qc.invalidateQueries();
+    },
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => signOut(),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useStats(range: "1h" | "24h" | "7d") {
+  return useQuery({
+    queryKey: queryKeys.stats(range),
+    queryFn: ({ signal }) => apiGet(`/stats?range=${range}`, statsSchema, signal),
+    retry,
+  });
+}
+
+export function useProviders() {
+  return useQuery({
+    queryKey: queryKeys.providers,
+    queryFn: ({ signal }) => apiGet("/providers", z.array(providerSchema), signal),
+    retry,
+  });
+}
+
+export function useLocalRuntimes() {
+  return useQuery({
+    queryKey: queryKeys.localRuntimes,
+    queryFn: ({ signal }) => apiGet("/providers/local-detect", z.array(localRuntimeSchema), signal),
+    retry,
+  });
+}
+
+export function useTestProvider() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("POST", `/providers/${encodeId(id)}/test`, {}, providerTestSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providers }),
+  });
+}
+
+export function useSaveProviderKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, key }: { id: string; key: string }) =>
+      apiSend("PUT", `/providers/${encodeId(id)}/key`, { key }, z.object({ ok: z.boolean(), tail: z.string() })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providers }),
+  });
+}
+
+export interface ModelFilters {
+  q: string;
+  ready: boolean;
+  free: boolean;
+  tools: boolean;
+  vision: boolean;
+  reasoning: boolean;
+  provider: string;
+  sort: "relevance" | "price" | "context" | "newest";
+}
+
+export const EMPTY_MODEL_FILTERS: ModelFilters = {
+  q: "",
+  ready: true,
+  free: false,
+  tools: false,
+  vision: false,
+  reasoning: false,
+  provider: "",
+  sort: "relevance",
+};
+
+export function modelSearchParams(filters: ModelFilters): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  params.set("ready", filters.ready ? "1" : "0");
+  if (filters.free) params.set("free", "1");
+  if (filters.tools) params.set("tools", "1");
+  if (filters.vision) params.set("vision", "1");
+  if (filters.reasoning) params.set("reasoning", "1");
+  if (filters.provider) params.set("provider", filters.provider);
+  if (filters.sort !== "relevance") params.set("sort", filters.sort);
+  return params.toString();
+}
+
+export function useCatalogExport() {
+  return useMutation({
+    mutationFn: () => apiGet("/catalog/export", catalogExportSchema),
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Benchmarks                                                          */
+/* ------------------------------------------------------------------ */
+
+export function useBenchSuites() {
+  return useQuery({
+    queryKey: queryKeys.benchSuites,
+    queryFn: ({ signal }) => apiGet("/bench/suites", z.array(benchSuiteSchema), signal),
+    staleTime: 60_000,
+    retry,
+  });
+}
+
+export function useBenchRuns() {
+  return useQuery({
+    queryKey: queryKeys.benchRuns,
+    queryFn: ({ signal }) => apiGet("/bench/runs", z.array(benchRunSchema), signal),
+    retry,
+  });
+}
+
+/** "Do the claims hold?": research claims next to locally measured scores. */
+export function useBenchClaims(category: string, limit = 100) {
+  return useQuery({
+    queryKey: queryKeys.benchClaims(category, limit),
+    queryFn: ({ signal }) =>
+      apiGet(`/bench/claims?category=${encodeURIComponent(category)}&limit=${limit}`, benchClaimsSchema, signal),
+    retry,
+  });
+}
+
+/** Poll while the run can still move, so progress and spend stay current. */
+export function useBenchRun(id: string) {
+  return useQuery({
+    queryKey: queryKeys.benchRun(id),
+    queryFn: ({ signal }) => apiGet(`/bench/runs/${encodeId(id)}`, benchRunDetailSchema, signal),
+    enabled: Boolean(id),
+    // Keep polling while the run can still move, then stop on its own.
+    refetchInterval: (query) => {
+      const status = query.state.data?.run.status;
+      return status && status !== "running" && status !== "finalizing" ? false : 1_500;
+    },
+    retry,
+  });
+}
+
+export function useBenchItems(id: string, filter: "all" | "wrong" | "errors", candidate = "") {
+  return useQuery({
+    queryKey: queryKeys.benchItems(id, filter, candidate),
+    queryFn: ({ signal }) =>
+      apiGet(
+        `/bench/runs/${encodeId(id)}/items?filter=${filter}&limit=200${candidate ? `&candidate=${encodeURIComponent(candidate)}` : ""}`,
+        benchItemPageSchema,
+        signal,
+      ),
+    enabled: Boolean(id),
+    retry,
+  });
+}
+
+export function useBenchExport(id: string, enabled = true) {
+  return useQuery({
+    queryKey: ["bench", "export", id] as const,
+    queryFn: ({ signal }) => apiGet(`/bench/runs/${encodeId(id)}/export?format=json`, benchExportSchema, signal),
+    enabled: Boolean(id && enabled),
+    retry,
+  });
+}
+
+export function useBenchDryRun() {
+  return useMutation({
+    mutationFn: (config: BenchRunConfig) => apiSend("POST", "/bench/runs", { ...config, dryRun: true }, benchDryRunSchema),
+  });
+}
+
+export function useCreateBenchRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (config: BenchRunConfig) => apiSend("POST", "/bench/runs", config, benchRunSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.benchRuns }),
+  });
+}
+
+export function useCreateAndStartBenchRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (config: BenchRunConfig) => {
+      const run = await apiSend("POST", "/bench/runs", config, benchRunSchema);
+      if (run.status !== "ready") return run;
+      return apiSend("POST", `/bench/runs/${encodeId(run.id)}/start`, {}, benchRunSchema);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.benchRuns }),
+  });
+}
+
+export function useStartBenchRun(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/start`, {}, benchRunSchema),
+    onSuccess: (run) => {
+      qc.setQueryData(queryKeys.benchRun(id), (previous: BenchRunDetail | undefined) =>
+        previous ? { ...previous, run } : previous,
+      );
+      qc.invalidateQueries({ queryKey: queryKeys.benchRun(id) });
+    },
+  });
+}
+
+export function useStepBenchRun(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/step`, {}, benchStepResultSchema),
+    onSuccess: (result) => {
+      qc.setQueryData(queryKeys.benchRun(id), (previous: BenchRunDetail | undefined) =>
+        previous ? { ...previous, run: result.run } : previous,
+      );
+      qc.invalidateQueries({ queryKey: queryKeys.benchRun(id) });
+    },
+  });
+}
+
+export function useBenchControl(id: string, action: "start" | "pause" | "resume" | "cancel" | "finalize") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/${action}`, {}, benchRunSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.benchRun(id) }),
+  });
+}
+
+export function useCloneBenchRun(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/clone`, {}, benchRunSchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.benchRuns }),
+  });
+}
+
+export function useBenchCompare(id: string, a: string, b: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.benchCompare(id, a, b),
+    queryFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/compare`, { a, b }, benchComparisonSchema),
+    enabled: Boolean(id && a && b && a !== b && enabled),
+    retry,
+  });
+}
+
+export function useBenchReport(id: string, router: string, baseline: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.benchReport(id, router, baseline),
+    queryFn: () => apiSend("POST", `/bench/runs/${encodeId(id)}/report`, { router, baseline }, benchReportSchema),
+    enabled: Boolean(id && router && baseline && router !== baseline && enabled),
+    retry,
+  });
+}
+
+export function useModels(filters: ModelFilters, limit = 60, enabled = true) {
+  const query = modelSearchParams(filters);
+  return useInfiniteQuery<{ items: Model[]; total: number; nextCursor: string | null }>({
+    queryKey: queryKeys.models(filters),
+    initialPageParam: "0",
+    enabled,
+    queryFn: ({ pageParam, signal }) =>
+      apiGet(`/models?${query}${query ? "&" : ""}limit=${limit}&cursor=${pageParam}`, modelPageSchema, signal),
+    getNextPageParam: (last) => last.nextCursor,
+    retry,
+  });
+}
+
+export function useModelSearch(q: string) {
+  return useQuery({
+    queryKey: ["models", "search", q] as const,
+    queryFn: ({ signal }) =>
+      apiGet(`/models?q=${encodeURIComponent(q)}&limit=6&ready=0`, modelPageSchema, signal),
+    enabled: q.trim().length > 0,
+    staleTime: 30_000,
+    retry,
+  });
+}
+
+export function useModelById(modelId: string | null) {
+  return useQuery({
+    queryKey: ["models", "by-id", modelId ?? ""] as const,
+    queryFn: ({ signal }) => apiGet(`/models/${encodeId(modelId!)}`, modelSchema, signal),
+    enabled: Boolean(modelId),
+    retry,
+  });
+}
+
+export function useModelEndpoints(modelId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.endpoints(modelId ?? ""),
+    queryFn: ({ signal }) => apiGet(`/models/${encodeId(modelId!)}/endpoints`, z.array(endpointSchema), signal),
+    enabled: Boolean(modelId),
+    retry,
+  });
+}
+
+export function useTestModel() {
+  return useMutation({
+    mutationFn: (modelId: string) =>
+      apiSend(
+        "POST",
+        `/models/${encodeId(modelId)}/test`,
+        {},
+        z.object({ ok: z.boolean(), latencyMs: z.number(), message: z.string() }),
+      ),
+  });
+}
+
+export function usePolicy() {
+  return useQuery({
+    queryKey: queryKeys.policy,
+    queryFn: ({ signal }) => apiGet("/routing/policy", policySchema, signal),
+    retry,
+  });
+}
+
+export function useSavePolicy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ["routing", "save"],
+    mutationFn: (policy: Policy) => apiSend("PUT", "/routing/policy", policy, policySchema),
+    onMutate: async (policy) => {
+      await qc.cancelQueries({ queryKey: queryKeys.policy });
+      const previous = qc.getQueryData<Policy>(queryKeys.policy);
+      qc.setQueryData(queryKeys.policy, policy);
+      return { previous };
+    },
+    onError: (_error, _policy, context) => {
+      if (context?.previous) qc.setQueryData(queryKeys.policy, context.previous);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.versions });
+    },
+  });
+}
+
+export function usePolicyVersions() {
+  return useQuery({
+    queryKey: queryKeys.versions,
+    queryFn: ({ signal }) => apiGet("/routing/versions", z.array(policyVersionSchema), signal),
+    retry,
+  });
+}
+
+export function useRestoreVersion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("POST", "/routing/restore", { id }, policySchema),
+    onSuccess: (policy) => {
+      qc.setQueryData(queryKeys.policy, policy);
+      void qc.invalidateQueries({ queryKey: queryKeys.versions });
+    },
+  });
+}
+
+export function useExplainRouting() {
+  return useMutation({
+    mutationFn: (input: { prompt: string; hasImage?: boolean; usesTools?: boolean }) =>
+      apiSend("POST", "/routing/explain", input, traceSchema),
+  });
+}
+
+export function useRecommendRouting() {
+  return useMutation({
+    mutationFn: (input: { prompt: string; inputModalities: string[]; usesTools: boolean; structuredOutput: boolean }) =>
+      apiSend("POST", "/routing/recommend", input, smartRoutingSchema),
+  });
+}
+
+export function useOptimizePrompt() {
+  return useMutation({
+    mutationFn: (input: PromptOptimizationInput) => apiSend("POST", "/routing/optimize", input, promptOptimizationSchema),
+  });
+}
+
+export function useCatalogWorkflows() {
+  return useQuery({
+    queryKey: ["catalog", "workflows"],
+    queryFn: ({ signal }) => apiGet("/catalog/workflows", z.array(catalogWorkflowSchema), signal),
+    enabled: !USE_MOCKS,
+    staleTime: 300_000,
+  });
+}
+
+export interface RequestFilters {
+  range: "1h" | "24h" | "7d";
+  status: "" | "ok" | "error";
+  model: string;
+  provider: string;
+}
+
+export const EMPTY_REQUEST_FILTERS: RequestFilters = { range: "24h", status: "", model: "", provider: "" };
+
+export function useRequests(filters: RequestFilters, live = false) {
+  const params = new URLSearchParams({ range: filters.range, limit: "50" });
+  if (filters.status) params.set("status", filters.status);
+  if (filters.model) params.set("model", filters.model);
+  if (filters.provider) params.set("provider", filters.provider);
+  return useInfiniteQuery<{ items: RequestLog[]; total: number; nextCursor: string | null }>({
+    queryKey: [...queryKeys.requests(filters), live] as const,
+    initialPageParam: "0",
+    queryFn: ({ pageParam, signal }) => apiGet(`/requests?${params}&cursor=${pageParam}`, requestPageSchema, signal),
+    getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: live ? 4000 : false,
+    retry,
+  });
+}
+
+export function useRequest(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.request(id ?? ""),
+    queryFn: ({ signal }) => apiGet(`/requests/${encodeId(id!)}`, requestSchema, signal),
+    enabled: Boolean(id),
+    retry,
+  });
+}
+
+export function useAccessKeys() {
+  return useQuery({
+    queryKey: queryKeys.keys,
+    queryFn: ({ signal }) => apiGet("/keys", z.array(accessKeySchema), signal),
+    retry,
+  });
+}
+
+export function useCreateKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; note?: string }) => apiSend("POST", "/keys", input, createdKeySchema),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.keys }),
+  });
+}
+
+export function useRevokeKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/keys/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: queryKeys.keys });
+      const previous = qc.getQueryData(queryKeys.keys);
+      qc.setQueryData(
+        queryKeys.keys,
+        (rows: Array<{ id: string }> | undefined) => rows?.filter((row) => row.id !== id),
+      );
+      return { previous };
+    },
+    onError: (_e, _id, context) => {
+      if (context?.previous) qc.setQueryData(queryKeys.keys, context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.keys }),
+  });
+}
+
+export function useDeleteRequests() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("DELETE", "/requests", undefined, z.object({ ok: z.boolean() })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["requests"] });
+      void qc.invalidateQueries({ queryKey: ["stats"] });
+    },
+  });
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: ({ signal }) => apiGet("/settings", settingsSchema, signal),
+    retry,
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ["settings", "save"],
+    mutationFn: (patch: Partial<Settings>) => apiSend("PUT", "/settings", patch, settingsSchema),
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: queryKeys.settings });
+      const previous = qc.getQueryData<Settings>(queryKeys.settings);
+      if (previous) qc.setQueryData(queryKeys.settings, { ...previous, ...patch });
+      return { previous };
+    },
+    onError: (_e, _patch, context) => {
+      if (context?.previous) qc.setQueryData(queryKeys.settings, context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.settings }),
+  });
+}
+
+export function useRefreshCatalog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiSend(
+        "POST",
+        "/catalog/refresh",
+        {},
+        z.object({ catalogVersion: z.string(), catalogUpdatedAt: z.number(), size: z.number() }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.status }),
+  });
+}
+
+export function useSetMockRuntime() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runtime: "local" | "worker") =>
+      apiSend("POST", "/dev/runtime", { runtime }, z.object({ runtime: z.enum(["local", "worker"]) })),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}

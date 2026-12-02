@@ -1,0 +1,92 @@
+import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState, RunManifest } from "./schemas";
+
+export interface ItemFilter {
+  /** Only items with score < 1. */
+  wrong?: boolean;
+  /** Only items with an error. */
+  errors?: boolean;
+  state?: ItemState;
+  candidateKey?: string;
+}
+
+export interface ClaimOptions {
+  runId: string;
+  limit: number;
+  leaseMs: number;
+  now: number;
+}
+
+export interface ItemResult {
+  state: "done" | "failed";
+  output: string | null;
+  score: number | null;
+  scoreDetail: unknown;
+  finishReason: string | null;
+  endpointId: string | null;
+  providerServed: string | null;
+  servedModel: string | null;
+  ttfbMs: number | null;
+  totalMs: number | null;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costPico: number;
+  judgeCostPico: number;
+  error: string | null;
+  requestLogId: string | null;
+}
+
+/** Bench storage port. SQLite, D1 and memory implement this same surface. */
+export interface BenchStore {
+  insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void>;
+  getSuite(id: string): Promise<BenchSuite | null>;
+  listSuites(): Promise<BenchSuite[]>;
+  deleteSuite(id: string): Promise<boolean>;
+  listTasks(suiteId: string): Promise<BenchTask[]>;
+
+  createRun(run: BenchRun): Promise<BenchRun>;
+  getRun(id: string): Promise<BenchRun | null>;
+  listRuns(): Promise<BenchRun[]>;
+  updateRun(
+    id: string,
+    patch: Partial<Pick<BenchRun, "status" | "manifest" | "summary" | "spendPico" | "stoppedAtBudget" | "startedAt" | "finishedAt" | "error">>,
+  ): Promise<void>;
+  deleteRun(id: string): Promise<boolean>;
+  /** Atomically hold funds before a potentially billable provider call. */
+  reserveSpend(id: string, maximum: number, limit: number): Promise<boolean>;
+  /** Replace a hold with confirmed usage. Uncertain calls keep their hold. */
+  settleSpend(id: string, reserved: number, actual: number): Promise<void>;
+
+  /** Idempotent on (runId, taskId, candidateKey, repeatIdx). Returns inserted count. */
+  createItems(items: readonly BenchItem[]): Promise<number>;
+  /** Atomically lease up to `limit` pending items, returning them. */
+  claimItems(options: ClaimOptions): Promise<BenchItem[]>;
+  /** Return expired leases to pending. */
+  releaseExpiredLeases(runId: string, now: number): Promise<number>;
+  completeItem(id: string, result: ItemResult): Promise<void>;
+  /** Return a failed item to pending for a retry, incrementing attempts. */
+  requeueItem(id: string, error: string): Promise<void>;
+  skipPending(runId: string): Promise<number>;
+  skipItem(id: string): Promise<void>;
+  getItem(id: string): Promise<BenchItem | null>;
+  listItems(runId: string, filter: ItemFilter, cursor: string | null, limit: number): Promise<{ items: BenchItem[]; nextCursor: string | null }>;
+  countItems(runId: string): Promise<Record<ItemState, number>>;
+  listRunItems(runId: string): Promise<BenchItem[]>;
+  saveJudgment(judgment: BenchJudgment): Promise<void>;
+  /** Judgments already recorded for a run, so a resume never grades twice. */
+  listJudgments(runId: string): Promise<BenchJudgment[]>;
+}
+
+export interface BenchJudgment {
+  id: string;
+  runId: string;
+  itemId: string;
+  rubricId: string;
+  judgeModel: string;
+  passed: boolean;
+  score: number;
+  rationale: string;
+  costPico: number;
+  createdAt: number;
+}
+
+export type { RunManifest };
