@@ -14,13 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # pnpm-lock.yaml is the project's lockfile; there is no committed package-lock.json.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Console freeze guard
-        run: npm run guard:console
+        run: pnpm run guard:console
       - name: Upload diff report
         if: always()
         uses: actions/upload-artifact@v4
