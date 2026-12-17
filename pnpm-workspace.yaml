@@ -8,3 +8,10 @@ publicHoistPattern:
 overrides:
   # Patched for GHSA source leak via input sourcemaps; reached only through wrangler > vitest > vite.
   terser: ">=5.51.3 <6"
+peerDependencyRules:
+  allowedVersions:
+    # These plugins come with eslint-config-next and have no ESLint 10 release yet.
+    # Their rules were checked to fire under ESLint 10 (2026-12-17).
+    eslint-plugin-import>eslint: "10"
+    eslint-plugin-jsx-a11y>eslint: "10"
+    eslint-plugin-react>eslint: "10"
