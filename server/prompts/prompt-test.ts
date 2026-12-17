@@ -10,6 +10,7 @@
  * against the same limit.
  */
 import type { PromptTestInput, PromptTestResult } from "../../src/lib/api/schemas";
+import { messagesTokenBound, promptTokenBound } from "../bench/token-bound";
 import type { BenchTask, ScorerSpec } from "../bench/core/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { scoreOutput } from "../bench/scorers";
@@ -40,17 +41,7 @@ const ANSWER_BYTES_PER_TOKEN = 8;
 const TOKEN_LIMIT_NOTE = "No answer within the token limit. The model may have spent it reasoning. Raise the limit.";
 /** Chat framing tokens added to each message estimate. */
 const FRAMING_TOKENS = 8;
-/** Generous allowance for chat-template tokens around one user message. */
-const FRAMING_BOUND = 64;
-
-/**
- * A hard upper bound on prompt tokens. Byte-level BPE and byte-fallback
- * tokenizers never emit more tokens than the text has UTF-8 bytes, so the
- * spend hold can use this instead of the whole context window.
- */
-export function promptTokenBound(text: string): number {
-  return new TextEncoder().encode(text).length + FRAMING_BOUND;
-}
+export { promptTokenBound } from "../bench/token-bound";
 
 /** Fills `{{input}}`, or appends the example after a blank line when the variant has no placeholder. */
 export function renderVariant(variant: string, input: string): string {
@@ -67,10 +58,6 @@ export function judgeMessages(input: ParsedPromptTest, content: string, expected
   });
 }
 
-/** A hard prompt-token bound for several messages: bytes plus framing for each. */
-function messagesTokenBound(messages: ReadonlyArray<{ content: string }>): number {
-  return messages.reduce((sum, message) => sum + promptTokenBound(message.content), 0);
-}
 
 /**
  * Expected cost if every call uses its whole output budget. With an AI grader,

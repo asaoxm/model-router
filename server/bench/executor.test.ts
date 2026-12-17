@@ -88,7 +88,8 @@ function okResponse(): Response {
 describe("benchmark executor", () => {
   it("reserves for every attempt and blocks a fallback before it reaches the provider", async () => {
     let calls = 0;
-    let balance = 128_128_000;
+    // One hold: (14 bytes + 64 framing) prompt tokens at 1,000 plus 64 completion tokens at 2,000.
+    let balance = 78 * 1_000 + 64 * 2_000;
     const run = executor(async () => {
       calls += 1;
       return new Response("Unknown outcome", { status: 503 });
@@ -107,7 +108,7 @@ describe("benchmark executor", () => {
     expect(balance).toBe(0);
   });
 
-  it("holds a full context window by default and only the proven prompt bound when one is given", async () => {
+  it("holds the messages' byte bound, a tighter given bound, and never more than the window", async () => {
     const holds: number[] = [];
     const run = executor(async () => okResponse());
     const request = {
@@ -119,11 +120,16 @@ describe("benchmark executor", () => {
       },
     };
     await run.execute(request);
-    await run.execute({ ...request, promptTokenBound: 100 });
+    await run.execute({ ...request, promptTokenBound: 10 });
     await run.execute({ ...request, promptTokenBound: 10_000_000 });
-    expect(holds[1]).toBeLessThan(holds[0]!);
-    // A bound larger than the window never raises the hold above the default.
+    await run.execute({ ...request, messages: [{ role: "user", content: "x".repeat(200_000) }] });
+    // "What is 2 + 2?" is 14 bytes: 78 prompt tokens, not the 128,000-token window.
+    expect(holds[0]).toBe(78 * 1_000 + 64 * 2_000);
+    expect(holds[1]).toBe(10 * 1_000 + 64 * 2_000);
+    // A looser given bound never raises the hold.
     expect(holds[2]).toBe(holds[0]);
+    // A prompt longer than the window is still capped by the window.
+    expect(holds[3]).toBe(128_000 * 1_000 + 64 * 2_000);
   });
 
   it("turns thinking off only for local models, and only when asked", async () => {

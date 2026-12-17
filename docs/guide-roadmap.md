@@ -31,8 +31,8 @@ All six phases are built and covered by tests. Notes on what each one does:
 - **Phase 5.** A spend hold per call uses a proven prompt-token bound, not the
   full context window. The bound is UTF-8 bytes plus 64, and byte-level
   tokenizers never emit more tokens than bytes. Without it, a model with a 1M-token
-  window would need a $10 limit for a 20-call test. Benchmarks still hold the
-  full window. Empty answers cut off by the token limit are counted as failures
+  window would need a $10 limit for a 20-call test. Benchmarks use the same
+  bound since 2026-12-17 ([0029](decisions/0029-benchmark-spend-hold-bound.md)). Empty answers cut off by the token limit are counted as failures
   and are explained in the summary. A thinking model can spend its whole budget
   before it answers. See [0025](decisions/0025-prompt-tests-and-cascade.md).
 - **Phase 6.** The cheap answer is kept only when it passes a check that never

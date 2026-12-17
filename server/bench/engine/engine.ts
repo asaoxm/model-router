@@ -57,8 +57,9 @@ export interface BenchExecutor {
     repeatIdx: number;
     reserveSpend?: ReserveSpend;
     /**
-     * A proven upper bound on prompt tokens. When set, the spend hold uses it
-     * instead of the full context window. Benchmarks leave it unset.
+     * A proven upper bound on prompt tokens, for callers that know a tighter one.
+     * The gateway executor always bounds the hold by the messages' UTF-8 bytes
+     * plus framing, and by the context window.
      */
     promptTokenBound?: number;
     /** Ask local models to answer without thinking. Ignored for cloud models. */

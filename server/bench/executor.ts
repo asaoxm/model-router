@@ -1,4 +1,5 @@
 import type { Clock } from "../core/clock";
+import { messagesTokenBound } from "./token-bound";
 import { GatewayError } from "../core/errors";
 import { costPico, picoPerTokenFromPerMTok } from "../core/money";
 import { hashString } from "../core/rng";
@@ -53,6 +54,7 @@ export function createGatewayBenchExecutor(deps: GatewayBenchExecutorDeps): Benc
       }
 
       const model = modelFor(input.candidate);
+      const promptBound = Math.min(input.promptTokenBound ?? Number.POSITIVE_INFINITY, messagesTokenBound(input.messages));
       const provider = input.pinProvider && input.providerId
         ? { only: [input.providerId], allow_fallbacks: false }
         : undefined;
@@ -105,9 +107,10 @@ export function createGatewayBenchExecutor(deps: GatewayBenchExecutorDeps): Benc
                   throw new GatewayError("not_configured", "This endpoint has no billable price or context bound.", 503);
                 }
                 const long = longContextPricing(catalog, attempt);
+                // The messages go upstream unchanged, so their byte bound caps the prompt;
+                // the window still caps it for very long prompts.
                 const maximum = costPico({
-                  promptTokens: input.promptTokenBound !== undefined
-                    ? Math.min(attempt.contextLength, input.promptTokenBound) : attempt.contextLength,
+                  promptTokens: Math.min(attempt.contextLength, promptBound),
                   completionTokens: input.maxTokens,
                 }, long && long.threshold < attempt.contextLength ? {
                   ...attempt.pricing,
