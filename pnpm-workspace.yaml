@@ -5,3 +5,6 @@ publicHoistPattern:
   - "*eslint*"
   - "*prettier*"
   - "esbuild"
+overrides:
+  # Patched for GHSA source leak via input sourcemaps; reached only through wrangler > vitest > vite.
+  terser: ">=5.51.3 <6"
