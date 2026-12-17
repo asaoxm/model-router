@@ -12,14 +12,10 @@ test("landing → demo sign-in → console → sign out", async ({ page }) => {
 
   await expect(page).toHaveURL(/^http:\/\/localhost:3000\/control/);
 
-  const demo = page.getByRole("button", { name: "Use the demo account" });
+  // The demo button fills the form and signs in at once.
+  const demo = page.getByRole("button", { name: "Sign in with the demo account" });
   await expect(demo).toBeVisible();
   await demo.click();
-
-  await expect(page.getByLabel("Email")).toHaveValue("demo@modelrouter.local");
-  await expect(page.getByLabel("Password")).not.toHaveValue("");
-
-  await page.getByRole("button", { name: "Sign in" }).click();
 
   await expect(page).toHaveURL(/^http:\/\/localhost:3000\/dashboard$/);
   await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
@@ -29,7 +25,8 @@ test("landing → demo sign-in → console → sign out", async ({ page }) => {
   await account.click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 
-  await expect(page).toHaveURL(/\/control$/);
+  // Signing out returns to sign-in, which may remember where to go next.
+  await expect(page).toHaveURL(/\/control(\?next=[^&]+)?$/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Account:/ })).toHaveCount(0);
 });

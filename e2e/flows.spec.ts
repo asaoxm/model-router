@@ -7,7 +7,8 @@ async function ready(page: import("@playwright/test").Page, route: string) {
 }
 
 test("command palette reaches pages, models, and actions", async ({ page }) => {
-  await ready(page, "/");
+  // "/" is the marketing page; the palette belongs to the console shell.
+  await ready(page, "/dashboard");
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("textbox", { name: "Search or jump to" })).toBeVisible();
   await page.keyboard.type("routing");
@@ -183,7 +184,8 @@ test("first run completes in three steps", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.getByRole("button", { name: "Send test message" }).click();
-  await expect(page.getByText(/CORS is a browser rule/)).toBeVisible({ timeout: 25_000 });
+  // The test message is "Say hello", so the demo gateway answers with its greeting.
+  await expect(page.getByText(/mock responder/)).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText(/Gateway: Local/)).toBeVisible();
   await page.getByRole("button", { name: "Go to Home" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -216,7 +218,8 @@ test("benchmark task set radio group moves with arrow keys", async ({ page }) =>
 
 test("compact screens use the bottom navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await ready(page, "/");
+  // "/" is the marketing page; the bottom navigation belongs to the console shell.
+  await ready(page, "/dashboard");
   const nav = page.locator('nav[aria-label="Primary"]').last();
   await expect(nav).toBeVisible();
   await nav.getByRole("link", { name: "Models" }).click();
