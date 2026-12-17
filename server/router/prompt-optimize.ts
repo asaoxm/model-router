@@ -1,0 +1,75 @@
+import type { PromptOptimization, PromptOptimizationInput } from "../../src/lib/api/schemas";
+
+export type PromptRewrite = Omit<PromptOptimization, "original" | "optimized">;
+export type PromptOptimizer = (input: PromptOptimizationInput, signal?: AbortSignal) => Promise<PromptRewrite>;
+
+const GREETING = /^(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|thank you|thanks|how are you|how.s it going)(?:[.!,?\s]+(?:there|how are you|today|doing|doing today))?[.!,?\s]*$/i;
+const UNCLEAR = /^(?:please\s+)?(?:fix|improve|rewrite|analy[sz]e|summari[sz]e|explain|review)\s+(?:this|it|that)[.!?\s]*$/i;
+
+export function baselineRewrite(input: PromptOptimizationInput, note?: string): PromptRewrite {
+  const optimizedPrompt = input.prompt.trim();
+  const needsClarification = UNCLEAR.test(optimizedPrompt)
+    && !input.inputModalities?.some((modality) => modality !== "text");
+  return {
+    optimizedPrompt,
+    changes: optimizedPrompt === input.prompt ? [] : ["Trimmed whitespace at the start and end."],
+    clarifyingQuestion: needsClarification ? "What should the model work on, and what result would you like?" : null,
+    source: "baseline",
+    model: null,
+    notes: note ? [note] : [],
+  };
+}
+
+export function needsModelRewrite(input: PromptOptimizationInput): boolean {
+  const prompt = input.prompt.trim();
+  return !GREETING.test(prompt) && !baselineRewrite(input).clarifyingQuestion;
+}
+
+const LITERALS = /(`{3,}|~{3,})[\s\S]*?\1|`[^`\r\n]+`|https?:\/\/[^\s<>"'\x60]+|"[^"\r\n]+"|“[^”\r\n]+”/gu;
+const NUMBER = /[+−-]?\p{N}+(?:[.,:]\p{N}+)*(?:%|٪)?/gu;
+const CONSTRAINT = /\b(?:do not|don['’]t|never|without|must not|only|exactly|at (?:least|most))\s+[^.!?;\r\n]+/giu;
+const SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Devanagari}/u, /\p{Script=Hangul}/u, /\p{Script=Han}/u,
+  /\p{Script=Hiragana}/u, /\p{Script=Katakana}/u, /\p{Script=Arabic}/u, /\p{Script=Cyrillic}/u,
+  /\p{Script=Thai}/u, /\p{Script=Bengali}/u, /\p{Script=Tamil}/u, /\p{Script=Telugu}/u];
+
+function embeddedJson(text: string): string[] {
+  const snippets: string[] = [];
+  for (const start of text.matchAll(/[\[{]/g)) {
+    const index = start.index;
+    let depth = 1;
+    let quoted = false;
+    for (let end = index + 1; end < text.length; end++) {
+      const char = text[end];
+      if (char === "\\" && quoted) { end++; continue; }
+      if (char === '"') quoted = !quoted;
+      if (quoted) continue;
+      if (char === "{" || char === "[") depth++;
+      if (char === "}" || char === "]") depth--;
+      if (depth > 0) continue;
+      const snippet = text.slice(index, end + 1);
+      try {
+        JSON.parse(snippet);
+        snippets.push(snippet);
+      } catch {
+        // Brackets also appear in natural language and markdown.
+      }
+      break;
+    }
+  }
+  return snippets;
+}
+
+/** Reject obvious intent drift. The user still reviews the proposed rewrite. */
+export function preservesPromptDetails(original: string, proposed: string): boolean {
+  const rest = (text: string) => text.replace(LITERALS, " ");
+  const originalBody = rest(original);
+  const proposedBody = rest(proposed);
+  const originals = [...(original.match(LITERALS) ?? []), ...embeddedJson(original)];
+  const literalsPreserved = originals.every((literal) => original.split(literal).length <= proposed.split(literal).length);
+  const numberSignature = (text: string) => (text.match(NUMBER) ?? []).sort().join("|");
+  const constraintsPreserved = [...originalBody.matchAll(CONSTRAINT)].every(([constraint]) =>
+    proposedBody.toLowerCase().includes(constraint.trim().toLowerCase()),
+  );
+  const scriptsPreserved = SCRIPTS.every((script) => script.test(originalBody) === script.test(proposedBody));
+  return literalsPreserved && numberSignature(original) === numberSignature(proposed) && constraintsPreserved && scriptsPreserved;
+}

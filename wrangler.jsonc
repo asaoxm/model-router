@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "modelrouter-console",
+  // Custom entry: re-exports the generated fetch handler and adds the bench
+  // Queues consumer (see worker.ts). The generated worker only exports `fetch`.
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Benchmark + auth tables. Local `wrangler dev` ignores this id and keeps
+  // D1 in .wrangler/; on deploy, `npx wrangler d1 create modelrouter-bench`
+  // supplies the real id to paste here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "modelrouter-bench",
+      "database_id": "2f755b47-4b58-442c-b944-7ce1d5f76065"
+    }
+  ],
+  "vars": {
+    "ALLOW_SEARCH_INDEXING": "false",
+    "NEXT_PUBLIC_USE_MOCKS": "false",
+    "MODELROUTER_RUNTIME": "worker",
+    "ENVIRONMENT": "production",
+    "DEMO_MODE": "true",
+    "ALLOW_DEMO_IN_PROD": "true",
+    "DEMO_EMAIL": "demo@modelrouter.local",
+    "PASSWORD_ITERATIONS": "100000"
+  }
+}

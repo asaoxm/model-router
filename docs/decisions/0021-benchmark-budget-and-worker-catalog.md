@@ -1,0 +1,5 @@
+# 0021 — Benchmark reservations and Worker catalog assets
+
+On SQLite and D1, a conditional update reserves funds before each potentially billable attempt. Memory uses the same operation for single-process runs. The bound uses the selected endpoint's context window, the request's output limit, and the catalog price. Both grader orders and retries use the same run budget. A successful attempt replaces its reservation with reported usage. A transport failure, a response without reliable usage, or a crash can leave a conservative charge against the run limit. This keeps the benchmark within its known price bounds across retries and concurrent steps. The pre-run estimate remains a forecast of typical use.
+
+The Worker build packages the public catalog files as versioned Static Assets. Runtime initialization reads them once per isolate through the ASSETS binding. The conformance harness writes a separate temporary fixture asset and passes the upstream key as a local Wrangler variable. The production path reads the standard assets built from the repository. Local and Worker SDK checks share the same test cases.

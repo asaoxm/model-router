@@ -1,0 +1,27 @@
+# ModelRouter documentation
+
+This directory contains the operating and design record for the local-first ModelRouter project.
+
+## Start here
+
+- [Pick the right model and prompt for your task](pick-model-and-prompt.md) — the five-step workflow: shortlist, compare top 3, test prompts on examples, benchmark, cheap-first replay.
+- [Project setup](../README.md) — install, configure, verify, and start the app on a new computer.
+- [Static routing](static-routing.md) — the production-default deterministic router, its gates, policy, data, and trace.
+- [Static-routing internals](static-routing-internals.md) — code-level pipeline, contracts, gates, ordering, traces, and executor behavior.
+- [Local model portability](local-model-portability.md) — whether to copy Ollama files and how to reproduce them safely.
+- [Local admin user CLI (`auth:create-user`)](auth-create-user.md) — local SQLite admin account creation and common pitfalls.
+- [GitHub upload guide](github-upload.md) — safe first-push commands and the exact categories of files to include or exclude.
+- [Project history](project-history.md) — the work completed during this project conversation and its current limits.
+
+## Existing detailed runbooks
+
+- [Local application runbook](run-local.md)
+- [Local Ollama and RouterLM runbook](run-local-models.md)
+- [End-to-end local collection](routerlm-run-local-end-to-end.md)
+- [Portable score collection](routerlm-score-collection.md)
+- [RouterLM plan and evidence gates](routerlm-plan.md)
+- [Research method](research-method.md)
+- [Model research report](../catalog/research/report.md)
+- [Catalog report](../catalog/report.md)
+
+The static router is the default production behavior. RouterLM artifacts are separate experimental and evaluation work. They do not replace the static router unless a policy explicitly opts into a supported learned strategy.

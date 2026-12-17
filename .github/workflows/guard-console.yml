@@ -1,0 +1,30 @@
+name: guard-console
+
+# The admin console is frozen for this milestone. Any change under src/ or
+# public/ that falls outside the allowlist in scripts/guard-console.ts fails
+# this job. Rebless the baseline only from a tree the user has approved.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Console freeze guard
+        run: npm run guard:console
+      - name: Upload diff report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-diff
+          path: .guard/console-diff.json
+          if-no-files-found: ignore

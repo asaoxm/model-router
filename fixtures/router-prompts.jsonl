@@ -1,0 +1,192 @@
+{"id":"code-01","category":"code","taskType":"code","text":"Write a TypeScript function that debounces an async callback and cancels the pending call.","gates":false}
+{"id":"code-02","category":"code","taskType":"code","text":"Why does my React effect run twice in development, and how do I stop the double fetch?","gates":false}
+{"id":"code-03","category":"code","taskType":"code","text":"Refactor this SQL query to avoid a correlated subquery: SELECT * FROM orders o WHERE o.total > (SELECT AVG(total) FROM orders WHERE customer_id = o.customer_id);","gates":false}
+{"id":"code-04","category":"code","taskType":"code","text":"Add streaming SSE support to this Hono route without buffering the whole response.","gates":false}
+{"id":"code-05","category":"code","taskType":"code","text":"Explain the difference between a race condition and a deadlock with a short Go example.","gates":false}
+{"id":"code-06","category":"code","taskType":"code","text":"My Next.js build fails with 'window is not defined'. What is the smallest correct fix?","gates":false}
+{"id":"code-07","category":"code","taskType":"code","text":"Write a Python script that reads a CSV, groups rows by month, and writes a summary parquet file.","gates":false}
+{"id":"code-08","category":"code","taskType":"code","text":"Convert this callback-style Node function to async/await and keep the error behavior identical.","gates":false}
+{"id":"code-09","category":"code","taskType":"code","text":"Design a retry policy for HTTP 429 and 503 that respects Retry-After and avoids thundering herds.","gates":false}
+{"id":"code-10","category":"code","taskType":"code","text":"What is the time complexity of this nested loop, and how would you optimize it for 10 million rows?","gates":false}
+{"id":"code-11","category":"code","taskType":"code","text":"Write a regex that validates an ISO 8601 date-time and explain why it is or is not safe for input validation.","gates":false}
+{"id":"code-12","category":"code","taskType":"code","text":"Create a migration that adds a NOT NULL column with a default to a large Postgres table without a long lock.","gates":false}
+{"id":"code-13","category":"code","taskType":"code","text":"Explain how a virtual DOM diff works, using a list reordering example.","gates":false}
+{"id":"code-14","category":"code","taskType":"code","text":"Write unit tests for a function that parses currency strings, including edge cases for negative values.","gates":false}
+{"id":"code-15","category":"code","taskType":"code","text":"Implement a least-recently-used cache with O(1) get and put in TypeScript.","gates":false}
+{"id":"code-16","category":"code","taskType":"code","text":"How do I make this Docker image smaller without breaking the Node runtime?","gates":false}
+{"id":"math-01","category":"math","taskType":"math","text":"Solve for x: 3x + 7 = 2x - 5.","gates":false}
+{"id":"math-02","category":"math","taskType":"math","text":"What is the derivative of x^2 * sin(x)?","gates":false}
+{"id":"math-03","category":"math","taskType":"math","text":"Compute the probability of exactly two heads in five fair coin flips.","gates":false}
+{"id":"math-04","category":"math","taskType":"math","text":"Find the eigenvalues of the matrix [[2, 1], [1, 2]].","gates":false}
+{"id":"math-05","category":"math","taskType":"math","text":"A train travels 180 km in 2.5 hours. What is its average speed?","gates":false}
+{"id":"math-06","category":"math","taskType":"math","text":"Evaluate the integral of 1/(1+x^2) from 0 to 1.","gates":false}
+{"id":"math-07","category":"math","taskType":"math","text":"If a shirt costs $40 after a 20% discount, what was the original price?","gates":false}
+{"id":"math-08","category":"math","taskType":"math","text":"Prove that the square root of 2 is irrational.","gates":false}
+{"id":"math-09","category":"math","taskType":"math","text":"How many ways can five people sit around a circular table?","gates":false}
+{"id":"math-10","category":"math","taskType":"math","text":"Solve the system: 2x + y = 10, x - y = 2.","gates":false}
+{"id":"math-11","category":"math","taskType":"math","text":"What is the sum of the first 50 positive integers?","gates":false}
+{"id":"math-12","category":"math","taskType":"math","text":"A bag has 3 red and 5 blue balls. What is the expected number of red balls in two draws without replacement?","gates":false}
+{"id":"math-13","category":"math","taskType":"math","text":"Compute the limit as x approaches 0 of sin(3x)/x.","gates":false}
+{"id":"math-14","category":"math","taskType":"math","text":"Find the area of a triangle with sides 7, 8, and 9.","gates":false}
+{"id":"math-15","category":"math","taskType":"math","text":"Simplify (x^2 - 9)/(x - 3) and state the domain restriction.","gates":false}
+{"id":"math-16","category":"math","taskType":"math","text":"If f(x) = 2x + 1, what is the inverse function f^-1(x)?","gates":false}
+{"id":"reasoning-01","category":"reasoning","taskType":"reasoning","text":"All birds can fly. Penguins are birds. Is the conclusion sound? Explain the flaw.","gates":false}
+{"id":"reasoning-02","category":"reasoning","taskType":"reasoning","text":"Five friends sit in a row. Ana is left of Ben, Ben is left of Cara. Who must be rightmost?","gates":false}
+{"id":"reasoning-03","category":"reasoning","taskType":"reasoning","text":"A bat and a ball cost $1.10. The bat costs $1 more than the ball. How much is the ball?","gates":false}
+{"id":"reasoning-04","category":"reasoning","taskType":"reasoning","text":"If it rained every day this week, and today is Wednesday, what can you conclude about Monday?","gates":false}
+{"id":"reasoning-05","category":"reasoning","taskType":"reasoning","text":"Three boxes are labeled Apples, Oranges, and Mixed, but every label is wrong. How do you fix them with one draw?","gates":false}
+{"id":"reasoning-06","category":"reasoning","taskType":"reasoning","text":"Which is heavier: a kilogram of feathers or a kilogram of steel? Explain the trick.","gates":false}
+{"id":"reasoning-07","category":"reasoning","taskType":"reasoning","text":"A farmer has 17 sheep. All but 9 run away. How many are left?","gates":false}
+{"id":"reasoning-08","category":"reasoning","taskType":"reasoning","text":"If some engineers are musicians and all musicians are patient, what follows about engineers?","gates":false}
+{"id":"reasoning-09","category":"reasoning","taskType":"reasoning","text":"You have two ropes that each burn in 60 minutes unevenly. How do you measure 45 minutes?","gates":false}
+{"id":"reasoning-10","category":"reasoning","taskType":"reasoning","text":"What is the next number in the sequence 2, 6, 12, 20, 30?","gates":false}
+{"id":"reasoning-11","category":"reasoning","taskType":"reasoning","text":"A clock shows 3:15. What is the angle between the hour and minute hands?","gates":false}
+{"id":"reasoning-12","category":"reasoning","taskType":"reasoning","text":"Is the statement 'this sentence is false' true or false? Discuss the paradox.","gates":false}
+{"id":"reasoning-13","category":"reasoning","taskType":"reasoning","text":"Four people cross a bridge at night with one flashlight in 17 minutes. What is the order?","gates":false}
+{"id":"reasoning-14","category":"reasoning","taskType":"reasoning","text":"If the day after tomorrow is Friday, what day was yesterday?","gates":false}
+{"id":"reasoning-15","category":"reasoning","taskType":"reasoning","text":"Two fathers and two sons share three apples, each gets one. How is that possible?","gates":false}
+{"id":"reasoning-16","category":"reasoning","taskType":"reasoning","text":"A room has three light switches outside. How do you identify each with one entry?","gates":false}
+{"id":"knowledge-01","category":"knowledge","taskType":"knowledge","text":"What causes the seasons on Earth?","gates":false}
+{"id":"knowledge-02","category":"knowledge","taskType":"knowledge","text":"Explain how mRNA vaccines work in plain language.","gates":false}
+{"id":"knowledge-03","category":"knowledge","taskType":"knowledge","text":"What is the difference between TCP and UDP?","gates":false}
+{"id":"knowledge-04","category":"knowledge","taskType":"knowledge","text":"Who wrote the Wealth of Nations and what was its main argument?","gates":false}
+{"id":"knowledge-05","category":"knowledge","taskType":"knowledge","text":"How does a lithium-ion battery store and release energy?","gates":false}
+{"id":"knowledge-06","category":"knowledge","taskType":"knowledge","text":"What is the CAP theorem and why does it matter for distributed databases?","gates":false}
+{"id":"knowledge-07","category":"knowledge","taskType":"knowledge","text":"Describe the water cycle and its main reservoirs.","gates":false}
+{"id":"knowledge-08","category":"knowledge","taskType":"knowledge","text":"What was the significance of the Treaty of Westphalia?","gates":false}
+{"id":"knowledge-09","category":"knowledge","taskType":"knowledge","text":"How do vaccines achieve herd immunity?","gates":false}
+{"id":"knowledge-10","category":"knowledge","taskType":"knowledge","text":"Explain inflation and two mechanisms central banks use to control it.","gates":false}
+{"id":"knowledge-11","category":"knowledge","taskType":"knowledge","text":"What is CRISPR and how is it used to edit genes?","gates":false}
+{"id":"knowledge-12","category":"knowledge","taskType":"knowledge","text":"Why is the sky blue?","gates":false}
+{"id":"knowledge-13","category":"knowledge","taskType":"knowledge","text":"What are the main differences between HTTP/1.1, HTTP/2, and HTTP/3?","gates":false}
+{"id":"knowledge-14","category":"knowledge","taskType":"knowledge","text":"How does DNS resolution work from browser to authoritative server?","gates":false}
+{"id":"knowledge-15","category":"knowledge","taskType":"knowledge","text":"What is the difference between a stock and a bond?","gates":false}
+{"id":"knowledge-16","category":"knowledge","taskType":"knowledge","text":"Explain the greenhouse effect without political framing.","gates":false}
+{"id":"summarization-01","category":"summarization","taskType":"summarization","text":"Summarize this release note in two sentences: we shipped streaming tool calls, fixed a cache stampede, and dropped Node 18.","gates":false}
+{"id":"summarization-02","category":"summarization","taskType":"summarization","text":"Condense this incident report into three bullet points and one action item.","gates":false}
+{"id":"summarization-03","category":"summarization","taskType":"summarization","text":"Give a one-paragraph summary of the attached product requirements document.","gates":false}
+{"id":"summarization-04","category":"summarization","taskType":"summarization","text":"Turn this 40-minute meeting transcript into decisions, owners, and deadlines.","gates":false}
+{"id":"summarization-05","category":"summarization","taskType":"summarization","text":"Summarize the key points of this contract clause about data retention.","gates":false}
+{"id":"summarization-06","category":"summarization","taskType":"summarization","text":"Write a TL;DR of the following article for a technical audience.","gates":false}
+{"id":"summarization-07","category":"summarization","taskType":"summarization","text":"Extract the five most important numbers from this quarterly report.","gates":false}
+{"id":"summarization-08","category":"summarization","taskType":"summarization","text":"Summarize this support thread and state the unresolved question.","gates":false}
+{"id":"summarization-09","category":"summarization","taskType":"summarization","text":"Compress this changelog into a single customer-facing paragraph.","gates":false}
+{"id":"summarization-10","category":"summarization","taskType":"summarization","text":"List the assumptions and risks in this architecture decision record.","gates":false}
+{"id":"summarization-11","category":"summarization","taskType":"summarization","text":"Summarize the differences between these two API proposals in a table.","gates":false}
+{"id":"summarization-12","category":"summarization","taskType":"summarization","text":"Give a 30-second verbal summary of this research abstract.","gates":false}
+{"id":"summarization-13","category":"summarization","taskType":"summarization","text":"Reduce this 2,000-word blog post to its thesis and three supporting claims.","gates":false}
+{"id":"summarization-14","category":"summarization","taskType":"summarization","text":"Summarize the open questions from this design review.","gates":false}
+{"id":"summarization-15","category":"summarization","taskType":"summarization","text":"Turn this long email chain into a short status update.","gates":false}
+{"id":"summarization-16","category":"summarization","taskType":"summarization","text":"Write an executive summary of the attached benchmark results.","gates":false}
+{"id":"long-context-01","category":"long-context","taskType":"summarization","text":"Find every place this 200-page policy contradicts itself and cite the sections.","gates":true,"padTokens":120000}
+{"id":"long-context-02","category":"long-context","taskType":"summarization","text":"Compare the architecture decisions across this entire repository and flag inconsistencies.","gates":true,"padTokens":120000}
+{"id":"long-context-03","category":"long-context","taskType":"summarization","text":"Extract all customer commitments from the full contract and list the deadlines.","gates":true,"padTokens":120000}
+{"id":"long-context-04","category":"long-context","taskType":"summarization","text":"Trace how a request flows through every module in this codebase and name the files.","gates":true,"padTokens":120000}
+{"id":"long-context-05","category":"long-context","taskType":"summarization","text":"Read the whole incident history and identify the recurring root cause.","gates":true,"padTokens":120000}
+{"id":"long-context-06","category":"long-context","taskType":"summarization","text":"Build a timeline from this complete chat log, including who said what.","gates":true,"padTokens":120000}
+{"id":"long-context-07","category":"long-context","taskType":"summarization","text":"Reconcile these three long specifications and list the conflicts.","gates":true,"padTokens":120000}
+{"id":"long-context-08","category":"long-context","taskType":"summarization","text":"Summarize the entire book chapter by chapter, then give one overall theme.","gates":true,"padTokens":120000}
+{"id":"long-context-09","category":"long-context","taskType":"summarization","text":"Find all TODOs and unfinished work across this project dump.","gates":true,"padTokens":120000}
+{"id":"long-context-10","category":"long-context","taskType":"summarization","text":"Given this full server log, identify the first cause of the outage.","gates":true,"padTokens":120000}
+{"id":"long-context-11","category":"long-context","taskType":"summarization","text":"Check the entire test suite for duplicated coverage and report the gaps.","gates":true,"padTokens":120000}
+{"id":"long-context-12","category":"long-context","taskType":"summarization","text":"Extract all pricing rules from this 60-page tariff document.","gates":true,"padTokens":120000}
+{"id":"long-context-13","category":"long-context","taskType":"summarization","text":"Map every dependency in this monorepo and find the cycle.","gates":true,"padTokens":120000}
+{"id":"long-context-14","category":"long-context","taskType":"summarization","text":"Review all on-call notes for the quarter and identify chronic issues.","gates":true,"padTokens":120000}
+{"id":"long-context-15","category":"long-context","taskType":"summarization","text":"Compare every version of this policy document and summarize the changes.","gates":true,"padTokens":120000}
+{"id":"long-context-16","category":"long-context","taskType":"summarization","text":"Answer using only evidence found in these attached documents.","gates":true,"padTokens":120000}
+{"id":"tool-use-01","category":"tool-use","taskType":"general","text":"Look up tomorrow's weather in Berlin and suggest what to wear.","gates":true,"hasTools":true}
+{"id":"tool-use-02","category":"tool-use","taskType":"general","text":"Search my calendar for free 30-minute slots on Thursday and book the earliest.","gates":true,"hasTools":true}
+{"id":"tool-use-03","category":"tool-use","taskType":"general","text":"Find the latest invoice from Acme in my email and summarize the amount due.","gates":true,"hasTools":true}
+{"id":"tool-use-04","category":"tool-use","taskType":"general","text":"Check the current stock price of NVDA and compute the change since Monday.","gates":true,"hasTools":true}
+{"id":"tool-use-05","category":"tool-use","taskType":"general","text":"Query the orders table for refunds over $500 last month.","gates":true,"hasTools":true}
+{"id":"tool-use-06","category":"tool-use","taskType":"general","text":"Open the deployment dashboard and tell me whether the last release succeeded.","gates":true,"hasTools":true}
+{"id":"tool-use-07","category":"tool-use","taskType":"general","text":"Search the docs for rate-limit headers and return the exact header names.","gates":true,"hasTools":true}
+{"id":"tool-use-08","category":"tool-use","taskType":"general","text":"Create a Jira ticket for the flaky login test and assign it to the on-call engineer.","gates":true,"hasTools":true}
+{"id":"tool-use-09","category":"tool-use","taskType":"general","text":"Convert 120 kilometers to miles using a calculator tool.","gates":true,"hasTools":true}
+{"id":"tool-use-10","category":"tool-use","taskType":"general","text":"Read the attached CSV and compute the median order value.","gates":true,"hasTools":true}
+{"id":"tool-use-11","category":"tool-use","taskType":"general","text":"Send a Slack message to the team summarizing today's incident.","gates":true,"hasTools":true}
+{"id":"tool-use-12","category":"tool-use","taskType":"general","text":"Fetch https://example.com/status and report the current uptime.","gates":true,"hasTools":true}
+{"id":"tool-use-13","category":"tool-use","taskType":"general","text":"Look up the definition of 'idempotent' and give one example.","gates":true,"hasTools":true}
+{"id":"tool-use-14","category":"tool-use","taskType":"general","text":"Schedule a reminder for the contract renewal next Friday at 9am.","gates":true,"hasTools":true}
+{"id":"tool-use-15","category":"tool-use","taskType":"general","text":"Check whether port 5432 is open on the staging host.","gates":true,"hasTools":true}
+{"id":"tool-use-16","category":"tool-use","taskType":"general","text":"Search the web for the current Node LTS version and cite the source.","gates":true,"hasTools":true}
+{"id":"instruction-following-01","category":"instruction-following","taskType":"general","text":"Answer in exactly three bullet points, each under 12 words, about why caching helps.","gates":false}
+{"id":"instruction-following-02","category":"instruction-following","taskType":"general","text":"Rewrite this paragraph with no words longer than six letters.","gates":false}
+{"id":"instruction-following-03","category":"instruction-following","taskType":"general","text":"Respond in JSON with keys title, risk, and mitigation.","gates":true,"hasJsonSchema":true}
+{"id":"instruction-following-04","category":"instruction-following","taskType":"general","text":"Give the answer as a numbered list and do not mention pricing.","gates":false}
+{"id":"instruction-following-05","category":"instruction-following","taskType":"general","text":"Explain the concept to a ten-year-old, then to an expert, in that order.","gates":false}
+{"id":"instruction-following-06","category":"instruction-following","taskType":"general","text":"Use only the word 'yes' or 'no' for the first line, then justify briefly.","gates":false}
+{"id":"instruction-following-07","category":"instruction-following","taskType":"general","text":"Write a haiku about backups. No rhyming.","gates":false}
+{"id":"instruction-following-08","category":"instruction-following","taskType":"general","text":"Translate the following into formal English without changing the meaning.","gates":false}
+{"id":"instruction-following-09","category":"instruction-following","taskType":"general","text":"Return a table with columns Name, Owner, and Status, and no other text.","gates":false}
+{"id":"instruction-following-10","category":"instruction-following","taskType":"general","text":"Summarize in one sentence that starts with 'Despite'.","gates":false}
+{"id":"instruction-following-11","category":"instruction-following","taskType":"general","text":"Return strictly valid JSON matching this schema: {\"steps\": string[]}.","gates":true,"hasJsonSchema":true}
+{"id":"instruction-following-12","category":"instruction-following","taskType":"general","text":"Refuse politely and suggest a safer alternative.","gates":false}
+{"id":"instruction-following-13","category":"instruction-following","taskType":"general","text":"Extract every date and output them in ISO format, comma separated.","gates":false}
+{"id":"instruction-following-14","category":"instruction-following","taskType":"general","text":"Write the response as a single paragraph without the letter e.","gates":false}
+{"id":"instruction-following-15","category":"instruction-following","taskType":"general","text":"Rate the proposal from 1 to 5 and explain only the biggest concern.","gates":false}
+{"id":"instruction-following-16","category":"instruction-following","taskType":"general","text":"Answer as if you were a strict code reviewer, using imperative mood only.","gates":false}
+{"id":"multilingual-01","category":"multilingual","taskType":"general","text":"Explique la diferencia entre autenticación y autorización en dos frases.","gates":false}
+{"id":"multilingual-02","category":"multilingual","taskType":"general","text":"Was ist der Unterschied zwischen einem Prozess und einem Thread?","gates":false}
+{"id":"multilingual-03","category":"multilingual","taskType":"general","text":"Expliquez le théorème de CAP avec un exemple simple.","gates":false}
+{"id":"multilingual-04","category":"multilingual","taskType":"general","text":"用中文解释什么是幂等性，并给出一个例子。","gates":false}
+{"id":"multilingual-05","category":"multilingual","taskType":"general","text":"Résume ce paragraphe en français et donne trois points clés.","gates":false}
+{"id":"multilingual-06","category":"multilingual","taskType":"general","text":"¿Cómo funciona el protocolo HTTPS? Explícalo paso a paso.","gates":false}
+{"id":"multilingual-07","category":"multilingual","taskType":"general","text":"Erkläre in einfachem Deutsch, warum Datenbankindizes Abfragen beschleunigen.","gates":false}
+{"id":"multilingual-08","category":"multilingual","taskType":"general","text":"Traduis cette phrase en allemand sans perdre le sens technique.","gates":false}
+{"id":"multilingual-09","category":"multilingual","taskType":"general","text":"日本語でRESTとGraphQLの違いを説明してください。","gates":false}
+{"id":"multilingual-10","category":"multilingual","taskType":"general","text":"Переведите этот текст на русский и сохраните технические термины.","gates":false}
+{"id":"multilingual-11","category":"multilingual","taskType":"general","text":"回答してください：クラウドとオンプレミスの利点は何ですか。","gates":false}
+{"id":"multilingual-12","category":"multilingual","taskType":"general","text":"Escreva um resumo em português sobre computação em nuvem.","gates":false}
+{"id":"multilingual-13","category":"multilingual","taskType":"general","text":"Qual é a diferença entre latência e throughput? Responda em português.","gates":false}
+{"id":"multilingual-14","category":"multilingual","taskType":"general","text":"请用中文写一个关于缓存失效的简短说明。","gates":false}
+{"id":"multilingual-15","category":"multilingual","taskType":"general","text":"Explique em português o que é uma transação ACID.","gates":false}
+{"id":"multilingual-16","category":"multilingual","taskType":"general","text":"한국어로 로드 밸런싱의 기본 원리를 설명해 주세요.","gates":false}
+{"id":"vision-01","category":"vision","taskType":"knowledge","text":"Describe what is wrong with this dashboard screenshot and suggest two fixes.","gates":true,"hasImages":true}
+{"id":"vision-02","category":"vision","taskType":"knowledge","text":"Read the table in this image and convert it to CSV.","gates":true,"hasImages":true}
+{"id":"vision-03","category":"vision","taskType":"knowledge","text":"What error does this stack trace screenshot show?","gates":true,"hasImages":true}
+{"id":"vision-04","category":"vision","taskType":"knowledge","text":"Compare these two UI mockups and list the visual differences.","gates":true,"hasImages":true}
+{"id":"vision-05","category":"vision","taskType":"knowledge","text":"Identify the chart type in this image and summarize the trend.","gates":true,"hasImages":true}
+{"id":"vision-06","category":"vision","taskType":"knowledge","text":"Transcribe the handwritten note in the photo.","gates":true,"hasImages":true}
+{"id":"vision-07","category":"vision","taskType":"knowledge","text":"Check this screenshot for accessibility problems such as low contrast.","gates":true,"hasImages":true}
+{"id":"vision-08","category":"vision","taskType":"knowledge","text":"Extract the total from this receipt image.","gates":true,"hasImages":true}
+{"id":"vision-09","category":"vision","taskType":"knowledge","text":"Does this wireframe follow a consistent spacing scale? Point out violations.","gates":true,"hasImages":true}
+{"id":"vision-10","category":"vision","taskType":"knowledge","text":"Describe the layout hierarchy of this landing page screenshot.","gates":true,"hasImages":true}
+{"id":"vision-11","category":"vision","taskType":"knowledge","text":"Spot the typo in this slide image.","gates":true,"hasImages":true}
+{"id":"vision-12","category":"vision","taskType":"knowledge","text":"Which button is primary in this screenshot, and is that obvious?","gates":true,"hasImages":true}
+{"id":"vision-13","category":"vision","taskType":"knowledge","text":"Read the gauge value in this monitoring screenshot.","gates":true,"hasImages":true}
+{"id":"vision-14","category":"vision","taskType":"knowledge","text":"List every color used in this logo image.","gates":true,"hasImages":true}
+{"id":"vision-15","category":"vision","taskType":"knowledge","text":"Is this form keyboard accessible based on the visible cues?","gates":true,"hasImages":true}
+{"id":"vision-16","category":"vision","taskType":"knowledge","text":"Describe the diagram in this image as a step-by-step process.","gates":true,"hasImages":true}
+{"id":"creative-01","category":"creative","taskType":"general","text":"Write a product name and tagline for a local-first AI gateway.","gates":false}
+{"id":"creative-02","category":"creative","taskType":"general","text":"Compose a four-line poem about distributed systems that rhymes.","gates":false}
+{"id":"creative-03","category":"creative","taskType":"general","text":"Write a 100-word story where the protagonist is a stray packet.","gates":false}
+{"id":"creative-04","category":"creative","taskType":"general","text":"Draft a playful launch announcement for a developer tool, under 80 words.","gates":false}
+{"id":"creative-05","category":"creative","taskType":"general","text":"Invent three metaphors for eventual consistency.","gates":false}
+{"id":"creative-06","category":"creative","taskType":"general","text":"Write a short dialogue between a cache and a database arguing about freshness.","gates":false}
+{"id":"creative-07","category":"creative","taskType":"general","text":"Create a tagline for an API that never rate-limits.","gates":false}
+{"id":"creative-08","category":"creative","taskType":"general","text":"Write a limerick about a memory leak.","gates":false}
+{"id":"creative-09","category":"creative","taskType":"general","text":"Draft a friendly error message for an expired session, without jargon.","gates":false}
+{"id":"creative-10","category":"creative","taskType":"general","text":"Name five features for a fictional CLI and one sentence each.","gates":false}
+{"id":"creative-11","category":"creative","taskType":"general","text":"Write a two-sentence horror story about a production deploy.","gates":false}
+{"id":"creative-12","category":"creative","taskType":"general","text":"Compose a short onboarding email for a new engineer.","gates":false}
+{"id":"creative-13","category":"creative","taskType":"general","text":"Write a haiku about observability.","gates":false}
+{"id":"creative-14","category":"creative","taskType":"general","text":"Pitch a documentary about open-source maintainers in three sentences.","gates":false}
+{"id":"creative-15","category":"creative","taskType":"general","text":"Invent a mascot for a router and describe it in 50 words.","gates":false}
+{"id":"creative-16","category":"creative","taskType":"general","text":"Write a toast notification that is helpful and not annoying.","gates":false}
+{"id":"general-chat-01","category":"general-chat","taskType":"general","text":"Hi! What can you help me with today?","gates":false}
+{"id":"general-chat-02","category":"general-chat","taskType":"general","text":"I'm new to this tool. Where should I start?","gates":false}
+{"id":"general-chat-03","category":"general-chat","taskType":"general","text":"Explain what this product does in one sentence.","gates":false}
+{"id":"general-chat-04","category":"general-chat","taskType":"general","text":"What should I do if a request fails with a 429?","gates":false}
+{"id":"general-chat-05","category":"general-chat","taskType":"general","text":"Can you help me plan my afternoon around three meetings?","gates":false}
+{"id":"general-chat-06","category":"general-chat","taskType":"general","text":"Thanks, that worked. What's a good next step?","gates":false}
+{"id":"general-chat-07","category":"general-chat","taskType":"general","text":"I'm comparing two options and I'm not sure which to pick.","gates":false}
+{"id":"general-chat-08","category":"general-chat","taskType":"general","text":"How do I reset my password?","gates":false}
+{"id":"general-chat-09","category":"general-chat","taskType":"general","text":"Is there a way to undo the last change?","gates":false}
+{"id":"general-chat-10","category":"general-chat","taskType":"general","text":"What does the 'ready' badge mean on a model?","gates":false}
+{"id":"general-chat-11","category":"general-chat","taskType":"general","text":"I have five minutes. Give me the fastest useful thing to try.","gates":false}
+{"id":"general-chat-12","category":"general-chat","taskType":"general","text":"Can you remind me what we discussed earlier?","gates":false}
+{"id":"general-chat-13","category":"general-chat","taskType":"general","text":"Why is the dashboard showing no data?","gates":false}
+{"id":"general-chat-14","category":"general-chat","taskType":"general","text":"What is the difference between a provider and a model?","gates":false}
+{"id":"general-chat-15","category":"general-chat","taskType":"general","text":"Give me a short checklist before I deploy.","gates":false}
+{"id":"general-chat-16","category":"general-chat","taskType":"general","text":"What should I read first in the documentation?","gates":false}

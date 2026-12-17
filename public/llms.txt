@@ -1,0 +1,14 @@
+# Adaptive ModelPilot
+
+> OpenAI-compatible multi-model routing gateway and unified model catalog.
+
+## Core Capabilities
+- Deterministic policy-driven routing (`router/smart`, `router/balanced`, `router/cheapest`, `router/fastest`, `router/best_quality`, and custom rule policies).
+- Unified catalog normalization across providers, supported parameters, context windows, and per-token pricing.
+- Interactive routing trace inspection and playground testing without incurring upstream model inference calls during dry-run policy checks.
+
+## Public Surfaces
+- [Home](https://router.000577.xyz/): Overview of deterministic routing architecture, flagship model capabilities, and catalog explorer.
+- [Models Catalog API](https://router.000577.xyz/api/v1/models): OpenAI-compatible JSON listing with `q`, `limit`, `offset`, `output_modalities`, and `capability` (`tools`, `json`, `reasoning`, `vision`) filters.
+- [Providers API](https://router.000577.xyz/api/v1/providers): Normalized upstream provider registry.
+- [Console](https://router.000577.xyz/control): Gateway control panel and demo routing sandbox.

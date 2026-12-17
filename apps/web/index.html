@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ModelRouter — one endpoint, every model, a decision you can read</title>
+    <meta
+      name="description"
+      content="An OpenAI-compatible gateway with a static, deterministic router. See why every request went where it did, and run the same core locally or on Cloudflare Workers."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f9f9ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="__SITE_URL__/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ModelRouter" />
+    <meta property="og:title" content="ModelRouter — a routing decision you can read" />
+    <meta
+      property="og:description"
+      content="An OpenAI-compatible gateway with a deterministic router. Change your base URL, keep your client, and see exactly why each request went where it did."
+    />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A request reaching the static router and one chosen provider option." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ModelRouter — a routing decision you can read" />
+    <meta
+      name="twitter:description"
+      content="An OpenAI-compatible gateway with a deterministic router. Change your base URL, keep your client, and see exactly why each request went where it did."
+    />
+    <meta name="twitter:image" content="__SITE_URL__/og.png" />
+
+    <!--
+      Apply a stored theme choice before first paint. "system" needs no class:
+      the generated stylesheet answers with a prefers-color-scheme query, so the
+      page follows the OS without JavaScript. Keep this block hashable: the CSP
+      in _headers is generated from its exact text at build time.
+    -->
+    <script>
+      try {
+        var stored = localStorage.getItem("mr.web.theme");
+        if (stored === "light" || stored === "dark") {
+          document.documentElement.classList.add(stored);
+          document.documentElement.dataset.theme = stored;
+        }
+      } catch (error) {
+        /* Storage is optional; the OS preference still applies. */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

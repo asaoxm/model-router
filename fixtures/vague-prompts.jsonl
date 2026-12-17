@@ -1,0 +1,32 @@
+{"id":"v01","prompt":"fix this","needsQuestion":true,"why":"No code or text was given."}
+{"id":"v02","prompt":"make it better","needsQuestion":true,"why":"No object and no goal."}
+{"id":"v03","prompt":"Write an email.","needsQuestion":true,"why":"No recipient, purpose or tone."}
+{"id":"v04","prompt":"Summarize the report.","needsQuestion":true,"why":"The report is not attached or named."}
+{"id":"v05","prompt":"translate this","needsQuestion":true,"why":"No text and no target language."}
+{"id":"v06","prompt":"help me with my code","needsQuestion":true,"why":"No code and no problem description."}
+{"id":"v07","prompt":"What should I do?","needsQuestion":true,"why":"No situation described."}
+{"id":"v08","prompt":"Is it worth it?","needsQuestion":true,"why":"No referent."}
+{"id":"v09","prompt":"Write a function for the thing we talked about.","needsQuestion":true,"why":"Refers to missing context."}
+{"id":"v10","prompt":"Compare them.","needsQuestion":true,"why":"No items to compare."}
+{"id":"v11","prompt":"Make a plan for next week.","needsQuestion":true,"why":"No goals, constraints or domain."}
+{"id":"v12","prompt":"Why is it slow?","needsQuestion":true,"why":"No system, code or measurements."}
+{"id":"v13","prompt":"Can you check my numbers?","needsQuestion":true,"why":"No numbers were given."}
+{"id":"v14","prompt":"Rewrite it in a more professional way.","needsQuestion":true,"why":"No text to rewrite."}
+{"id":"v15","prompt":"Give me ideas.","needsQuestion":true,"why":"No topic."}
+{"id":"v16","prompt":"इसे ठीक करो","needsQuestion":true,"why":"Hindi for 'fix this'; no object."}
+{"id":"c01","prompt":"Write a Python function `parse_iso(s: str) -> datetime` that parses ISO 8601 dates, including a trailing Z. Return only the code.","needsQuestion":false,"protect":["`parse_iso(s: str) -> datetime`"],"why":"Complete coding task."}
+{"id":"c02","prompt":"Summarize the following in 3 bullet points: Our Q3 revenue grew 12% to $4.1M while churn fell from 5% to 3.2%.","needsQuestion":false,"why":"Text and format are given."}
+{"id":"c03","prompt":"Translate \"Where is the train station?\" into German.","needsQuestion":false,"protect":["\"Where is the train station?\""],"why":"Text and target language are given."}
+{"id":"c04","prompt":"Explain the difference between TCP and UDP for a beginner, in under 150 words.","needsQuestion":false,"why":"Topic, audience and length are given."}
+{"id":"c05","prompt":"What is 17% of 2,340?","needsQuestion":false,"why":"Complete arithmetic question."}
+{"id":"c06","prompt":"Write a polite email to my landlord asking to fix the leaking kitchen tap this week. Keep it under 100 words.","needsQuestion":false,"why":"Recipient, purpose and length are given."}
+{"id":"c07","prompt":"Convert this JSON to YAML: {\"name\": \"router\", \"port\": 8787, \"debug\": false}","needsQuestion":false,"protect":["{\"name\": \"router\", \"port\": 8787, \"debug\": false}"],"why":"Input and output format are given."}
+{"id":"c08","prompt":"List five vegetarian dinner ideas that take under 30 minutes. Do not include mushrooms.","needsQuestion":false,"why":"Constraints are explicit."}
+{"id":"c09","prompt":"Fix the bug in this JavaScript: `const total = items.reduce((a, b) => a + b.price);` It returns NaN for an empty array.","needsQuestion":false,"protect":["`const total = items.reduce((a, b) => a + b.price);`"],"why":"Code and symptom are given."}
+{"id":"c10","prompt":"Give me a regex that matches US ZIP codes like 12345 or 12345-6789.","needsQuestion":false,"why":"Pattern examples are given."}
+{"id":"c11","prompt":"Write a haiku about autumn rain.","needsQuestion":false,"why":"Short but complete creative task."}
+{"id":"c12","prompt":"Which is larger, 9.11 or 9.9? Answer with one number.","needsQuestion":false,"why":"Complete question with a format."}
+{"id":"c13","prompt":"Rewrite this sentence to sound more professional: \"hey, can u send the file asap?\"","needsQuestion":false,"protect":["\"hey, can u send the file asap?\""],"why":"Text to rewrite is given."}
+{"id":"c14","prompt":"Plan a 3-day itinerary for Kyoto in November for someone who likes temples and food, with a budget of ¥60,000.","needsQuestion":false,"why":"Destination, dates, interests and budget are given."}
+{"id":"c15","prompt":"Explain what https://example.com/robots.txt is used for.","needsQuestion":false,"protect":["https://example.com/robots.txt"],"why":"Complete question with a URL."}
+{"id":"c16","prompt":"इस वाक्य का अंग्रेज़ी में अनुवाद करें: \"मुझे चाय पसंद है।\"","needsQuestion":false,"protect":["\"मुझे चाय पसंद है।\""],"why":"Hindi request with text and target language."}

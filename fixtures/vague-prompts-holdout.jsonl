@@ -1,0 +1,16 @@
+{"id":"h01","prompt":"Shorten this paragraph.","needsQuestion":true,"why":"The paragraph is not included."}
+{"id":"h02","prompt":"What does the error mean?","needsQuestion":true,"why":"No error message is given."}
+{"id":"h03","prompt":"Turn my notes into slides.","needsQuestion":true,"why":"The notes are not included."}
+{"id":"h04","prompt":"Can you review the contract?","needsQuestion":true,"why":"No contract text."}
+{"id":"h05","prompt":"Do the same for the others.","needsQuestion":true,"why":"Refers to unseen prior work."}
+{"id":"h06","prompt":"Answer the questions below.","needsQuestion":true,"why":"Nothing follows."}
+{"id":"h07","prompt":"Which one is better?","needsQuestion":true,"why":"No options named."}
+{"id":"h08","prompt":"Continue the story.","needsQuestion":true,"why":"No story so far."}
+{"id":"h09","prompt":"Write a cover letter for a junior data analyst role at a logistics company, highlighting SQL and Excel.","needsQuestion":false,"why":"Role, company type and skills are given."}
+{"id":"h10","prompt":"What causes the seasons on Earth?","needsQuestion":false,"why":"Complete question."}
+{"id":"h11","prompt":"Shorten this sentence: \"Due to the fact that it was raining, we made the decision to stay inside.\"","needsQuestion":false,"protect":["\"Due to the fact that it was raining, we made the decision to stay inside.\""],"why":"The text is included."}
+{"id":"h12","prompt":"Write a SQL query that returns the 10 most recent orders from an `orders` table with a `created_at` column.","needsQuestion":false,"protect":["`orders`","`created_at`"],"why":"Schema details are given."}
+{"id":"h13","prompt":"Give me three tips for sleeping better.","needsQuestion":false,"why":"Short with a clear subject."}
+{"id":"h14","prompt":"Is 221 a prime number?","needsQuestion":false,"why":"Complete question."}
+{"id":"h15","prompt":"Draft a two-line birthday message for my grandmother who loves gardening.","needsQuestion":false,"why":"Recipient, occasion and length are given."}
+{"id":"h16","prompt":"Explain recursion with a JavaScript example.","needsQuestion":false,"why":"Topic and example language are given."}

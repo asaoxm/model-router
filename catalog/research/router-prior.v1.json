@@ -1,0 +1,476 @@
+{
+  "version": "router-prior.v1",
+  "trainedAt": "2026-10-31T08:13:32.227Z",
+  "featureVersion": "prior-features-v1",
+  "featureNames": [
+    "bias",
+    "q_logTokens",
+    "q_turns",
+    "q_hasCode",
+    "q_mathRatio",
+    "q_hasTools",
+    "q_hasImages",
+    "q_hasJsonSchema",
+    "q_taskCode",
+    "q_taskMath",
+    "q_taskReasoning",
+    "q_taskKnowledge",
+    "q_taskSummarization",
+    "q_ngram0",
+    "q_ngram1",
+    "q_ngram2",
+    "q_ngram3",
+    "q_ngram4",
+    "q_ngram5",
+    "q_ngram6",
+    "q_ngram7",
+    "q_ngram8",
+    "q_ngram9",
+    "q_ngram10",
+    "q_ngram11",
+    "affinity",
+    "evidence",
+    "logPrice",
+    "pricePerAffinity",
+    "contextFit",
+    "tools",
+    "vision",
+    "reasoning",
+    "structured",
+    "openWeights",
+    "tier",
+    "measured",
+    "measuredAffinity"
+  ],
+  "categories": [
+    "code",
+    "math",
+    "reasoning",
+    "knowledge",
+    "summarization",
+    "general-chat"
+  ],
+  "model": {
+    "kind": "logistic",
+    "weights": {
+      "code": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.007451,
+        0,
+        -0.312172,
+        -0.283251,
+        0,
+        0,
+        -0.585098,
+        0,
+        -0.395938,
+        0.263193,
+        0.035862,
+        0,
+        0.006334
+      ],
+      "math": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -0.193875,
+        0,
+        0,
+        0,
+        -0.651471,
+        0.673408,
+        -0.157369,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reasoning": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -0.193875,
+        0,
+        0,
+        0,
+        -0.651471,
+        0.673408,
+        -0.157369,
+        0,
+        0,
+        0,
+        0
+      ],
+      "knowledge": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -0.193875,
+        0,
+        0,
+        0,
+        -0.651471,
+        0.673408,
+        -0.157369,
+        0,
+        0,
+        0,
+        0
+      ],
+      "summarization": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -0.193875,
+        0,
+        0,
+        0,
+        -0.651471,
+        0.673408,
+        -0.157369,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general-chat": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.003036,
+        0,
+        -0.338784,
+        -0.31741,
+        0,
+        0,
+        0,
+        0,
+        -0.35028,
+        -0.054343,
+        0.00902,
+        0,
+        0.002581
+      ]
+    },
+    "bias": {
+      "code": 0,
+      "math": 0,
+      "reasoning": 0,
+      "knowledge": 0,
+      "summarization": 0,
+      "general-chat": 0
+    }
+  },
+  "calibration": {
+    "code": {
+      "a": 1,
+      "b": 2
+    },
+    "math": {
+      "a": 3,
+      "b": 2
+    },
+    "reasoning": {
+      "a": 3,
+      "b": 2
+    },
+    "knowledge": {
+      "a": 3,
+      "b": 2
+    },
+    "summarization": {
+      "a": 3,
+      "b": 2
+    },
+    "general-chat": {
+      "a": 1.25,
+      "b": 2
+    }
+  },
+  "ood": {
+    "maxPromptTokens": 120000,
+    "maxTurns": 40,
+    "minMargin": 0.05
+  },
+  "metrics": {
+    "pairs": 600,
+    "pairwiseAccuracy": 1,
+    "bySplit": {
+      "model-out": {
+        "pairs": 100,
+        "accuracy": 1
+      },
+      "family-out": {
+        "pairs": 90,
+        "accuracy": 1
+      },
+      "cluster-out": {
+        "pairs": 30,
+        "accuracy": 1
+      }
+    },
+    "byCategory": {
+      "code": {
+        "pairs": 100,
+        "trainPairs": 70,
+        "heldOutPairs": 30,
+        "accuracy": 1
+      },
+      "math": {
+        "pairs": 100,
+        "trainPairs": 90,
+        "heldOutPairs": 10,
+        "accuracy": 1
+      },
+      "reasoning": {
+        "pairs": 100,
+        "trainPairs": 90,
+        "heldOutPairs": 10,
+        "accuracy": 1
+      },
+      "knowledge": {
+        "pairs": 100,
+        "trainPairs": 90,
+        "heldOutPairs": 10,
+        "accuracy": 1
+      },
+      "summarization": {
+        "pairs": 100,
+        "trainPairs": 90,
+        "heldOutPairs": 10,
+        "accuracy": 1
+      },
+      "general-chat": {
+        "pairs": 100,
+        "trainPairs": 70,
+        "heldOutPairs": 30,
+        "accuracy": 1
+      }
+    },
+    "byLabelClass": {
+      "measured": {
+        "pairs": 60,
+        "accuracy": 1
+      },
+      "weak-affinity": {
+        "pairs": 40,
+        "accuracy": 1
+      }
+    },
+    "calibration": {
+      "brier": 0.0408,
+      "ece": 0.1957,
+      "bins": 10
+    },
+    "ngramAblation": {
+      "withNgrams": 1,
+      "withoutNgrams": 1
+    },
+    "meanRegret": 0
+  },
+  "manifest": {
+    "datasets": [
+      {
+        "id": "research-models",
+        "path": "catalog/research/models.jsonl",
+        "hash": "4abc54fb",
+        "rows": 999,
+        "license": "models.dev MIT plus cited sources (see catalog/research/sources.jsonl)",
+        "labelClass": "measured+weak-affinity",
+        "redistributable": true
+      },
+      {
+        "id": "builtin-smoke",
+        "path": "server/bench/sources/builtin.ts",
+        "hash": "02190f20",
+        "rows": 60,
+        "license": "CC0-1.0 (author-written for this project)",
+        "labelClass": "prompt-category",
+        "redistributable": true
+      }
+    ],
+    "labelCounts": {
+      "measured": 189,
+      "weakAffinity": 11313,
+      "unknownEvidence": 0,
+      "weakPreference": 0
+    },
+    "splits": {
+      "model-out": {
+        "heldOutPairs": 100,
+        "description": "Pairs whose two models both hash to fold 0 (hash(model id) % 5 == 0)."
+      },
+      "family-out": {
+        "heldOutPairs": 90,
+        "description": "Pairs whose two models both belong to a held-out family, so a sibling cannot leak."
+      },
+      "cluster-out": {
+        "heldOutPairs": 30,
+        "description": "Pairs from prompt clusters with sketch id 0, so a near-duplicate prompt cannot leak."
+      }
+    },
+    "omittedCategories": [
+      "long-context",
+      "tool-use",
+      "instruction-following",
+      "multilingual",
+      "vision",
+      "creative"
+    ],
+    "notes": [
+      "Labels are the documented evidence-based utility, not observed user preference and not benchmark outcomes.",
+      "Split accuracy measures how well the prior reproduces that documented utility from the same feature set; it is not an independent test of model quality. The ship gate compares the prior with the rules policy on held-out data.",
+      "Measured labels (A/B) and weak-affinity labels (C tier/family priors) are reported separately and never merged in the headline.",
+      "No Hugging Face preference pairs and no local benchmark results are present; both label classes are empty in this build.",
+      "Quality weights are bounded to be non-negative and price weights to be non-positive, so a thin category cannot fit an inverted signal.",
+      "Hashed n-grams are folded from 4096 buckets into 12 dimensions; the ablation above shows whether they help.",
+      "The n-gram block was zeroed for shipping because the ablation showed no held-out gain; only handcrafted query features are weighted.",
+      "Prompt text is never stored: features are numbers and cluster ids only.",
+      "The query-side corpus is only the 60 committed built-in prompts, so cluster-out intervals are coarse.",
+      "Models without an A/B/C evidence entry are excluded from pairs rather than scored as mediocre."
+    ]
+  },
+  "contentHash": "a303d5a3"
+}

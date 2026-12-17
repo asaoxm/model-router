@@ -1,0 +1,4 @@
+Contact: mailto:feedback@000577.xyz
+Expires: 2027-12-03T19:00:00Z
+Preferred-Languages: en
+Canonical: https://router.000577.xyz/.well-known/security.txt
