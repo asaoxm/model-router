@@ -15,6 +15,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildConformanceCatalog } from "./conformance/catalog";
@@ -77,6 +78,21 @@ async function stop(child: ChildProcess | null): Promise<void> {
   }
 }
 
+/**
+ * Refuse to start when the port is taken: the health check could pass against
+ * another server and every check would test the wrong one. Binding the port the
+ * way the server will catches listeners a request would miss, such as servers on
+ * the Windows side of WSL.
+ */
+async function requireFreePort(port: number, envVar: string): Promise<void> {
+  const free = await new Promise<boolean>((resolveFree) => {
+    const probe = createServer();
+    probe.once("error", () => resolveFree(false));
+    probe.listen(port, () => probe.close(() => resolveFree(true)));
+  });
+  if (!free) throw new Error(`Port ${port} is already in use. Stop that server or set ${envVar} to a free port.`);
+}
+
 async function waitForHealth(baseUrl: string, child: ChildProcess, timeoutMs = 120_000): Promise<void> {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
@@ -111,6 +127,7 @@ async function main(): Promise<number> {
         console.error("[conformance] no Next build found; run `npm run build` first.");
         return 2;
       }
+      await requireFreePort(LOCAL_PORT, "CONFORMANCE_LOCAL_PORT");
       console.log(`[conformance] upstream ${upstream.url}; local server on :${LOCAL_PORT}`);
       local = spawnServer(
         process.execPath,
@@ -121,6 +138,8 @@ async function main(): Promise<number> {
           MODELROUTER_RUNTIME: "local",
           CATALOG_PATH,
           BENCH_DB_PATH: "memory",
+          // Only the synthetic catalog: no models from local runtimes on this machine.
+          LOCAL_DISCOVERY: "off",
           [catalog.keyEnv]: catalog.key,
         },
         "local",
@@ -144,6 +163,7 @@ async function main(): Promise<number> {
         console.error("[conformance] no Worker build found; run `npm run build:worker` first.");
         return 2;
       }
+      await requireFreePort(WORKER_PORT, "CONFORMANCE_WORKER_PORT");
       console.log(`[conformance] wrangler dev on :${WORKER_PORT}`);
       mkdirSync(dirname(WORKER_CATALOG_PATH), { recursive: true });
       writeFileSync(WORKER_CATALOG_PATH, catalog.text);

@@ -290,7 +290,10 @@ async function initialize(input: {
       const snapshotText = fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.catalog, "utf8");
       const overlay = configuredPaths.overlay;
       const baseSnapshot = parseCatalogSnapshot(snapshotText);
-      const ollamaTags = await discoverLocalOllama();
+      // LOCAL_DISCOVERY=off keeps the catalog to the snapshot: hermetic test runs
+      // must not pick up models from whatever runtimes this machine has.
+      const localDiscovery = process.env.LOCAL_DISCOVERY !== "off";
+      const ollamaTags = localDiscovery ? await discoverLocalOllama() : [];
       const catalog = loadCatalogIndex(JSON.stringify(withLocalOllama(baseSnapshot, ollamaTags, new Date().toISOString())), overlay && fs.existsSync(/* turbopackIgnore: true */ overlay)
         ? fs.readFileSync(/* turbopackIgnore: true */ overlay, "utf8")
         : undefined, process.env[WORKERS_AI_ACCOUNT]);
@@ -310,7 +313,9 @@ async function initialize(input: {
 
       // A local provider is available only if its runtime answers. Otherwise a
       // zero-key plan would route to a process that is not running.
-      const local = await discoverLocalProviders(catalog);
+      const local = localDiscovery
+        ? await discoverLocalProviders(catalog)
+        : { up: new Set<string>(), down: new Set(catalog.listProviders().filter((p) => p.kind === "local").map((p) => p.id)) };
       for (const provider of catalog.listProviders()) {
         if (provider.kind === "local") {
           if (local.up.has(provider.id)) input.routing.configuredProviders.add(provider.id);
