@@ -8,7 +8,7 @@ import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useTestPrompts } from
 import {
   MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema, type PromptTestInput, type PromptTestResult,
 } from "@/lib/api/schemas";
-import { bestVariant, canSaveAsTaskSet, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
+import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
 import { formatCost } from "@/lib/utils/format";
 
 const CHECKS = [
@@ -257,10 +257,8 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
   const best = bestVariant(result);
   const save = useCreateTaskSet();
   // Built from the input that produced these results, not the form, which may have changed since.
-  const check = input.check;
-  const saveTaskSet = () => {
-    if (canSaveAsTaskSet(check)) save.mutate(taskSetFromPromptTest({ variants: input.variants, examples: input.examples, check }, best));
-  };
+  const saveTaskSet = () => save.mutate(taskSetFromPromptTest(
+    { variants: input.variants, examples: input.examples, check: input.check, judge: input.judge }, best));
   return (
     <section aria-labelledby={headingId} className="space-y-3 border-t border-outline-variant pt-4" aria-live="polite">
       <h3 id={headingId} className="type-title-medium text-on-surface">Results</h3>
@@ -323,11 +321,7 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
 
       <div className="rounded-lg border border-outline-variant p-3">
         <h4 className="type-title-small text-on-surface">Compare models on these examples</h4>
-        {!canSaveAsTaskSet(check) ? (
-          <p className="mt-1 type-body-medium text-on-surface-variant">
-            Tests graded by an AI grader can&apos;t be saved as a task set yet. Benchmarks use a grader only in head-to-head mode.
-          </p>
-        ) : save.data ? (
+        {save.data ? (
           <>
             <p role="status" className="mt-1 type-body-medium text-on-surface">Saved as task set &ldquo;{save.data.name}&rdquo;.</p>
             <Link
@@ -342,6 +336,7 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
             <p className="mt-1 type-body-medium text-on-surface-variant">
               Save your examples with variant {best + 1}{best === 0 ? ", the original," : ""}, which passed the most, as a task set.
               Then run it on several models in Benchmarks.
+              {input.check === "judge" ? " The benchmark will ask for a grader model." : ""}
             </p>
             {save.error ? <p role="alert" className="mt-1 type-body-medium text-error">{save.error.message}</p> : null}
             <Button variant="text" size="sm" icon="playlist_add" className="mt-2" loading={save.isPending} onClick={saveTaskSet}>

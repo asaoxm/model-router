@@ -131,8 +131,9 @@ describe("Test prompt on examples", { timeout: 20_000 }, () => {
     expect(posted[0]).toMatchObject({ check: "judge", judge: { model: "openai/gpt-4o-mini", rubric: "helpfulness" } });
     await userEvent.click(dialog.getByText("Show answers"));
     expect(dialog.getByText("Grader: Names the wrong city.")).toBeVisible();
-    expect(dialog.getByText(/can't be saved as a task set yet/)).toBeVisible();
-    expect(dialog.queryByRole("button", { name: /Save as task set/ })).toBeNull();
+    // A graded test can be saved; the benchmark asks for the grader.
+    expect(dialog.getByText(/The benchmark will ask for a grader model/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: /Save as task set/ })).toBeVisible();
   });
 
   it("asks for a grader before sending a graded test", async () => {

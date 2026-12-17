@@ -112,4 +112,28 @@ test.describe("guide features, demo local model", () => {
     await page.screenshot({ path: "e2e/__screenshots__/guide-wizard-local-thinking-light-1280.png" });
     await noSeriousViolations(page);
   });
+
+  test("a test graded by an AI grader saves as a task set, and the wizard asks for the grader", async ({ page }) => {
+    await theme(page, "light");
+    const sheet = await openPromptTest(page);
+    await sheet.getByRole("combobox", { name: "Model" }).selectOption({ index: 1 });
+    await sheet.getByRole("radio", { name: /An AI grader judges it/ }).check();
+    await sheet.getByRole("combobox", { name: "AI grader" }).selectOption({ index: 1 });
+    await sheet.getByLabel("Variant 2").fill("Reply with only the capital of {{input}}.");
+    await sheet.getByLabel("Examples").fill("France => Paris\nJapan => Tokyo");
+    await sheet.getByRole("button", { name: /Run test/ }).click();
+    await expect(sheet.getByRole("heading", { name: "Results" })).toBeVisible();
+    await expect(sheet.getByText(/The benchmark will ask for a grader model/)).toBeVisible();
+    await sheet.getByRole("button", { name: /Save as task set/ }).click();
+    await sheet.getByRole("link", { name: "Benchmark models on it" }).click();
+
+    await expect(page).toHaveURL(/\/dashboard\/benchmarks\/new\?suite=/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/This task set is graded by an AI grader/)).toBeVisible();
+    const grader = page.getByRole("textbox", { name: "AI grader model" });
+    await expect(grader).toBeVisible();
+    await grader.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "e2e/__screenshots__/guide-wizard-graded-set-light-1280.png" });
+    await noSeriousViolations(page);
+  });
 });

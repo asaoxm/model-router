@@ -40,7 +40,10 @@ gets it right only sometimes.
 2. Write 2–4 versions of the prompt. Put `{{input}}` where each example goes.
 3. Add examples, one per line: `input => expected answer`. You can add up to 10.
 4. Choose a pass rule: contains, exact (ignores case, punctuation and accents),
-   or pattern.
+   pattern, or an AI grader. Use the grader for free-text answers that no rule
+   can check. The expected answer becomes its reference: a model answer, or what
+   a good one must say. Pick a grader that is not the model you test, and read
+   its reasons under **Show answers**; a small grader makes mistakes.
 5. Set a spending limit. It is required, and the test stops when it is reached.
 
 Each version shows its pass count and a likely range. A version is called
@@ -59,7 +62,9 @@ right.
 After a prompt test, choose **Save as task set**. Your examples are saved with
 the version that passed the most. Then choose **Benchmark models on it**. The
 wizard opens with that task set already chosen. Add the models from step 1, set
-a limit, and run.
+a limit, and run. If the test used an AI grader, the wizard asks for a grader
+model too. It may not be one of the models you compare, and its calls count
+toward the limit.
 
 For local models, keep **Let local models think first** off unless you want to
 measure thinking mode. Small thinking models often use the whole token limit

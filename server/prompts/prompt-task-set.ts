@@ -22,30 +22,37 @@ export function taskSetName(variant: string): string {
   return name.length <= NAME_LIMIT ? name : `${name.slice(0, NAME_LIMIT - 1).trimEnd()}…`;
 }
 
-/** The body for `POST /admin/api/bench/suites`: one task per example, scored the way the test scored it. */
-/** Checks a task set can carry. Benchmarks only accept an AI grader in head-to-head mode, so "judge" is left out. */
-export type TaskSetCheck = Exclude<ParsedPromptTest["check"], "judge">;
+const PASS_RULE = {
+  contains: "contains the expected answer",
+  exact: "exactly matches the expected answer",
+  regex: "matches the expected pattern",
+  judge: "is judged correct against the expected answer by an AI grader",
+} as const;
 
-export function canSaveAsTaskSet(check: ParsedPromptTest["check"]): check is TaskSetCheck {
-  return check !== "judge";
-}
-
+/**
+ * The body for `POST /admin/api/bench/suites`: one task per example, scored the
+ * way the test scored it. A graded test keeps its rubric on every task; the
+ * benchmark then asks for a grader model.
+ */
 export function taskSetFromPromptTest(
-  input: Pick<ParsedPromptTest, "variants" | "examples"> & { check: TaskSetCheck },
+  input: Pick<ParsedPromptTest, "variants" | "examples" | "check" | "judge">,
   variantIndex: number,
 ) {
   const variant = input.variants[variantIndex];
   if (variant === undefined) throw new RangeError(`No variant ${variantIndex + 1}.`);
+  const check = input.check;
   return {
     name: taskSetName(variant),
     description: `${input.examples.length} examples from a prompt test, using variant ${variantIndex + 1}. `
-      + `An answer passes when it ${input.check === "contains" ? "contains" : input.check === "exact" ? "exactly matches" : "matches the pattern of"} the expected answer.`,
+      + `An answer passes when it ${PASS_RULE[check]}.`,
     source: "manual" as const,
     tasks: input.examples.map((example) => ({
       messages: [{ role: "user" as const, content: renderVariant(variant, example.input) }],
       expected: example.expected,
       category: "general" as const,
-      scorer: scorerFor(input.check, example.expected).spec,
+      scorer: check === "judge"
+        ? { kind: "judge" as const, rubricId: input.judge?.rubric ?? "correctness" }
+        : scorerFor(check, example.expected).spec,
       meta: { from: "prompt-test", variant: variantIndex },
     })),
   };

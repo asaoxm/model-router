@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/page-header";
 import {
   EMPTY_MODEL_FILTERS,
   useBenchDryRun,
+  useBenchSuiteTasks,
   useBenchSuites,
   useCreateAndStartBenchRun,
   useModelEndpoints,
@@ -84,7 +85,11 @@ export function BenchmarkWizard() {
   // Head-to-head needs exactly two candidates. Deriving the mode keeps the
   // request valid even if the candidate count changes after the switch is on.
   const headToHead = pairwise && models.length + routers.length === 2;
-  const judgeConflict = headToHead && models.some((entry) => entry.modelId === judgeModel.trim());
+  // Task sets saved from a graded prompt test score each answer with an AI grader.
+  const suiteTasks = useBenchSuiteTasks(suiteId);
+  const setNeedsGrader = suiteTasks.data?.tasks.some((task) => task.scorer.kind === "judge") ?? false;
+  const graderNeeded = headToHead || setNeedsGrader;
+  const judgeConflict = graderNeeded && models.some((entry) => entry.modelId === judgeModel.trim());
   const suiteOptions = suites.data ?? [];
   const suiteRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const suite = suites.data?.find((entry) => entry.id === suiteId);
@@ -95,7 +100,7 @@ export function BenchmarkWizard() {
       : step === 1
         ? candidates.length > 0 &&
           !providerMissing &&
-          (!headToHead || (judgeModel.trim().length > 0 && !judgeConflict))
+          (!graderNeeded || (judgeModel.trim().length > 0 && !judgeConflict))
         : true;
 
   const toggleModel = (model: Model) => {
@@ -133,7 +138,7 @@ export function BenchmarkWizard() {
     // Never send a head-to-head config the server would refuse: the mode needs
     // exactly two candidates and a grader that is not one of them.
     mode: headToHead && !judgeConflict ? "pairwise" : "score",
-    ...(headToHead && !judgeConflict
+    ...(graderNeeded && !judgeConflict
       ? { judge: { model: judgeModel.trim(), rubricId: "correctness", allowCandidateJudge: false } }
       : {}),
   });
@@ -409,13 +414,22 @@ export function BenchmarkWizard() {
                     : "Add exactly two candidates to compare them head to head."
                 }
               />
-              {headToHead ? (
+              {graderNeeded ? (
                 <div className="pb-4">
+                  {setNeedsGrader && !headToHead ? (
+                    <p className="mb-3 type-body-medium text-on-surface">
+                      This task set is graded by an AI grader, using each task&apos;s own rubric. Choose the grader.
+                    </p>
+                  ) : null}
                   <TextField
                     label="AI grader model"
                     value={judgeModel}
                     onChange={(event) => setJudgeModel(event.target.value)}
-                    helper="Graded at temperature 0 with the correctness rubric. It cannot be a candidate unless self-grading is allowed."
+                    helper={
+                      headToHead
+                        ? "Graded at temperature 0 with the correctness rubric. It cannot be a candidate unless self-grading is allowed."
+                        : "Graded at temperature 0. It cannot be a candidate. Its calls count toward the spending limit."
+                    }
                     error={
                       judgeConflict
                         ? "That model is one of the candidates. Pick a different grader."

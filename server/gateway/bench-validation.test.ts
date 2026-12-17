@@ -94,4 +94,14 @@ describe("benchmark candidate validation", () => {
     });
     expect(problem?.field).toBe("suiteId");
   });
+
+  it("needs a grader for a task set graded by an AI grader, in any mode", () => {
+    const graded = [{ scorer: { kind: "judge", rubricId: "correctness" } }];
+    const deps = { catalog: catalog(), configuredProviders: new Set(["p1"]) };
+    expect(validateCandidates(config(), graded, deps)).toEqual({
+      message: "This task set is graded by an AI grader. Choose a grader model.", field: "judge.model",
+    });
+    expect(validateCandidates(config({ judge: { model: "judge/model", rubricId: "correctness", allowCandidateJudge: false } }), graded, deps))
+      .toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T08:05:54.435Z",
+  "generatedAt": "2026-12-17T10:40:32.832Z",
   "roots": [
     "src",
     "public"
@@ -119,7 +119,7 @@
     "src/features/activity/activity-view.tsx": "1b4835815c0be321c0ae18525eba96aafedf19e5ea7a27dc404ae3410e7b05e2",
     "src/features/activity/request-detail.tsx": "00cfcaafa365f61a0d6b173102d5faa12ea9f2eeaaaa1f737ac3cea1069f33be",
     "src/features/benchmarks/benchmark-run-view.tsx": "cefee134ed31f7aea129d37e5994ee102a499258aa80a4ed772979266944357d",
-    "src/features/benchmarks/benchmark-wizard.tsx": "2c6ef9d1967c7fc4081fe27bbccfbae1147cc58c635b5ed3e405ff004d338822",
+    "src/features/benchmarks/benchmark-wizard.tsx": "39260b20b8fbf318682c119e2ab9d6b2f42dc8bbb4c7e0cdc690c242ff228309",
     "src/features/benchmarks/benchmarks-view.tsx": "bda4aeecb0d44d71f1702a9cce5729661e95721d4a6306131bdc6cc9e71f3cfa",
     "src/features/benchmarks/claims-view.tsx": "915a6e874486cd6a2a8de85649d4a6ace81fe8db27b8eb512a280a2839633065",
     "src/features/benchmarks/shared.ts": "df1405ee0e9dff6ece0f35c2ad4d94ab74163782c1f76273140ffc0e8cd0ca62",
@@ -134,8 +134,8 @@
     "src/features/playground/playground-view.tsx": "ccba654bd44aa8becfa34e8947c5cc9e629d13454d16ca41a794454b80fe02b5",
     "src/features/playground/prompt-optimizer.test.tsx": "518ac01ff22781c63813bd8b2236762f97144f29cc2ea2c965ce7f1243541a78",
     "src/features/playground/prompt-optimizer.tsx": "fb363c62ab1a6c94c444b55f1cf47339cc40d37e796da520216701add73eb9ad",
-    "src/features/playground/prompt-test.test.tsx": "d4443bfe9cd5d30f91e2d71fa081ef8dda2dab03d92d2690ebcb5349ba8d99dc",
-    "src/features/playground/prompt-test.tsx": "8e408d62378d6aa8b2009525aff30cca7765d5a89914ec8a566a9d8f94a1291b",
+    "src/features/playground/prompt-test.test.tsx": "5573ba01cb34e28e53fa69a182c4ba18275604da3e50190366e491e8a2dacb14",
+    "src/features/playground/prompt-test.tsx": "bffe8b4ab0a16b6a47e615238cf260a479ab49566d5c9c0f074f681b7c5ef9a2",
     "src/features/routing/recommendation-result.tsx": "65b6e8710c7af8957f23e4e59600bd2341d2a15c023bc91bfa39c7cf1380a5a9",
     "src/features/routing/routing-view.tsx": "a9ada3f41b32bc921e020883bf1505092b7ba18abdd80391542f51074061549b",
     "src/features/routing/yaml-editor.tsx": "06249af369918693950709f96cf505094658ec3042a6be1f61942f7224fc366d",
@@ -152,7 +152,7 @@
     "src/lib/api/chat.test.ts": "0e294606cdeb8295224b45f8e09682b85c820e1a507a7cf6c63981b545960f8d",
     "src/lib/api/chat.ts": "fc9a5c9afba7583dc6aa1ffd7650edc2253d9305fa46e93c4936918e6151c082",
     "src/lib/api/client.ts": "3d5f3b769b1528463b1897acb2980a2712aed5f2a8f301d206cc0ccae984622d",
-    "src/lib/api/queries.ts": "44ae5dea351656794564a57e600612cf44eaffde0185486b55e0ec60f6904bbb",
+    "src/lib/api/queries.ts": "e786be7fe630a12f356cf90fbcfb3ba4aefeef1e2c258d83801b4848de53a91e",
     "src/lib/api/schemas.ts": "d75669d2cdc611e22e6a07b8cb52871e882a3a40337734e16af743eeb73fcee3",
     "src/lib/auth/client-retry.test.ts": "39e7d13440183c6a6330dbd126ddaac4ec1906135797c9e734c3fab71aa75c17",
     "src/lib/auth/schemas.ts": "7b2547c4de3216c1a3e06380724e2750370835d0b9bc5a6885102924ea6f84e4",

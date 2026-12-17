@@ -39,6 +39,7 @@ import {
   benchRunSchema,
   benchStepResultSchema,
   benchSuiteSchema,
+  benchTaskSchema,
   type BenchRunConfig,
   type BenchRunDetail,
   type Model,
@@ -224,6 +225,18 @@ export function useCreateTaskSet() {
   return useMutation({
     mutationFn: (body: ReturnType<typeof taskSetFromPromptTest>) => apiSend("POST", "/bench/suites", body, benchSuiteSchema),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.benchSuites }),
+  });
+}
+
+/** A task set with its tasks; used to see whether it needs an AI grader. */
+export function useBenchSuiteTasks(id: string) {
+  return useQuery({
+    queryKey: [...queryKeys.benchSuites, id] as const,
+    queryFn: ({ signal }) =>
+      apiGet(`/bench/suites/${encodeId(id)}`, z.object({ suite: benchSuiteSchema, tasks: z.array(benchTaskSchema) }), signal),
+    enabled: Boolean(id),
+    staleTime: 60_000,
+    retry,
   });
 }
 

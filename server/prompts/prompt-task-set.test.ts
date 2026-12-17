@@ -36,4 +36,15 @@ describe("prompt test to task set", () => {
       .toEqual({ kind: "regex", pattern: "^a$" });
     expect(() => taskSetFromPromptTest({ variants: ["x"], examples: [], check: "exact" }, 3)).toThrow(RangeError);
   });
+
+  it("keeps an AI-graded test's rubric on every task", () => {
+    const body = taskSetFromPromptTest({
+      variants: ["Explain {{input}} briefly."],
+      examples: [{ input: "CORS", expected: "A browser rule for cross-origin requests" }],
+      check: "judge",
+      judge: { model: "openai/gpt-4o-mini", rubric: "helpfulness" },
+    }, 0);
+    expect(body.tasks[0]!.scorer).toEqual({ kind: "judge", rubricId: "helpfulness" });
+    expect(body.description).toMatch(/judged correct against the expected answer by an AI grader\.$/);
+  });
 });

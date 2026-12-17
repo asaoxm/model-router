@@ -472,6 +472,10 @@ export function validateCandidates(
     if (!isRubricId(rubricId)) {
       return { message: `A task uses the judge scorer with an unknown rubric "${rubricId}".`, field: "suiteId" };
     }
+    // Without a grader every one of these tasks would fail after its paid call.
+    if (!config.judge) {
+      return { message: "This task set is graded by an AI grader. Choose a grader model.", field: "judge.model" };
+    }
   }
   return null;
 }

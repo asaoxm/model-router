@@ -110,6 +110,8 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
       pinProvider: false,
       repeatIdx: 0,
       reserveSpend: input.reserveSpend,
+      // A grader must return its verdict; a local thinking model could spend the whole budget first.
+      disableLocalThinking: true,
     });
     return {
       output: result.output,
