@@ -55,7 +55,7 @@ test("playground streams a reply and explains the routing decision", async ({ pa
 
 test("playground compares two models and can stop a reply", async ({ page }) => {
   await ready(page, "/dashboard/playground");
-  await page.getByRole("button", { name: "Compare" }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(page.getByRole("button", { name: /Model: Cheapest/ })).toBeVisible();
 
   await page.locator("#playground-composer").fill("Say hi");

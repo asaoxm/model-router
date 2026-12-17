@@ -280,6 +280,25 @@ const ENDPOINTS: Endpoint[] = [];
     model.inputPricePerMTok = Math.min(...eps.map((e) => e.inputPricePerMTok));
     model.outputPricePerMTok = Math.min(...eps.map((e) => e.outputPricePerMTok));
   });
+  // A real-looking local model, named the way the gateway names discovered
+  // Ollama models. Added after generation with fixed values, so the seeded
+  // catalog above is unchanged.
+  const local: Model = {
+    id: "ollama/qwen3.5-2b", author: "ollama", slug: "qwen3.5-2b", name: "qwen3.5:2b",
+    description: "Local Qwen 3.5 2B through Ollama. Free to run; thinking is turned off in Playground.",
+    contextWindow: 32_768, maxOutput: 8_192, capabilities: ["reasoning", "json"],
+    inputPricePerMTok: 0, outputPricePerMTok: 0, providerCount: 1, ready: true, tier: "small",
+    releasedAt: now - 30 * DAY, family: "ollama/qwen3.5", modalities: { input: ["text"], output: ["text"] },
+    openWeights: true, aliases: [],
+  };
+  MODELS.push(local);
+  ENDPOINTS.push({
+    id: `${local.id}::ollama`, modelId: local.id, providerId: "ollama", providerName: "Ollama", providerModelId: "qwen3.5:2b",
+    contextWindow: 32_768, inputPricePerMTok: 0, outputPricePerMTok: 0, quantization: "Q4_K_M", status: "ready", local: true,
+    latencyMs: 420, maxCompletionTokens: 8_192, cacheReadPricePerMTok: 0, cacheWritePricePerMTok: 0,
+    supportedParameters: supportedParametersFor(local),
+    source: { name: "mock-catalog", confidence: "high", fetchedAt: new Date(now).toISOString() },
+  });
   for (const provider of PROVIDERS) {
     provider.modelCount = ENDPOINTS.filter((e) => e.providerId === provider.id).length;
   }

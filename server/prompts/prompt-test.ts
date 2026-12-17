@@ -6,11 +6,14 @@
  * Money safety mirrors benchmarks. The request must carry a limit, which
  * must cover the estimate plus one call's worst case. Every attempt reserves
  * its worst case before it is sent, and a refused reservation stops the run.
+ * AI grader calls are model calls like any other: estimated, held and counted
+ * against the same limit.
  */
 import type { PromptTestInput, PromptTestResult } from "../../src/lib/api/schemas";
 import type { BenchTask, ScorerSpec } from "../bench/core/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { scoreOutput } from "../bench/scorers";
+import { JudgeParseError, buildJudgeMessages, parseJudgeOutput } from "../bench/scorers/judge";
 import { holm } from "../bench/stats/holm";
 import { mcnemarExact } from "../bench/stats/mcnemar";
 import { wilsonInterval } from "../bench/stats/wilson";
@@ -26,6 +29,14 @@ export interface PromptTestEndpoint {
 }
 
 const OUTPUT_LIMIT = 2_000;
+/** The grader replies with one short JSON object. */
+export const JUDGE_MAX_TOKENS = 256;
+/**
+ * Used only for the pre-run minimum, before the answer exists: a typical upper
+ * size of a token in bytes. Each grader call is held at the real size of its
+ * prompt, so a larger answer cannot exceed the limit; the run stops instead.
+ */
+const ANSWER_BYTES_PER_TOKEN = 8;
 const TOKEN_LIMIT_NOTE = "No answer within the token limit. The model may have spent it reasoning. Raise the limit.";
 /** Chat framing tokens added to each message estimate. */
 const FRAMING_TOKENS = 8;
@@ -46,35 +57,68 @@ export function renderVariant(variant: string, input: string): string {
   return variant.includes("{{input}}") ? variant.replaceAll("{{input}}", input) : `${variant}\n\n${input}`.trim();
 }
 
-/** Expected cost if every call uses its whole output budget. */
-export function estimatePromptTestPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint): number {
+/** The grader's messages for one answer. */
+export function judgeMessages(input: ParsedPromptTest, content: string, expected: string, output: string) {
+  return buildJudgeMessages({
+    rubricId: input.judge?.rubric ?? "correctness",
+    task: [{ role: "user", content }],
+    expected,
+    output,
+  });
+}
+
+/** A hard prompt-token bound for several messages: bytes plus framing for each. */
+function messagesTokenBound(messages: ReadonlyArray<{ content: string }>): number {
+  return messages.reduce((sum, message) => sum + promptTokenBound(message.content), 0);
+}
+
+/**
+ * Expected cost if every call uses its whole output budget. With an AI grader,
+ * each answer is also graded, and the grader reads the whole answer.
+ */
+export function estimatePromptTestPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
   let total = 0;
   for (const variant of input.variants) {
     for (const example of input.examples) {
-      const promptTokens = estimateTokensV2(renderVariant(variant, example.input)) + FRAMING_TOKENS;
+      const content = renderVariant(variant, example.input);
+      const promptTokens = estimateTokensV2(content) + FRAMING_TOKENS;
       total += costPico({ promptTokens, completionTokens: input.maxTokens }, endpoint.pricing);
+      if (judge) {
+        const graderPrompt = judgeMessages(input, content, example.expected, "").reduce(
+          (sum, message) => sum + estimateTokensV2(message.content) + FRAMING_TOKENS, 0) + input.maxTokens;
+        total += costPico({ promptTokens: graderPrompt, completionTokens: JUDGE_MAX_TOKENS }, judge.pricing);
+      }
     }
   }
   return total;
 }
 
 /** The most one call can hold while it runs: its prompt-token bound plus the output budget. */
-export function worstCaseCallPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint): number {
+export function worstCaseCallPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
   let largest = 0;
   for (const variant of input.variants) {
     for (const example of input.examples) {
-      largest = Math.max(largest, Math.min(endpoint.contextLength, promptTokenBound(renderVariant(variant, example.input))));
+      const content = renderVariant(variant, example.input);
+      largest = Math.max(largest, costPico({
+        promptTokens: Math.min(endpoint.contextLength, promptTokenBound(content)), completionTokens: input.maxTokens,
+      }, endpoint.pricing));
+      if (judge) {
+        const bound = messagesTokenBound(judgeMessages(input, content, example.expected, "")) + input.maxTokens * ANSWER_BYTES_PER_TOKEN;
+        largest = Math.max(largest, costPico({
+          promptTokens: Math.min(judge.contextLength, bound), completionTokens: JUDGE_MAX_TOKENS,
+        }, judge.pricing));
+      }
     }
   }
-  return costPico({ promptTokens: largest, completionTokens: input.maxTokens }, endpoint.pricing);
+  return largest;
 }
 
 /** The smallest limit that lets the whole test run. */
-export function minimumBudgetPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint): number {
-  return estimatePromptTestPico(input, endpoint) + worstCaseCallPico(input, endpoint);
+export function minimumBudgetPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
+  return estimatePromptTestPico(input, endpoint, judge) + worstCaseCallPico(input, endpoint, judge);
 }
 
-export function scorerFor(check: ParsedPromptTest["check"], expected: string): { spec: ScorerSpec; task: BenchTask } {
+export function scorerFor(check: Exclude<ParsedPromptTest["check"], "judge">, expected: string): { spec: ScorerSpec; task: BenchTask } {
   const spec: ScorerSpec = check === "contains" ? { kind: "contains", value: expected }
     : check === "regex" ? { kind: "regex", pattern: expected } : { kind: "exact" };
   return { spec, task: { expected } as BenchTask };
@@ -86,7 +130,11 @@ export async function runPromptTest(
   input: ParsedPromptTest,
   endpoint: PromptTestEndpoint,
   executor: BenchExecutor,
+  /** The grader's provider option; required when the check is "judge". */
+  judgeEndpoint?: PromptTestEndpoint,
 ): Promise<PromptTestResult> {
+  const grading = input.check === "judge";
+  if (grading && (!input.judge || !judgeEndpoint)) throw new Error("An AI grader check needs a grader model and provider.");
   const limit = picoFromUsd(input.budgetUsd);
   let spent = 0;
   let held = 0;
@@ -98,6 +146,45 @@ export async function runPromptTest(
       held -= maximum;
       spent += actual;
     };
+  };
+
+  /** One grader call, retried once on a malformed reply. Never throws. */
+  const grade = async (content: string, expected: string, output: string, variantIndex: number, exampleIndex: number) => {
+    const messages = judgeMessages(input, content, expected, output);
+    let costPico = 0;
+    let lastError = "The AI grader returned no result.";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await executor.execute({
+        benchItemId: `prompt-test:judge:${variantIndex}:${exampleIndex}:${attempt}`,
+        candidate: { kind: "model", modelId: input.judge!.model, providerId: judgeEndpoint!.providerId },
+        messages,
+        promptTokenBound: messagesTokenBound(messages),
+        disableLocalThinking: true,
+        maxTokens: JUDGE_MAX_TOKENS,
+        temperature: 0,
+        pinProvider: true,
+        providerId: judgeEndpoint!.providerId,
+        repeatIdx: 0,
+        reserveSpend,
+      });
+      costPico += result.costPico;
+      if (result.error) {
+        if (result.error.code === "budget_exhausted") {
+          return { passed: null, error: "Not graded: the spending limit was reached.", rationale: null, costPico, stopped: true };
+        }
+        lastError = `The AI grader failed: ${result.error.message}`;
+        if (!result.error.retryable) break;
+        continue;
+      }
+      try {
+        const verdict = parseJudgeOutput(result.output);
+        return { passed: verdict.pass, error: null, rationale: verdict.rationale, costPico, stopped: false };
+      } catch (error) {
+        // A malformed reply is usually a one-off formatting slip; ask once more.
+        lastError = error instanceof JudgeParseError ? `The AI grader's reply was not usable: ${error.message}` : String(error);
+      }
+    }
+    return { passed: null, error: lastError, rationale: null, costPico, stopped: false };
   };
 
   const items: PromptTestResult["items"] = [];
@@ -137,12 +224,17 @@ export async function runPromptTest(
         items.push({ variant: variantIndex, example: exampleIndex, passed: false, output: "", error: TOKEN_LIMIT_NOTE });
         continue;
       }
+      const output = result.output.slice(0, OUTPUT_LIMIT);
+      if (input.check === "judge") {
+        const graded = await grade(content, example.expected, result.output, variantIndex, exampleIndex);
+        costs[variantIndex]! += graded.costPico;
+        if (graded.stopped) stoppedAtBudget = true;
+        items.push({ variant: variantIndex, example: exampleIndex, passed: graded.passed, output, error: graded.error, rationale: graded.rationale });
+        continue;
+      }
       const { spec, task } = scorerFor(input.check, example.expected);
       const score = await scoreOutput(spec, task, result.output);
-      items.push({
-        variant: variantIndex, example: exampleIndex, passed: score.score >= 1,
-        output: result.output.slice(0, OUTPUT_LIMIT), error: null,
-      });
+      items.push({ variant: variantIndex, example: exampleIndex, passed: score.score >= 1, output, error: null });
     }
   }
 
@@ -191,13 +283,15 @@ export async function runPromptTest(
   return {
     modelId: input.modelId,
     providerId: endpoint.providerId,
-    estimatedCostUsd: usdFromPico(estimatePromptTestPico(input, endpoint)),
+    judge: grading ? { modelId: input.judge!.model, providerId: judgeEndpoint!.providerId, rubric: input.judge!.rubric ?? "correctness" } : null,
+    estimatedCostUsd: usdFromPico(estimatePromptTestPico(input, endpoint, grading ? judgeEndpoint : undefined)),
     spentUsd: usdFromPico(spent + held),
     stoppedAtBudget,
     variants,
     items,
     summary: summarize(variants, stoppedAtBudget)
-      + (items.some((item) => item.error === TOKEN_LIMIT_NOTE) ? " Some answers hit the token limit before replying; raise it and run again." : ""),
+      + (items.some((item) => item.error === TOKEN_LIMIT_NOTE) ? " Some answers hit the token limit before replying; raise it and run again." : "")
+      + (grading ? ` Graded by ${input.judge!.model}, an AI grader; check its reasons under Show answers.` : ""),
   };
 }
 

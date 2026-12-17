@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "next dev --port 3000",
+    "install:web": "npm ci --prefix apps/web --no-audit --no-fund",
     "dev:web": "npm run dev --prefix apps/web",
     "build:web": "npm run build --prefix apps/web",
     "typecheck:web": "npm run typecheck --prefix apps/web",

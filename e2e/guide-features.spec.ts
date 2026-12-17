@@ -91,3 +91,25 @@ for (const mode of ["light", "dark"] as const) {
     });
   }
 }
+
+test.describe("guide features, demo local model", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
+
+  test("the picker lists the local model first, and the wizard offers the thinking switch for it", async ({ page }) => {
+    await theme(page, "light");
+    await page.goto("/dashboard/benchmarks/new?suite=builtin-smoke");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("radio", { checked: true })).toContainText("Built-in smoke set");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    const thinking = page.getByRole("switch", { name: /Let local models think first/ });
+    await expect(thinking).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "Search models" }).or(page.getByRole("textbox", { name: "Search models" })).fill("qwen3.5");
+    await page.getByRole("listitem").filter({ hasText: "qwen3.5-2b" }).getByRole("button", { name: "Add" }).click();
+    await expect(thinking).toBeVisible();
+    await expect(thinking).not.toBeChecked();
+    await thinking.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "e2e/__screenshots__/guide-wizard-local-thinking-light-1280.png" });
+    await noSeriousViolations(page);
+  });
+});

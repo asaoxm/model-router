@@ -10,7 +10,8 @@ import { picoPerTokenFromPerMTok } from "../core/money";
 import { defaultPolicy } from "../router/policy";
 import { createPromptTestApi } from "../gateway/prompt-test-api";
 import {
-  estimatePromptTestPico, minimumBudgetPico, promptTokenBound, renderVariant, runPromptTest, worstCaseCallPico, type PromptTestEndpoint,
+  JUDGE_MAX_TOKENS, estimatePromptTestPico, minimumBudgetPico, promptTokenBound, renderVariant, runPromptTest, worstCaseCallPico,
+  type PromptTestEndpoint,
 } from "./prompt-test";
 
 const free: PromptTestEndpoint = { providerId: "ollama", pricing: { promptPico: 0, completionPico: 0 }, contextLength: 32_768 };
@@ -125,6 +126,85 @@ describe("runPromptTest", () => {
   });
 });
 
+describe("AI grader check", () => {
+  const graderEndpoint: PromptTestEndpoint = { providerId: "openai", pricing: { promptPico: 2, completionPico: 3 }, contextLength: 128_000 };
+  const judged = (overrides: Record<string, unknown> = {}) => parse({
+    check: "judge", judge: { model: "openai/gpt-4o-mini" }, examples: parse().examples.slice(0, 2), ...overrides,
+  });
+  /** The candidate behaves as in `executor`; the grader passes answers that name the reference city. */
+  function withGrader(grader?: (attempt: number) => Partial<ExecResult>) {
+    let graderCalls = 0;
+    const execute = vi.fn<BenchExecutor["execute"]>(async (request) => {
+      if (request.messages[0]?.role === "system") {
+        const user = request.messages[1]!.content;
+        const reference = /EXPECTED ANSWER: "(.*)"/.exec(user)?.[1] ?? "";
+        const pass = (user.split("CANDIDATE ANSWER:\n")[1] ?? "").includes(reference);
+        const base: ExecResult = {
+          output: JSON.stringify({ score: pass ? 5 : 1, pass, rationale: pass ? "Names the right city." : "Does not answer." }),
+          finishReason: "stop", servedModel: "openai/gpt-4o-mini", ttfbMs: 5, totalMs: 10, tokensIn: 50, tokensOut: 20, costPico: 7,
+        };
+        return { ...base, ...grader?.(graderCalls++) };
+      }
+      return executor().execute(request);
+    });
+    return { execute };
+  }
+
+  it("validates the grader at the boundary and never lets the tested model grade itself", () => {
+    expect(promptTestInputSchema.safeParse({ ...judged(), judge: undefined }).success).toBe(false);
+    const self = promptTestInputSchema.safeParse({ ...judged(), judge: { model: "ollama/qwen3.5-2b" } });
+    expect(self.success).toBe(false);
+    expect(self.error?.issues[0]?.message).toMatch(/can't be the model being tested/);
+    expect(judged().judge).toEqual({ model: "openai/gpt-4o-mini", rubric: "correctness" });
+  });
+
+  it("grades every answer with a pinned, bounded grader call and records its reasons and cost", async () => {
+    const run = withGrader();
+    const result = promptTestResultSchema.parse(await runPromptTest(judged(), free, run, graderEndpoint));
+    expect(run.execute).toHaveBeenCalledTimes(8);
+    const graderCall = run.execute.mock.calls.find(([request]) => request.messages[0]?.role === "system")![0];
+    expect(graderCall).toMatchObject({
+      candidate: { kind: "model", modelId: "openai/gpt-4o-mini", providerId: "openai" },
+      pinProvider: true, providerId: "openai", temperature: 0, maxTokens: JUDGE_MAX_TOKENS, disableLocalThinking: true,
+    });
+    expect(graderCall.promptTokenBound).toBe(graderCall.messages.reduce((sum, message) => sum + promptTokenBound(message.content), 0));
+    expect(graderCall.messages[1]!.content).toContain('EXPECTED ANSWER: "City 0"');
+    expect(result.judge).toEqual({ modelId: "openai/gpt-4o-mini", providerId: "openai", rubric: "correctness" });
+    expect(result.variants.map((variant) => variant.passes)).toEqual([0, 2]);
+    expect(result.items.find((item) => item.variant === 1)?.rationale).toBe("Names the right city.");
+    // Grader cost counts toward the variant and the spend: 2 graded answers × 7 pico each.
+    expect(result.variants.map((variant) => variant.costUsd)).toEqual([14 / 1e12, 14 / 1e12]);
+    expect(result.summary).toMatch(/Graded by openai\/gpt-4o-mini, an AI grader/);
+  });
+
+  it("asks once more after a malformed reply, then reports the item as not graded", async () => {
+    const once = await runPromptTest(judged(), free, withGrader((attempt) => (attempt === 0 ? { output: "not json" } : {})), graderEndpoint);
+    expect(once.items.every((item) => item.passed !== null)).toBe(true);
+    const never = await runPromptTest(judged(), free, withGrader(() => ({ output: "not json" })), graderEndpoint);
+    expect(never.items.every((item) => item.passed === null && /reply was not usable/.test(item.error ?? ""))).toBe(true);
+    expect(never.variants.every((variant) => variant.completed === 0)).toBe(true);
+  });
+
+  it("stops at the spending limit when a grader call cannot be held", async () => {
+    const result = await runPromptTest(judged(), free, withGrader(() => ({
+      output: "", error: { code: "budget_exhausted", message: "Spending limit reached.", retryable: false },
+    })), graderEndpoint);
+    expect(result.stoppedAtBudget).toBe(true);
+    expect(result.items[0]).toMatchObject({ passed: null, error: "Not graded: the spending limit was reached." });
+    expect(result.items.slice(1).every((item) => item.passed === null)).toBe(true);
+  });
+
+  it("includes grading in the estimate and the minimum limit", () => {
+    const input = judged({ maxTokens: 100 });
+    expect(estimatePromptTestPico(input, priced, graderEndpoint)).toBeGreaterThan(estimatePromptTestPico(input, priced));
+    expect(minimumBudgetPico(input, priced, graderEndpoint)).toBe(
+      estimatePromptTestPico(input, priced, graderEndpoint) + worstCaseCallPico(input, priced, graderEndpoint));
+    // The grader reads the whole answer, so its worst case grows with the answer budget.
+    expect(worstCaseCallPico(judged({ maxTokens: 1_000 }), free, graderEndpoint))
+      .toBeGreaterThan(worstCaseCallPico(judged({ maxTokens: 100 }), free, graderEndpoint));
+  });
+});
+
 describe("prompt test API", () => {
   const catalog = loadCatalogIndex(readFileSync("catalog/snapshot.json", "utf8"));
   const endpoint = catalog.listModels().flatMap((model) => catalog.getEndpoints(model.id))
@@ -157,6 +237,14 @@ describe("prompt test API", () => {
   it("refuses unknown models and models with no ready provider", async () => {
     expect((await api(executor())({ ...body, modelId: "nobody/nothing" })).status).toBe(400);
     expect((await api(executor())({ ...body, providerId: "not-configured" })).status).toBe(400);
+  });
+
+  it("refuses an unknown AI grader before calling anything", async () => {
+    const run = executor();
+    const response = await api(run)({ ...body, check: "judge", judge: { model: "nobody/grader" } });
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(await response.json())).toMatch(/nobody\/grader is not in the catalog/);
+    expect(run.execute).not.toHaveBeenCalled();
   });
 
   it("runs on the cheapest ready provider option when the limit covers it", async () => {

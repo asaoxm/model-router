@@ -252,6 +252,8 @@ export type LabelSummary = z.infer<typeof labelSummarySchema>;
  * required, and calls are capped so a Worker stays inside its subrequest budget.
  */
 export const MAX_PROMPT_TEST_CALLS = 20;
+/** Rubrics an AI grader can use in a prompt test. Faithfulness is left out: it needs a source document. */
+export const PROMPT_TEST_RUBRICS = ["correctness", "helpfulness", "instruction_following"] as const;
 export const promptTestInputSchema = z
   .object({
     modelId: z.string().trim().min(1).max(200),
@@ -261,12 +263,24 @@ export const promptTestInputSchema = z
       .array(z.object({ input: z.string().max(4_000), expected: z.string().trim().min(1, "Each example needs an expected answer.").max(500) }).strict())
       .min(1, "Add at least one example.")
       .max(10),
-    check: z.enum(["contains", "exact", "regex"]),
+    check: z.enum(["contains", "exact", "regex", "judge"]),
+    /** Required when `check` is "judge". The expected answer becomes the grader's reference. */
+    judge: z.object({
+      model: z.string().trim().min(1).max(200),
+      rubric: z.enum(PROMPT_TEST_RUBRICS).default("correctness"),
+    }).strict().optional(),
     maxTokens: z.number().int().min(16).max(2_048).default(256),
     budgetUsd: z.number().positive("Set a spending limit above $0.").max(5),
   })
   .strict()
   .superRefine((input, ctx) => {
+    if (input.check === "judge" && !input.judge) {
+      ctx.addIssue({ code: "custom", path: ["judge", "model"], message: "Choose a model to grade the answers." });
+    }
+    if (input.check === "judge" && input.judge?.model === input.modelId) {
+      // A model grading its own answers favors its own style.
+      ctx.addIssue({ code: "custom", path: ["judge", "model"], message: "The AI grader can't be the model being tested. Choose another model." });
+    }
     if (input.variants.length * input.examples.length > MAX_PROMPT_TEST_CALLS) {
       ctx.addIssue({ code: "custom", path: ["examples"], message: `Variants × examples can be at most ${MAX_PROMPT_TEST_CALLS} calls.` });
     }
@@ -285,6 +299,8 @@ export type PromptTestInput = z.input<typeof promptTestInputSchema>;
 export const promptTestResultSchema = z.object({
   modelId: z.string(),
   providerId: z.string(),
+  /** The AI grader, when the check is "judge". */
+  judge: z.object({ modelId: z.string(), providerId: z.string(), rubric: z.enum(PROMPT_TEST_RUBRICS) }).nullable().optional(),
   estimatedCostUsd: z.number(),
   spentUsd: z.number(),
   stoppedAtBudget: z.boolean(),
@@ -312,6 +328,8 @@ export const promptTestResultSchema = z.object({
     passed: z.boolean().nullable(),
     output: z.string(),
     error: z.string().nullable(),
+    /** The AI grader's one- or two-sentence reason, when it graded this answer. */
+    rationale: z.string().nullable().optional(),
   })),
   summary: z.string(),
 });

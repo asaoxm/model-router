@@ -23,8 +23,15 @@ export function taskSetName(variant: string): string {
 }
 
 /** The body for `POST /admin/api/bench/suites`: one task per example, scored the way the test scored it. */
+/** Checks a task set can carry. Benchmarks only accept an AI grader in head-to-head mode, so "judge" is left out. */
+export type TaskSetCheck = Exclude<ParsedPromptTest["check"], "judge">;
+
+export function canSaveAsTaskSet(check: ParsedPromptTest["check"]): check is TaskSetCheck {
+  return check !== "judge";
+}
+
 export function taskSetFromPromptTest(
-  input: Pick<ParsedPromptTest, "variants" | "examples" | "check">,
+  input: Pick<ParsedPromptTest, "variants" | "examples"> & { check: TaskSetCheck },
   variantIndex: number,
 ) {
   const variant = input.variants[variantIndex];

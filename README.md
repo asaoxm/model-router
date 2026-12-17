@@ -85,7 +85,9 @@ npm run bench:router-smoke                 # plan the same-prompt Cloudflare com
 npm run routing:init -- --style balanced --dry-run
 ```
 
-Playwright needs its browser once: `npx playwright install chromium`.
+Playwright needs its browser once: `npx playwright install chromium`. The landing site in `apps/web` is a separate npm project. `npm run e2e` builds it, so install its packages once with `npm run install:web`.
+
+**Docs:** [Pick the right model and prompt for your task](docs/pick-model-and-prompt.md) walks through the guide workflow.
 
 ## Pointing at a real gateway
 

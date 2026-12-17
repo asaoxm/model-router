@@ -27,13 +27,15 @@ const result: PromptTestResult = {
   summary: "The original passed 1/2. Variant 2 passed 2/2, but with these examples there is no clear difference.",
 };
 
-function mount(model = "ollama/qwen3.5-2b") {
+const grader = modelSchema.parse({ ...qwen, id: "openai/gpt-4o-mini", author: "openai", slug: "gpt-4o-mini", name: "GPT-4o mini" });
+
+function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result) {
   const posted: Array<Record<string, unknown>> = [];
   const saved: Array<Record<string, unknown>> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/prompts/test")) {
       posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json(result);
+      return Response.json(reply);
     }
     if (url.includes("/bench/suites") && init?.method === "POST") {
       saved.push(JSON.parse(String(init.body)) as Record<string, unknown>);
@@ -42,7 +44,7 @@ function mount(model = "ollama/qwen3.5-2b") {
         contentHash: "sha256:x", taskCount: 2, createdAt: 0,
       }, { status: 201 });
     }
-    return Response.json({ items: [qwen], total: 1, nextCursor: null });
+    return Response.json({ items: [qwen, grader], total: 2, nextCursor: null });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -104,6 +106,45 @@ describe("Test prompt on examples", { timeout: 20_000 }, () => {
       ],
     });
     expect(dialog.getByRole("link", { name: "Benchmark models on it" })).toHaveAttribute("href", "/dashboard/benchmarks/new?suite=suite_1");
+  });
+
+  it("sends an AI grader that is not the tested model, and shows its reasons", async () => {
+    const graded: PromptTestResult = {
+      ...result,
+      judge: { modelId: "openai/gpt-4o-mini", providerId: "openai", rubric: "helpfulness" },
+      items: result.items.map((item) => ({ ...item, rationale: item.passed ? "Answers the question." : "Names the wrong city." })),
+    };
+    const { posted, dialog } = mount("ollama/qwen3.5-2b", graded);
+    await userEvent.click(dialog.getByRole("radio", { name: /An AI grader judges it/ }));
+    const graderSelect = dialog.getByRole("combobox", { name: "AI grader" });
+    // The tested model is not offered as its own grader.
+    expect(within(graderSelect).queryByRole("option", { name: "ollama/qwen3.5-2b" })).toBeNull();
+    await userEvent.selectOptions(graderSelect, "openai/gpt-4o-mini");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Grade for" }), "helpfulness");
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Reply with only the capital city of {{input}}.");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+
+    expect(await dialog.findByText(result.summary)).toBeVisible();
+    expect(posted[0]).toMatchObject({ check: "judge", judge: { model: "openai/gpt-4o-mini", rubric: "helpfulness" } });
+    await userEvent.click(dialog.getByText("Show answers"));
+    expect(dialog.getByText("Grader: Names the wrong city.")).toBeVisible();
+    expect(dialog.getByText(/can't be saved as a task set yet/)).toBeVisible();
+    expect(dialog.queryByRole("button", { name: /Save as task set/ })).toBeNull();
+  });
+
+  it("asks for a grader before sending a graded test", async () => {
+    const { posted, dialog } = mount();
+    await userEvent.click(dialog.getByRole("radio", { name: /An AI grader judges it/ }));
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Capital of {{input}}?");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    expect(dialog.getByRole("alert")).toHaveTextContent("Choose a model to grade the answers.");
+    expect(posted).toHaveLength(0);
   });
 
   it("asks for a specific model when Playground is on a route, and sends nothing", async () => {

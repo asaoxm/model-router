@@ -15,17 +15,17 @@ export interface PromptTestApiDeps {
 const usd = (value: number) => `$${value.toLocaleString("en-US", { maximumSignificantDigits: 3 })}`;
 
 /** The cheapest ready provider option for the model, or the one the caller pinned. */
-function resolveEndpoint(routing: RoutingDeps, modelId: string, providerId: string | undefined): PromptTestEndpoint {
+function resolveEndpoint(routing: RoutingDeps, modelId: string, providerId: string | undefined, field = "modelId"): PromptTestEndpoint {
   const catalog = routing.catalog;
   if (!catalog) throw new GatewayError("not_configured", "The routing catalog is not loaded.", 503);
-  if (!catalog.getModel(modelId)) throw GatewayError.badRequest(`Model ${modelId} is not in the catalog. Pick a specific model.`, "modelId");
+  if (!catalog.getModel(modelId)) throw GatewayError.badRequest(`Model ${modelId} is not in the catalog. Pick a specific model.`, field);
   const ready = catalog.getEndpoints(modelId)
     .filter((endpoint) => endpoint.status === "active" && routing.configuredProviders.has(endpoint.providerId))
     .filter((endpoint) => !providerId || endpoint.providerId === providerId)
     .sort((a, b) => (a.pricing.promptPico + a.pricing.completionPico) - (b.pricing.promptPico + b.pricing.completionPico)
       || a.id.localeCompare(b.id));
   const chosen = ready[0];
-  if (!chosen) throw GatewayError.badRequest("No ready provider serves this model. Add a provider key or pick another model.", "modelId");
+  if (!chosen) throw GatewayError.badRequest(`No ready provider serves ${modelId}. Add a provider key or pick another model.`, field);
   return { providerId: chosen.providerId, pricing: chosen.pricing, contextLength: chosen.contextLength };
 }
 
@@ -41,14 +41,17 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
     if (!deps.executor) throw new GatewayError("not_configured", "Prompt tests need the gateway executor.", 503);
     const input = parsed.data;
     const endpoint = resolveEndpoint(deps.routing, input.modelId, input.providerId);
-    const minimum = minimumBudgetPico(input, endpoint);
+    const judge = input.check === "judge" && input.judge
+      ? resolveEndpoint(deps.routing, input.judge.model, undefined, "judge.model")
+      : undefined;
+    const minimum = minimumBudgetPico(input, endpoint, judge);
     if (picoFromUsd(input.budgetUsd) < minimum) {
       throw GatewayError.badRequest(
-        `This test needs a spending limit of at least ${usd(usdFromPico(minimum))}: the estimate plus one call's worst case, held while it runs.`,
+        `This test needs a spending limit of at least ${usd(usdFromPico(minimum))}: the estimate${judge ? ", including grading," : ""} plus one call's worst case, held while it runs.`,
         "budgetUsd",
       );
     }
-    return c.json(await runPromptTest(input, endpoint, deps.executor));
+    return c.json(await runPromptTest(input, endpoint, deps.executor, judge));
   });
 
   return app;

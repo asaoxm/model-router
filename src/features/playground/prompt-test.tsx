@@ -5,15 +5,24 @@ import Link from "next/link";
 import { Badge, Button, IconButton, SideSheet, TextField, buttonVariants } from "@/components/ui";
 import { USE_MOCKS } from "@/lib/api/client";
 import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useTestPrompts } from "@/lib/api/queries";
-import { MAX_PROMPT_TEST_CALLS, promptTestInputSchema, type PromptTestInput, type PromptTestResult } from "@/lib/api/schemas";
-import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
+import {
+  MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema, type PromptTestInput, type PromptTestResult,
+} from "@/lib/api/schemas";
+import { bestVariant, canSaveAsTaskSet, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
 import { formatCost } from "@/lib/utils/format";
 
 const CHECKS = [
   { value: "contains", label: "Answer contains the expected text" },
   { value: "exact", label: "Answer is exactly the expected text" },
   { value: "regex", label: "Answer matches the expected pattern" },
+  { value: "judge", label: "An AI grader judges it against the expected answer" },
 ] as const;
+
+const RUBRIC_LABEL: Record<(typeof PROMPT_TEST_RUBRICS)[number], string> = {
+  correctness: "Correct (facts and final answer)",
+  helpfulness: "Helpful (relevant, complete, no filler)",
+  instruction_following: "Follows every instruction (format, length, fields)",
+};
 type Check = (typeof CHECKS)[number]["value"];
 
 const VERDICT = {
@@ -69,12 +78,15 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
   const [check, setCheck] = useState<Check>("contains");
   const [budget, setBudget] = useState("0.10");
   const [maxTokens, setMaxTokens] = useState("512");
+  const [judgeModel, setJudgeModel] = useState("");
+  const [rubric, setRubric] = useState<(typeof PROMPT_TEST_RUBRICS)[number]>("correctness");
   const [problem, setProblem] = useState<string | null>(null);
   const test = useTestPrompts();
 
   const run = () => {
     const parsed = promptTestInputSchema.safeParse({
       modelId, variants, examples: parseExamples(examples), check, budgetUsd: Number(budget), maxTokens: Number(maxTokens),
+      ...(check === "judge" && judgeModel ? { judge: { model: judgeModel, rubric } } : {}),
     });
     if (!modelId) return setProblem("Choose a model to test.");
     if (!parsed.success) return setProblem(parsed.error.issues[0]?.message ?? "Check the form.");
@@ -149,6 +161,7 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
         />
         <p id={`${ids}-examples-help`} className="mt-1 type-label-medium text-on-surface-variant">
           One per line: input =&gt; expected answer. Up to 10 examples and {MAX_PROMPT_TEST_CALLS} calls in total.
+          {check === "judge" ? " With an AI grader, the expected answer is its reference: a model answer, or what a good one must say." : ""}
         </p>
       </div>
 
@@ -170,6 +183,38 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
           ))}
         </div>
       </fieldset>
+
+      {check === "judge" ? (
+        <div className="space-y-4 rounded-lg border border-outline-variant p-3">
+          <div>
+            <label htmlFor={`${ids}-judge`} className="mb-1.5 block type-label-large text-on-surface-variant">AI grader</label>
+            <select
+              id={`${ids}-judge`}
+              value={judgeModel}
+              onChange={(event) => setJudgeModel(event.target.value)}
+              aria-describedby={`${ids}-judge-help`}
+              className="h-12 w-full rounded-field border border-outline bg-surface px-3 type-body-large text-on-surface outline-none focus:border-primary"
+            >
+              <option value="">Choose a grader model</option>
+              {ready.filter((entry) => entry.id !== modelId).map((entry) => <option key={entry.id} value={entry.id}>{entry.id}</option>)}
+            </select>
+            <p id={`${ids}-judge-help`} className="mt-1 type-label-medium text-on-surface-variant">
+              It can&apos;t be the model being tested. Its calls count toward the spending limit. A small grader makes mistakes; read its reasons.
+            </p>
+          </div>
+          <div>
+            <label htmlFor={`${ids}-rubric`} className="mb-1.5 block type-label-large text-on-surface-variant">Grade for</label>
+            <select
+              id={`${ids}-rubric`}
+              value={rubric}
+              onChange={(event) => setRubric(event.target.value as (typeof PROMPT_TEST_RUBRICS)[number])}
+              className="h-12 w-full rounded-field border border-outline bg-surface px-3 type-body-large text-on-surface outline-none focus:border-primary"
+            >
+              {PROMPT_TEST_RUBRICS.map((value) => <option key={value} value={value}>{RUBRIC_LABEL[value]}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : null}
 
       <TextField
         label="Max tokens per answer"
@@ -212,7 +257,10 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
   const best = bestVariant(result);
   const save = useCreateTaskSet();
   // Built from the input that produced these results, not the form, which may have changed since.
-  const saveTaskSet = () => save.mutate(taskSetFromPromptTest({ variants: input.variants, examples: input.examples, check: input.check }, best));
+  const check = input.check;
+  const saveTaskSet = () => {
+    if (canSaveAsTaskSet(check)) save.mutate(taskSetFromPromptTest({ variants: input.variants, examples: input.examples, check }, best));
+  };
   return (
     <section aria-labelledby={headingId} className="space-y-3 border-t border-outline-variant pt-4" aria-live="polite">
       <h3 id={headingId} className="type-title-medium text-on-surface">Results</h3>
@@ -263,7 +311,11 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
                 Variant {item.variant + 1}, example {item.example + 1} ·{" "}
                 {item.passed === null ? "not run" : item.passed ? "passed" : "failed"}
               </span>
-              <p className="whitespace-pre-wrap break-words text-on-surface">{item.error ?? item.output}</p>
+              <p className="whitespace-pre-wrap break-words text-on-surface">{item.output || item.error}</p>
+              {item.output && item.error ? <p className="type-body-medium text-error">{item.error}</p> : null}
+              {item.rationale ? (
+                <p className="type-body-medium text-on-surface-variant">Grader: {item.rationale}</p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -271,7 +323,11 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
 
       <div className="rounded-lg border border-outline-variant p-3">
         <h4 className="type-title-small text-on-surface">Compare models on these examples</h4>
-        {save.data ? (
+        {!canSaveAsTaskSet(check) ? (
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            Tests graded by an AI grader can&apos;t be saved as a task set yet. Benchmarks use a grader only in head-to-head mode.
+          </p>
+        ) : save.data ? (
           <>
             <p role="status" className="mt-1 type-body-medium text-on-surface">Saved as task set &ldquo;{save.data.name}&rdquo;.</p>
             <Link

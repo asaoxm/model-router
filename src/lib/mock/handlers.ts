@@ -389,7 +389,13 @@ export const handlers = [
   http.get("/admin/api/models", async ({ request }) => {
     await delay(220);
     const params = new URL(request.url).searchParams;
-    const filtered = sortModels(MODELS.filter((m) => matchesModel(m, params)), params.get("sort") ?? "relevance");
+    let filtered = sortModels(MODELS.filter((m) => matchesModel(m, params)), params.get("sort") ?? "relevance");
+    // Like real discovery, models named after the local provider (ollama/…) lead its list.
+    const provider = params.get("provider");
+    if (provider && PROVIDERS.some((entry) => entry.id === provider && entry.kind === "local")) {
+      const own = (model: Model) => model.id.startsWith(`${provider}/`);
+      filtered = [...filtered.filter(own), ...filtered.filter((model) => !own(model))];
+    }
     const offset = Number(params.get("cursor") ?? 0);
     const limit = Math.min(Number(params.get("limit") ?? 80), 500);
     const items = filtered.slice(offset, offset + limit);
@@ -506,12 +512,22 @@ export const handlers = [
     if (!parsed.success) return json({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "Invalid prompt test." }, 400);
     await delay(400);
     // The demo model echoes the prompt it receives, so "contains" checks pass when the variant includes the answer.
-    const result = await runPromptTest(parsed.data, { providerId: "demo", pricing: { promptPico: 0, completionPico: 0 }, contextLength: 32_768 }, {
-      execute: async (call) => ({
-        output: call.messages.map((message) => message.content).join("\n"),
-        finishReason: "stop", servedModel: parsed.data.modelId, ttfbMs: 40, totalMs: 120, tokensIn: 0, tokensOut: 0, costPico: 0,
-      }),
-    });
+    // The demo grader passes an answer that contains the expected text; real graders read for meaning.
+    const demo = { providerId: "demo", pricing: { promptPico: 0, completionPico: 0 }, contextLength: 32_768 };
+    const result = await runPromptTest(parsed.data, demo, {
+      execute: async (call) => {
+        const grading = call.messages[0]?.role === "system";
+        const user = call.messages.at(-1)?.content ?? "";
+        const expected = /EXPECTED ANSWER: (.*)/.exec(user)?.[1]?.replace(/^"|"$/g, "") ?? "";
+        const answer = user.split("CANDIDATE ANSWER:\n")[1] ?? "";
+        const pass = expected !== "" && answer.toLowerCase().includes(expected.toLowerCase());
+        const output = grading
+          ? JSON.stringify({ score: pass ? 5 : 1, pass, rationale: `Demo grader: the answer ${pass ? "includes" : "does not include"} the reference.` })
+          : call.messages.map((message) => message.content).join("\n");
+        return { output, finishReason: "stop", servedModel: call.candidate.kind === "model" ? call.candidate.modelId : "demo",
+          ttfbMs: 40, totalMs: 120, tokensIn: 0, tokensOut: 0, costPico: 0 };
+      },
+    }, parsed.data.check === "judge" ? demo : undefined);
     return json(promptTestResultSchema.parse(result));
   }),
 
