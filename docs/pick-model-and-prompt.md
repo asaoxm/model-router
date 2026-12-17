@@ -31,26 +31,45 @@ After at least 3 comparisons for a task type, a model you keep picking moves up
 the ranking for that type. The **Your picks** card on the Routing page shows
 each model's win count and its likely win rate.
 
-## 3. Tighten the prompt: Playground › More › Test prompt on examples
+## 3. Improve the prompt: Playground › More › Improve prompt
 
 Use this when the right model gives the right content in the wrong shape, or
 gets it right only sometimes.
 
 1. Choose one specific model.
-2. Write 2–4 versions of the prompt. Put `{{input}}` where each example goes.
+2. Variant 1 is your prompt. Put `{{input}}` where each example goes.
 3. Add examples, one per line: `input => expected answer`. You can add up to 10.
 4. Choose a pass rule: contains, exact (ignores case, punctuation and accents),
    pattern, or an AI grader. Use the grader for free-text answers that no rule
    can check. The expected answer becomes its reference: a model answer, or what
    a good one must say. Pick a grader that is not the model you test, and read
    its reasons under **Show answers**; a small grader makes mistakes.
-5. Set a spending limit. It is required, and the test stops when it is reached.
+5. Choose **Suggest versions**, or write up to 3 versions yourself. Suggesting
+   is free and fills the empty versions; each one says what it changed, and you
+   can edit it before you run:
+   - **Rewritten for clarity:** the local prompt editor (Qwen on Ollama)
+     rewrites your prompt. It keeps `{{input}}`, numbers, quotes and
+     constraints, and says so when it finds nothing to change.
+   - **Answer only:** asks for just the answer. Offered for contains, exact and
+     pattern checks, which read the answer itself.
+   - **Brief reasoning first:** asks for a few short steps, then the answer.
+     Offered for contains and AI-grader checks, where extra text can still
+     pass. Answers get longer and cost more.
+6. Set a spending limit. It is required, and the test stops when it is reached.
+   Then choose **Run test**.
 
 Each version shows its pass count and a likely range. A version is called
 **clearly better** only when an exact paired test says so after correcting for
 the number of versions. Otherwise the result reads "no clear difference". With
 few examples, that is the usual result. It means you should add examples, not
-that the versions are equal.
+that the versions are equal. Even 5 passes against 0 is not clear with 5
+examples (p = 0.0625); 6 against 0 is.
+
+When a version is clearly better, the results show it with **Use this
+version**, which puts it in the composer. Otherwise nothing is recommended.
+
+Suggestions never include your own examples as demonstrations: the test would
+then score a version on answers it was shown.
 
 To clean up a rough draft first, use **Optimize prompt**. The editor asks a clarifying question
 when the draft cannot be answered as written. It does not invent details. See

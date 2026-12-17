@@ -26,8 +26,8 @@ async function openPromptTest(page: Page) {
   await page.waitForLoadState("networkidle");
   await page.getByRole("textbox", { name: /message/i }).first().fill("Name the capital of {{input}}.");
   await page.getByRole("button", { name: "More playground options" }).click();
-  await page.getByRole("menuitem", { name: "Test prompt on examples" }).click();
-  const sheet = page.getByRole("dialog", { name: "Test prompt on examples" });
+  await page.getByRole("menuitem", { name: "Improve prompt" }).click();
+  const sheet = page.getByRole("dialog", { name: "Improve prompt" });
   await expect(sheet).toBeVisible();
   return sheet;
 }
@@ -111,6 +111,27 @@ test.describe("guide features, demo local model", () => {
     await thinking.scrollIntoViewIfNeeded();
     await page.screenshot({ path: "e2e/__screenshots__/guide-wizard-local-thinking-light-1280.png" });
     await noSeriousViolations(page);
+  });
+
+  test("improve prompt: suggest versions, then score them", async ({ page }) => {
+    await theme(page, "light");
+    const sheet = await openPromptTest(page);
+    await sheet.getByRole("combobox", { name: "Model" }).selectOption({ index: 1 });
+    await sheet.getByLabel("Examples").fill("France => Paris\nJapan => Tokyo");
+    await sheet.getByRole("button", { name: /Suggest versions/ }).click();
+    await expect(sheet.getByLabel(/Variant 2 · Rewritten for clarity/)).toHaveValue(/Answer the request below accurately\./);
+    await expect(sheet.getByLabel(/Variant 3 · Answer only/)).toHaveValue(/Reply with only the answer/);
+    await expect(sheet.getByLabel(/Variant 4 · Brief reasoning first/)).toBeVisible();
+    await sheet.getByLabel(/Variant 4/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "e2e/__screenshots__/guide-improve-suggested-light-1280.png" });
+    await noSeriousViolations(page, '[role="dialog"]');
+
+    await sheet.getByRole("button", { name: /Run test/ }).click();
+    await expect(sheet.getByRole("heading", { name: "Results" })).toBeVisible();
+    await expect(sheet.getByRole("row")).toHaveCount(5);
+    await sheet.getByRole("heading", { name: "Results" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "e2e/__screenshots__/guide-improve-results-light-1280.png" });
+    await noSeriousViolations(page, '[role="dialog"]');
   });
 
   test("a test graded by an AI grader saves as a task set, and the wizard asks for the grader", async ({ page }) => {

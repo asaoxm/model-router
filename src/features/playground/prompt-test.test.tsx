@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { modelSchema, type PromptTestResult } from "@/lib/api/schemas";
-import { parseExamples, PromptTestSheet } from "./prompt-test";
+import { parseExamples, PromptTestSheet, suggestionSlots } from "./prompt-test";
 
 const qwen = modelSchema.parse({
   id: "ollama/qwen3.5-2b", author: "ollama", slug: "qwen3.5-2b", name: "qwen3.5:2b", description: null, contextWindow: 32_768,
@@ -29,10 +29,24 @@ const result: PromptTestResult = {
 
 const grader = modelSchema.parse({ ...qwen, id: "openai/gpt-4o-mini", author: "openai", slug: "gpt-4o-mini", name: "GPT-4o mini" });
 
-function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result) {
+const suggestions = {
+  suggestions: [
+    { strategy: "rewrite", label: "Rewritten for clarity", prompt: "State the capital city of {{input}}.", changes: ["Stated the goal first."] },
+    { strategy: "answer-only", label: "Answer only", prompt: "Name the capital of\nReply with only the answer, with no explanation.\n\n{{input}}",
+      changes: ["Asks for just the answer, which is what your pass rule checks."] },
+  ],
+  notes: ["No reasoning-first version: your prompt already asks for reasoning."],
+};
+
+function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result, onApply?: (prompt: string) => void) {
   const posted: Array<Record<string, unknown>> = [];
   const saved: Array<Record<string, unknown>> = [];
+  const asked: Array<Record<string, unknown>> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/prompts/suggest")) {
+      asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json(suggestions);
+    }
     if (url.includes("/prompts/test")) {
       posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Response.json(reply);
@@ -48,8 +62,11 @@ function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result) {
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  render(<PromptTestSheet open onOpenChange={() => undefined} draft="Name the capital of {{input}}." model={model} />, { wrapper });
-  return { posted, saved, dialog: within(screen.getByRole("dialog", { name: "Test prompt on examples" })) };
+  render(
+    <PromptTestSheet open onOpenChange={() => undefined} draft="Name the capital of {{input}}." model={model} onApply={onApply} />,
+    { wrapper },
+  );
+  return { posted, saved, asked, dialog: within(screen.getByRole("dialog", { name: "Improve prompt" })) };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,6 +78,73 @@ describe("parseExamples", () => {
       { input: "a => b", expected: "c" },
       { input: "no answer", expected: "" },
     ]);
+  });
+});
+
+describe("suggestionSlots", () => {
+  it("leaves room within four versions and the call limit", () => {
+    expect(suggestionSlots(1, 3)).toBe(3);
+    expect(suggestionSlots(2, 3)).toBe(2);
+    // 10 examples: only two versions fit in 20 calls.
+    expect(suggestionSlots(1, 10)).toBe(1);
+    expect(suggestionSlots(2, 10)).toBe(0);
+    expect(suggestionSlots(1, 0)).toBe(3);
+  });
+});
+
+describe("Improve prompt", { timeout: 20_000 }, () => {
+  it("fills empty versions with suggestions, says what changed, and tests them", async () => {
+    const { asked, posted, dialog } = mount();
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("radio", { name: /exactly the expected text/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /Suggest versions/ }));
+
+    expect(await dialog.findByLabelText(/Variant 2 · Rewritten for clarity/)).toHaveValue("State the capital city of {{input}}.");
+    expect(dialog.getByLabelText(/Variant 3 · Answer only/)).toHaveValue(suggestions.suggestions[1]!.prompt);
+    expect(dialog.getByText("Stated the goal first.")).toBeVisible();
+    expect(dialog.getByText(suggestions.notes[0]!)).toBeVisible();
+    expect(asked[0]).toEqual({ prompt: "Name the capital of {{input}}.", check: "exact", slots: 3 });
+
+    await userEvent.type(dialog.getByLabelText(/Variant 2 · Rewritten for clarity/), " Be brief.");
+    expect(dialog.getByText(/Edited by you\./)).toBeVisible();
+
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Model" }), "ollama/qwen3.5-2b");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await dialog.findByText(result.summary);
+    expect((posted[0]!.variants as string[])).toEqual([
+      "Name the capital of {{input}}.", "State the capital city of {{input}}. Be brief.", suggestions.suggestions[1]!.prompt,
+    ]);
+  });
+
+  it("offers the winner only when it is clearly better, and puts it in the composer", async () => {
+    const applied: string[] = [];
+    const clear: PromptTestResult = {
+      ...result,
+      recommended: 1,
+      variants: [result.variants[0]!, { ...result.variants[1]!, comparison: { ...result.variants[1]!.comparison!, verdict: "clearly-better", adjustedPValue: 0.01 } }],
+    };
+    const { dialog } = mount("ollama/qwen3.5-2b", clear, (prompt) => applied.push(prompt));
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Reply with only the capital city of {{input}}.");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    expect(await dialog.findByText("Use variant 2")).toBeVisible();
+    expect(dialog.getByText(/Replace \{\{input\}\} with your own input/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Use this version" }));
+    expect(applied).toEqual(["Reply with only the capital city of {{input}}."]);
+  });
+
+  it("does not offer a switch without a clear difference", async () => {
+    const { dialog } = mount();
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Reply with only the capital city of {{input}}.");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await dialog.findByText(result.summary);
+    expect(dialog.queryByRole("button", { name: "Use this version" })).toBeNull();
   });
 });
 

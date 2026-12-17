@@ -260,6 +260,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route("/", createPromptTestApi({
     routing,
+    ...(deps.optimizePrompt ? { optimize: deps.optimizePrompt } : {}),
     ...(deps.promptTestExecutor ? { executor: deps.promptTestExecutor } : {}),
   }));
 

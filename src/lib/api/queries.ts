@@ -26,6 +26,7 @@ import {
   smartRoutingSchema,
   promptOptimizationSchema,
   preferenceLabelSchema,
+  promptSuggestResultSchema,
   promptTestResultSchema,
   cascadeReportSchema,
   labelSummarySchema,
@@ -44,6 +45,7 @@ import {
   type BenchRunDetail,
   type Model,
   type PromptOptimizationInput,
+  type PromptSuggestInput,
   type PromptTestInput,
   type Policy,
   type RequestLog,
@@ -657,6 +659,13 @@ export function useLabelSummary(enabled = true) {
 export function useTestPrompts() {
   return useMutation({
     mutationFn: (input: PromptTestInput) => apiSend("POST", "/prompts/test", input, promptTestResultSchema),
+  });
+}
+
+/** Improved versions of a prompt to score next. Free: only the local editor is called. */
+export function useSuggestPrompts() {
+  return useMutation({
+    mutationFn: (input: PromptSuggestInput) => apiSend("POST", "/prompts/suggest", input, promptSuggestResultSchema),
   });
 }
 

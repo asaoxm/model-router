@@ -12,10 +12,11 @@ import {
 } from "./data";
 import type { BenchRun, BenchRunConfig, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
-  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
+  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
   type PreferenceLabel, type PromptOptimizationInput,
 } from "@/lib/api/schemas";
 import { runPromptTest } from "../../../server/prompts/prompt-test";
+import { suggestPromptVersions } from "../../../server/prompts/prompt-suggest";
 import { pickCascadePair, replayCascade } from "../../../server/bench/stats/cascade";
 import { buildPreferenceIndex, labelInputSchema, MIN_PREFERENCE_COMPARISONS, PREFERENCE_WEIGHT, summarizeLabels } from "../../../server/labels/labels";
 import { baselineRewrite } from "../../../server/router/prompt-optimize";
@@ -503,6 +504,21 @@ export const handlers = [
     await delay(320);
     const body = (await request.json()) as { prompt?: string; hasImage?: boolean; usesTools?: boolean };
     return json(buildTrace(getState().policy, { prompt: body.prompt ?? "", hasImage: body.hasImage, usesTools: body.usesTools }));
+  }),
+
+  http.post("/admin/api/prompts/suggest", async ({ request }) => {
+    const auth = denied();
+    if (auth) return auth;
+    const parsed = promptSuggestInputSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return json({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "Invalid request." }, 400);
+    await delay(300);
+    // The demo editor adds one framing sentence; the real one is the local Qwen model.
+    const result = await suggestPromptVersions(parsed.data, async (input) => ({
+      optimizedPrompt: `Answer the request below accurately.\n\n${input.prompt.trim()}`,
+      changes: ["Demo editor: stated the goal before the request."],
+      clarifyingQuestion: null, source: "ollama", model: "demo", notes: [],
+    }));
+    return json(promptSuggestResultSchema.parse(result));
   }),
 
   http.post("/admin/api/prompts/test", async ({ request }) => {

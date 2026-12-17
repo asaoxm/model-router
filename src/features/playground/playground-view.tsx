@@ -455,7 +455,7 @@ export function PlaygroundView() {
             trigger={<IconButton icon="more_vert" label="More playground options" size="sm" />}
             items={[
               { label: "System prompt, temperature…", icon: "tune", onSelect: () => setSettingsOpen(true) },
-              { label: "Test prompt on examples", icon: "fact_check", onSelect: () => setTestOpen(true) },
+              { label: "Improve prompt", icon: "fact_check", onSelect: () => setTestOpen(true) },
               { label: "New chat", icon: "add_comment", onSelect: newChat, separatorBefore: true },
             ]}
           />
@@ -700,7 +700,16 @@ export function PlaygroundView() {
         </div>
       </SideSheet>
 
-      <PromptTestSheet open={testOpen} onOpenChange={setTestOpen} draft={draft} model={activeColumn.model} />
+      <PromptTestSheet
+        open={testOpen}
+        onOpenChange={setTestOpen}
+        draft={draft}
+        model={activeColumn.model}
+        onApply={(prompt) => {
+          setDraft(prompt);
+          setTestOpen(false);
+        }}
+      />
 
       <WhySheet reply={whyFor} onClose={() => setWhyFor(null)} />
     </div>

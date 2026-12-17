@@ -332,8 +332,39 @@ export const promptTestResultSchema = z.object({
     rationale: z.string().nullable().optional(),
   })),
   summary: z.string(),
+  /**
+   * The version to use instead of the original: the highest-passing variant that
+   * is clearly better (Holm-adjusted exact McNemar p < 0.05). Null when none is.
+   */
+  recommended: z.number().nullable().optional(),
 });
 export type PromptTestResult = z.infer<typeof promptTestResultSchema>;
+
+export const PROMPT_SUGGESTION_STRATEGIES = ["rewrite", "answer-only", "reason-first"] as const;
+
+/** Ask for improved versions of a prompt before scoring them. Free: no paid model is called. */
+export const promptSuggestInputSchema = z.object({
+  prompt: z.string().trim().min(1, "Enter the prompt to improve.").max(4_000),
+  check: z.enum(["contains", "exact", "regex", "judge"]),
+  /** How many versions the test has room for, given its examples and call limit. */
+  slots: z.number().int().min(1).max(3),
+}).strict();
+export type PromptSuggestInput = z.infer<typeof promptSuggestInputSchema>;
+
+export const promptSuggestionSchema = z.object({
+  strategy: z.enum(PROMPT_SUGGESTION_STRATEGIES),
+  label: z.string(),
+  prompt: z.string(),
+  changes: z.array(z.string()),
+});
+export type PromptSuggestion = z.infer<typeof promptSuggestionSchema>;
+
+export const promptSuggestResultSchema = z.object({
+  suggestions: z.array(promptSuggestionSchema),
+  /** Why a strategy was left out, in plain words. */
+  notes: z.array(z.string()),
+});
+export type PromptSuggestResult = z.infer<typeof promptSuggestResultSchema>;
 
 const cascadePolicySchema = z.object({
   passes: z.number(), tasks: z.number(), interval: z.object({ low: z.number(), high: z.number() }).nullable(), costPico: z.number(),

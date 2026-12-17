@@ -1,15 +1,19 @@
 import { Hono } from "hono";
-import { promptTestInputSchema } from "../../src/lib/api/schemas";
+import { promptSuggestInputSchema, promptTestInputSchema } from "../../src/lib/api/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { GatewayError } from "../core/errors";
 import { picoFromUsd, usdFromPico } from "../core/money";
+import { suggestPromptVersions } from "../prompts/prompt-suggest";
 import { minimumBudgetPico, runPromptTest, type PromptTestEndpoint } from "../prompts/prompt-test";
+import type { PromptOptimizer } from "../router/prompt-optimize";
 import type { RoutingDeps } from "./catalog-api";
 
 export interface PromptTestApiDeps {
   routing: RoutingDeps;
   /** The gateway's bench executor: same plan, pin and spend reservation path as benchmarks. */
   executor?: BenchExecutor;
+  /** The local prompt editor; absent on the Worker, where only fixed edits are offered. */
+  optimize?: PromptOptimizer;
 }
 
 const usd = (value: number) => `$${value.toLocaleString("en-US", { maximumSignificantDigits: 3 })}`;
@@ -31,6 +35,16 @@ function resolveEndpoint(routing: RoutingDeps, modelId: string, providerId: stri
 
 export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
   const app = new Hono();
+
+  // Free: it calls only the local editor, never a paid model. The test scores the versions.
+  app.post("/admin/api/prompts/suggest", async (c) => {
+    const parsed = promptSuggestInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
+    }
+    return c.json(await suggestPromptVersions(parsed.data, deps.optimize, c.req.raw.signal));
+  });
 
   app.post("/admin/api/prompts/test", async (c) => {
     const parsed = promptTestInputSchema.safeParse(await c.req.json().catch(() => null));

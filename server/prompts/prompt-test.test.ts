@@ -10,7 +10,8 @@ import { picoPerTokenFromPerMTok } from "../core/money";
 import { defaultPolicy } from "../router/policy";
 import { createPromptTestApi } from "../gateway/prompt-test-api";
 import {
-  JUDGE_MAX_TOKENS, estimatePromptTestPico, minimumBudgetPico, promptTokenBound, renderVariant, runPromptTest, worstCaseCallPico,
+  JUDGE_MAX_TOKENS, estimatePromptTestPico, minimumBudgetPico, promptTokenBound, recommendedVariant, renderVariant, runPromptTest,
+  worstCaseCallPico,
   type PromptTestEndpoint,
 } from "./prompt-test";
 
@@ -88,12 +89,15 @@ describe("runPromptTest", () => {
     expect(result.variants.map((variant) => variant.passes)).toEqual([0, 10]);
     expect(result.variants[1]!.comparison).toMatchObject({ wins: 10, losses: 0, verdict: "clearly-better" });
     expect(result.variants[1]!.comparison!.adjustedPValue).toBeLessThan(0.05);
+    expect(result.recommended).toBe(1);
     expect(result.summary).toMatch(/^The original passed 0\/10 .* Variant 2 passed 10\/10 .* is clearly better\.$/);
   });
 
   it("says no clear difference when there are too few examples", async () => {
     const result = await runPromptTest(parse({ examples: parse().examples.slice(0, 3) }), free, executor());
     expect(result.variants[1]!.comparison).toMatchObject({ wins: 3, losses: 0, verdict: "no-clear-difference" });
+    // Passing more without a clear difference is not a reason to switch.
+    expect(result.recommended).toBeNull();
     expect(result.summary).toContain("no clear difference");
     expect(result.summary).not.toContain("clearly better");
   });
@@ -123,6 +127,22 @@ describe("runPromptTest", () => {
     expect(result.items.filter((item) => item.passed === null)).toHaveLength(17);
     expect(result.spentUsd).toBeCloseTo(0.000003, 9);
     expect(result.summary).toMatch(/stopped at the spending limit/);
+  });
+});
+
+describe("recommendedVariant", () => {
+  const variant = (index: number, passes: number, verdict: "clearly-better" | "clearly-worse" | "no-clear-difference" | null, costUsd = 0) => ({
+    index, passes, completed: 10, skipped: 0, low: null, high: null, costUsd, medianMs: null,
+    comparison: verdict ? { wins: 0, losses: 0, pValue: 0, adjustedPValue: 0, verdict } : null,
+  });
+
+  it("picks the highest-passing clearly better version, then the cheaper one", () => {
+    expect(recommendedVariant([variant(0, 2, null), variant(1, 8, "clearly-better"), variant(2, 9, "clearly-better")])).toBe(2);
+    expect(recommendedVariant([variant(0, 2, null), variant(1, 9, "clearly-better", 0.02), variant(2, 9, "clearly-better", 0.01)])).toBe(2);
+  });
+
+  it("never recommends a version that is not clearly better", () => {
+    expect(recommendedVariant([variant(0, 2, null), variant(1, 9, "no-clear-difference"), variant(2, 1, "clearly-worse")])).toBeNull();
   });
 });
 
@@ -232,6 +252,29 @@ describe("prompt test API", () => {
     expect(response.status).toBe(400);
     expect(JSON.stringify(await response.json())).toMatch(/spending limit of at least \$/);
     expect(run.execute).not.toHaveBeenCalled();
+  });
+
+  it("suggests versions without calling any model, and validates the request", async () => {
+    const run = executor();
+    const app = new Hono();
+    app.route("/", createPromptTestApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set([endpoint.providerId]) }, executor: run,
+    }));
+    app.onError((error, c) => {
+      const { status, body: errorBody } = errorResponseBody(error);
+      return c.json(errorBody, status as ContentfulStatusCode);
+    });
+    const post = (payload: unknown) => app.request("/admin/api/prompts/suggest", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const ok = await post({ prompt: "Capital of {{input}}", check: "exact", slots: 2 });
+    expect(ok.status).toBe(200);
+    const result = await ok.json() as { suggestions: Array<{ strategy: string }>; notes: string[] };
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["answer-only"]);
+    expect(result.notes[0]).toMatch(/local prompt editor/);
+    expect(run.execute).not.toHaveBeenCalled();
+    expect((await post({ prompt: " ", check: "exact", slots: 1 })).status).toBe(400);
+    expect((await post({ prompt: "x", check: "exact", slots: 4 })).status).toBe(400);
   });
 
   it("refuses unknown models and models with no ready provider", async () => {

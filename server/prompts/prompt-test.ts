@@ -276,10 +276,18 @@ export async function runPromptTest(
     stoppedAtBudget,
     variants,
     items,
+    recommended: recommendedVariant(variants),
     summary: summarize(variants, stoppedAtBudget)
       + (items.some((item) => item.error === TOKEN_LIMIT_NOTE) ? " Some answers hit the token limit before replying; raise it and run again." : "")
       + (grading ? ` Graded by ${input.judge!.model}, an AI grader; check its reasons under Show answers.` : ""),
   };
+}
+
+/** The highest-passing clearly-better variant, or null: only then is a switch worth recommending. */
+export function recommendedVariant(variants: PromptTestResult["variants"]): number | null {
+  const better = variants.filter((variant) => variant.comparison?.verdict === "clearly-better" && variant.completed > 0);
+  better.sort((a, b) => b.passes / b.completed - a.passes / a.completed || a.costUsd - b.costUsd || a.index - b.index);
+  return better[0]?.index ?? null;
 }
 
 /** Template text only. "Clearly" needs a Holm-adjusted exact McNemar p-value under 0.05. */

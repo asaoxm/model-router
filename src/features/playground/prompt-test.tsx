@@ -4,9 +4,9 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, IconButton, SideSheet, TextField, buttonVariants } from "@/components/ui";
 import { USE_MOCKS } from "@/lib/api/client";
-import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useTestPrompts } from "@/lib/api/queries";
+import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useSuggestPrompts, useTestPrompts } from "@/lib/api/queries";
 import {
-  MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema, type PromptTestInput, type PromptTestResult,
+  MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema, type PromptSuggestion, type PromptTestInput, type PromptTestResult,
 } from "@/lib/api/schemas";
 import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
 import { formatCost } from "@/lib/utils/format";
@@ -42,33 +42,42 @@ export function parseExamples(text: string): Array<{ input: string; expected: st
   });
 }
 
+/** How many more versions fit, given the 4-variant cap and the call limit. */
+export function suggestionSlots(filled: number, exampleCount: number): number {
+  const byCalls = Math.floor(MAX_PROMPT_TEST_CALLS / Math.max(1, exampleCount));
+  return Math.max(0, Math.min(3, 4 - filled, byCalls - filled));
+}
+
 export function PromptTestSheet({
   open,
   onOpenChange,
   draft,
   model,
+  onApply,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   draft: string;
   /** The Playground's current model; used when it names a specific model. */
   model: string;
+  /** Puts a winning version into the composer. */
+  onApply?: (prompt: string) => void;
 }) {
   return (
     <SideSheet
       open={open}
       onOpenChange={onOpenChange}
       width="wide"
-      title="Test prompt on examples"
-      description="Run prompt variants on your own examples with one model, and see which passes more."
+      title="Improve prompt"
+      description="Get improved versions of your prompt, score them on your own examples with one model, and keep the one that does clearly better."
     >
       {/* Remount per opening so the form starts from the current draft. */}
-      {open ? <PromptTestForm draft={draft} model={model} /> : null}
+      {open ? <PromptTestForm draft={draft} model={model} onApply={onApply} /> : null}
     </SideSheet>
   );
 }
 
-function PromptTestForm({ draft, model }: { draft: string; model: string }) {
+function PromptTestForm({ draft, model, onApply }: { draft: string; model: string; onApply?: (prompt: string) => void }) {
   const ids = useId();
   const models = useModels(EMPTY_MODEL_FILTERS, 100);
   const ready = models.data?.pages.flatMap((page) => page.items) ?? [];
@@ -81,7 +90,31 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
   const [judgeModel, setJudgeModel] = useState("");
   const [rubric, setRubric] = useState<(typeof PROMPT_TEST_RUBRICS)[number]>("correctness");
   const [problem, setProblem] = useState<string | null>(null);
+  /** What each suggested version changed, by variant index, and the text it was suggested with. */
+  const [suggested, setSuggested] = useState<Record<number, PromptSuggestion>>({});
+  const [suggestNotes, setSuggestNotes] = useState<string[]>([]);
   const test = useTestPrompts();
+  const suggest = useSuggestPrompts();
+
+  const filled = variants.filter((variant) => variant.trim()).length;
+  const slots = suggestionSlots(filled, parseExamples(examples).length);
+  const suggestVersions = () => {
+    if (!variants[0]?.trim()) return setProblem("Enter the prompt to improve in variant 1.");
+    if (slots === 0) return setProblem("No room for more versions. Clear a variant or use fewer examples.");
+    setProblem(null);
+    suggest.mutate({ prompt: variants[0], check, slots }, {
+      onSuccess: (result) => {
+        // Keep the user's own versions; suggestions fill the empty slots after them.
+        const kept = variants.filter((variant, index) => index === 0 || variant.trim());
+        const next = [...kept, ...result.suggestions.map((suggestion) => suggestion.prompt)];
+        const meta: Record<number, PromptSuggestion> = {};
+        result.suggestions.forEach((suggestion, at) => { meta[kept.length + at] = suggestion; });
+        setVariants(next.length >= 2 ? next : [...next, ""]);
+        setSuggested(meta);
+        setSuggestNotes(result.notes);
+      },
+    });
+  };
 
   const run = () => {
     const parsed = promptTestInputSchema.safeParse({
@@ -121,14 +154,22 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
             <div className="min-w-0 flex-1">
               <label htmlFor={`${ids}-variant-${index}`} className="mb-1 block type-label-medium text-on-surface-variant">
                 {index === 0 ? "Variant 1 (original)" : `Variant ${index + 1}`}
+                {suggested[index] ? ` · ${suggested[index].label}` : ""}
               </label>
               <textarea
                 id={`${ids}-variant-${index}`}
                 rows={3}
                 value={variant}
                 onChange={(event) => setVariants((prev) => prev.map((entry, at) => (at === index ? event.target.value : entry)))}
+                aria-describedby={suggested[index] ? `${ids}-variant-${index}-changes` : undefined}
                 className="m3-scroll w-full resize-y rounded-field border border-outline bg-surface px-3 py-2 type-body-large text-on-surface outline-none focus:border-primary"
               />
+              {suggested[index] ? (
+                <p id={`${ids}-variant-${index}-changes`} className="type-label-medium text-on-surface-variant">
+                  {suggested[index].changes.join(" ")}
+                  {variant !== suggested[index].prompt ? " Edited by you." : ""}
+                </p>
+              ) : null}
             </div>
             {index >= 2 ? (
               <IconButton
@@ -136,15 +177,35 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
                 size="sm"
                 label={`Remove variant ${index + 1}`}
                 className="mt-6"
-                onClick={() => setVariants((prev) => prev.filter((_, at) => at !== index))}
+                onClick={() => {
+                  setVariants((prev) => prev.filter((_, at) => at !== index));
+                  // Later versions shift up by one; keep their notes with them.
+                  setSuggested((prev) => Object.fromEntries(Object.entries(prev)
+                    .filter(([at]) => Number(at) !== index)
+                    .map(([at, meta]) => [Number(at) > index ? Number(at) - 1 : Number(at), meta])));
+                }}
               />
             ) : null}
           </div>
         ))}
-        {variants.length < 4 ? (
-          <Button variant="text" size="sm" icon="add" onClick={() => setVariants((prev) => [...prev, ""])}>
-            Add variant
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="tonal" size="sm" icon="auto_fix_high" loading={suggest.isPending} onClick={suggestVersions}>
+            Suggest versions
           </Button>
+          {variants.length < 4 ? (
+            <Button variant="text" size="sm" icon="add" onClick={() => setVariants((prev) => [...prev, ""])}>
+              Add variant
+            </Button>
+          ) : null}
+        </div>
+        <p className="type-label-medium text-on-surface-variant">
+          Suggesting is free: the local prompt editor rewrites variant 1, and fixed edits suit your pass rule. Read and edit them before you run.
+        </p>
+        {suggest.error ? <p role="alert" className="type-body-medium text-error">{suggest.error.message}</p> : null}
+        {suggestNotes.length ? (
+          <ul className="list-disc space-y-1 pl-5 type-label-medium text-on-surface-variant">
+            {suggestNotes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
         ) : null}
       </fieldset>
 
@@ -246,13 +307,19 @@ function PromptTestForm({ draft, model }: { draft: string; model: string }) {
 
       {test.data && test.variables ? (
         // Keyed by the run so a new test starts with a fresh save button.
-        <PromptTestResults key={test.submittedAt} result={test.data} input={test.variables} />
+        <PromptTestResults key={test.submittedAt} result={test.data} input={test.variables} onApply={onApply} />
       ) : null}
     </div>
   );
 }
 
-function PromptTestResults({ result, input }: { result: PromptTestResult; input: PromptTestInput }) {
+function PromptTestResults({ result, input, onApply }: {
+  result: PromptTestResult;
+  input: PromptTestInput;
+  onApply?: (prompt: string) => void;
+}) {
+  const recommended = result.recommended ?? null;
+  const winner = recommended === null ? undefined : input.variants[recommended];
   const headingId = useId();
   const best = bestVariant(result);
   const save = useCreateTaskSet();
@@ -263,6 +330,20 @@ function PromptTestResults({ result, input }: { result: PromptTestResult; input:
     <section aria-labelledby={headingId} className="space-y-3 border-t border-outline-variant pt-4" aria-live="polite">
       <h3 id={headingId} className="type-title-medium text-on-surface">Results</h3>
       <p className="type-body-large text-on-surface">{result.summary}</p>
+      {winner !== undefined && recommended !== null ? (
+        <div className="rounded-lg bg-secondary-container p-3 text-on-secondary-container">
+          <p className="type-title-small">Use variant {recommended + 1}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words type-body-medium">{winner}</p>
+          {winner.includes("{{input}}") ? (
+            <p className="mt-1 type-label-medium">Replace {"{{input}}"} with your own input before you send it.</p>
+          ) : null}
+          {onApply ? (
+            <Button variant="tonal" size="sm" icon="edit_note" className="mt-2" onClick={() => onApply(winner)}>
+              Use this version
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {USE_MOCKS ? <p className="type-label-medium text-on-surface-variant">The demo model repeats each prompt back.</p> : null}
       <table className="w-full text-left">
         <thead className="type-label-medium text-on-surface-variant">
