@@ -3,8 +3,8 @@
  *
  * Crawlers do not render SVG reliably, so the card is a real PNG. It is drawn
  * once here with the same generated M3 tokens and catalog counts as the page —
- * no network access, and no browser work at request time. If Chromium is not
- * available the build keeps the committed image and only warns.
+ * no network access, and no browser work at request time. If Chromium or the
+ * brand font is not available the build keeps the committed image and only warns.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -26,7 +26,10 @@ try {
   );
   fontCss = `@font-face{font-family:Brand;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2");font-weight:100 1000;font-display:block;}`;
 } catch {
-  console.warn("[web] og: brand font not found, falling back to the system sans");
+  // A system-font card would replace the committed one with a different look on
+  // every machine. Keep the committed image instead, as when Chromium is missing.
+  console.warn("[web] og: brand font not installed (run `npm run install:web`); keeping the committed image");
+  process.exit(0);
 }
 
 const models = formatCount(catalogStats.models);

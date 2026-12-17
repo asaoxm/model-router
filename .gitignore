@@ -20,3 +20,6 @@ next-env.d.ts
 
 # Raw downloaded datasets (third-party licenses, large). Re-fetch with the training scripts.
 training/data/cache/
+
+# pnpm project: a root npm lockfile is always a stray (apps/web keeps its own)
+/package-lock.json
