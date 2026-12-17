@@ -1,15 +1,18 @@
 /**
- * Local D1 + Queues suite, no Cloudflare account involved.
+ * Local D1 (+ Queues, when configured) suite, no Cloudflare account involved.
  *
  * Starts `wrangler dev` (local/workerd, Miniflare-backed D1 and Queues),
- * creates and starts a benchmark through the admin API, lets the queue consumer
- * settle it without calling `/step`, then restarts the worker and checks the
- * run survived in the local D1 database.
+ * creates and starts a benchmark through the admin API, and lets it settle,
+ * then restarts the worker and checks the run survived in the local D1 database.
+ * With a `queues` block in wrangler.jsonc the consumer must settle the run with
+ * no `/step` call. The free-tier config has no queue (decision 0023), so the
+ * suite then drives the run as the console does: `/step` while it runs, then
+ * `/finalize` until it completes (the Worker never finalizes inside `/step`).
  *
  * Requires an OpenNext build: `npm run build:worker` (or `npm run preview`).
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 const PORT = Number(process.env.D1_SUITE_PORT ?? 8788);
@@ -17,6 +20,15 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const TOKEN = "d1-suite-token";
 const PERSIST = ".wrangler/d1-suite";
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+
+/** Whether wrangler.jsonc declares Queues, ignoring commented-out lines. */
+function queueConfigured(): boolean {
+  const config = readFileSync("wrangler.jsonc", "utf8")
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .join("\n");
+  return /"queues"\s*:/.test(config);
+}
 
 const failures: string[] = [];
 function check(name: string, ok: boolean, detail = ""): void {
@@ -28,7 +40,9 @@ function startWorker(): ChildProcess {
   const child = spawn(
     "npx",
     ["wrangler", "dev", "--port", String(PORT), "--persist-to", PERSIST, "--var", `ADMIN_TOKEN:${TOKEN}`],
-    { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"] },
+    // Its own process group, so stopping it also stops wrangler and workerd
+    // under npx; otherwise they outlive the suite and keep the port.
+    { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: true },
   );
   child.stdout?.on("data", (chunk: Buffer) => process.stdout.write(`[worker] ${chunk}`));
   child.stderr?.on("data", (chunk: Buffer) => process.stderr.write(`[worker] ${chunk}`));
@@ -38,11 +52,19 @@ function startWorker(): ChildProcess {
 async function stopWorker(child: ChildProcess | null): Promise<void> {
   if (!child || child.exitCode !== null) return;
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  child.kill("SIGTERM");
+  signalGroup(child, "SIGTERM");
   const timedOut = await Promise.race([exited.then(() => false), delay(15_000).then(() => true)]);
   if (timedOut) {
-    child.kill("SIGKILL");
+    signalGroup(child, "SIGKILL");
     await exited;
+  }
+}
+
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
   }
 }
 
@@ -91,7 +113,8 @@ async function main(): Promise<void> {
 
   let worker: ChildProcess | null = null;
   try {
-    console.log(`Starting wrangler dev on ${BASE} with ${PERSIST} (local D1 + queue).`);
+    const withQueue = queueConfigured();
+    console.log(`Starting wrangler dev on ${BASE} with ${PERSIST} (local D1${withQueue ? " + queue" : "; no queue, driving with /step"}).`);
     worker = startWorker();
     await waitForHealth();
 
@@ -116,14 +139,20 @@ async function main(): Promise<void> {
     const started = await api<RunBody>(`/runs/${created.id}/start`, { method: "POST", body: {} });
     check("start returns running", started.status === "running", started.status);
 
-    // No /step calls from here: the queue consumer must drive the run.
+    // With a queue, no /step calls from here: the consumer must drive the run.
     let detail = await api<DetailBody>(`/runs/${created.id}`);
     const until = Date.now() + 90_000;
     while (!TERMINAL.has(detail.run.status) && Date.now() < until) {
-      await delay(1_000);
+      if (withQueue) await delay(1_000);
+      else if (detail.run.status === "finalizing") await api(`/runs/${created.id}/finalize`, { method: "POST", body: {} });
+      else await api(`/runs/${created.id}/step`, { method: "POST", body: {} });
       detail = await api<DetailBody>(`/runs/${created.id}`);
     }
-    check("queue consumer settled the run without /step", detail.run.status === "completed", detail.run.status);
+    check(
+      withQueue ? "queue consumer settled the run without /step" : "/step and /finalize settled the run",
+      detail.run.status === "completed",
+      detail.run.status,
+    );
     // Without a catalog on the Worker every item fails fast; what matters here
     // is that the consumer processed them and the counts reached D1.
     const processed = detail.counts.done + detail.counts.failed + detail.counts.skipped;
@@ -152,7 +181,7 @@ async function main(): Promise<void> {
     await stopWorker(worker);
   }
 
-  console.log(failures.length === 0 ? "\nD1 + queue suite passed." : `\n${failures.length} check(s) failed.`);
+  console.log(failures.length === 0 ? `\nD1${queueConfigured() ? " + queue" : ""} suite passed.` : `\n${failures.length} check(s) failed.`);
   process.exit(failures.length === 0 ? 0 : 1);
 }
 
