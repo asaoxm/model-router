@@ -41,7 +41,7 @@ export default function ControlPage() {
   }, []);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-surface px-4 py-10">
+    <main className="flex min-h-dvh items-center justify-center bg-surface px-4 py-10">
       <div className="w-full max-w-[400px]">
         <div className="mb-6 flex items-center gap-3">
           <BrandMark className="h-11 w-11 rounded-2xl" />
@@ -109,6 +109,6 @@ export default function ControlPage() {
           </p>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

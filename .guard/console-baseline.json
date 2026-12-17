@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T07:12:46.937Z",
+  "generatedAt": "2026-12-17T08:05:54.435Z",
   "roots": [
     "src",
     "public"
@@ -24,7 +24,8 @@
     "public/security.txt": "c751fa88f894434bc67867dfa48ce5693fdcd5055d60fba46bf2bc6fe1871535",
     "src/app/admin/api/[[...path]]/route.ts": "e5eafe0ff161d69154f1a2bab5a8bcf311ac1b64129f3b6ad7fd3e769a5897dd",
     "src/app/api/v1/[[...path]]/route.ts": "e5eafe0ff161d69154f1a2bab5a8bcf311ac1b64129f3b6ad7fd3e769a5897dd",
-    "src/app/control/page.tsx": "2322856809030cdd07761426849677547a5a21533b3f269235e13400e9183888",
+    "src/app/control/page.tsx": "cb33ceaccd3c2e9650df0d8d092e771a2e6be3844d9f6d5303ed288c404959f2",
+    "src/app/dashboard/activity/[id]/page.tsx": "3168e5268c9dae56d2e168bf92fc9eefec866283a82dd6cb429e5c0875c5e4f0",
     "src/app/dashboard/activity/page.tsx": "490ef5ed362bf2cd1f2cc0a22c1eb02295c49e5d4a26f433529594a321a13a71",
     "src/app/dashboard/benchmarks/[id]/page.tsx": "b9310f3139aaa4e19e79ac313006e13dacdd26163dfa87f99d2371a2b19601a0",
     "src/app/dashboard/benchmarks/claims/page.tsx": "494bbedc06b4c0f84690ea8b0b30b83f7e97a43ee13708897eb2ecd6c56df454",
