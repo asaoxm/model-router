@@ -71,7 +71,9 @@ function isAuthPath(path: string): boolean {
 function redirectToLogin(): void {
   if (typeof window === "undefined" || window.location.pathname === "/control") return;
   const next = `${window.location.pathname}${window.location.search}`;
-  window.location.href = `/control?next=${encodeURIComponent(next)}`;
+  // A full page load on purpose: it drops the in-memory session and every cached
+  // query, which client-side navigation would keep.
+  window.location.assign(new URL(`/control?next=${encodeURIComponent(next)}`, window.location.origin));
 }
 
 async function request<T>(

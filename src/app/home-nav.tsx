@@ -28,6 +28,8 @@ export function HomeNav() {
 
   useEffect(() => {
     if (!menuOpen) return;
+    // The button that opened the menu gets focus back when it closes.
+    const menuButton = menuButtonRef.current;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMenuOpen(false);
     };
@@ -52,7 +54,7 @@ export function HomeNav() {
       window.removeEventListener("resize", onResize);
       document.body.style.overflow = previousOverflow;
       document.body.style.paddingRight = previousPadding;
-      menuButtonRef.current?.focus();
+      menuButton?.focus();
     };
   }, [menuOpen]);
 

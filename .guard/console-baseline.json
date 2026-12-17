@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T10:40:32.832Z",
+  "generatedAt": "2026-12-17T11:34:19.727Z",
   "roots": [
     "src",
     "public"
@@ -58,7 +58,7 @@
     "src/app/home-hero.tsx": "48f985c3d4223b26b54ef7a4ab4152d3354de5148a7d2363b2a9f5eabe777d9d",
     "src/app/home-how.tsx": "4a42df9577c1a42d0803c398b211cd8306df9cd43cbb7d442a99d6fbfbc1d9ee",
     "src/app/home-motion.ts": "c503007aa374ca6bc1b1e09b7c065f47fb4e0d11d9facaac4f8b8294754c830b",
-    "src/app/home-nav.tsx": "e0ee1ca3fae7b3dfa71f1c559623c1aa2f6e8ee5f9117e592bde092d49062906",
+    "src/app/home-nav.tsx": "a104bfe633664aae26966e36f0b543004355eacb5f6abe207b950010a8222366",
     "src/app/home-page.tsx": "b3807e615d811b652b2852072211881ac9ca794c06f6d0303a3b22901607614e",
     "src/app/home-roadmap.tsx": "48993653e2aa0c0a775cfa1a9841d676883d782c204d5359038d3e8322ec53df",
     "src/app/home-router.tsx": "8a0210e77165e452204ffead742f6ab5caa82b8f03dbca849047badac069337e",
@@ -93,7 +93,7 @@
     "src/components/ui/card.tsx": "6b20a840a35ddd36021d11f67e7f825b08dc504fff6ca287a518137501cb01df",
     "src/components/ui/chip.tsx": "91c776b609fabb43b3d9672910f031a79dc561b803545d4d7cdd0690398905e6",
     "src/components/ui/code-block.tsx": "d4a202c5656528f0306b89e4f729ee3c1178d0a7b637c097ad4ad81821ca246b",
-    "src/components/ui/data-list.tsx": "ba9c39bd33dcf836dd3ad18546c66bc0c6f628523596524f5afc058e907aa09a",
+    "src/components/ui/data-list.tsx": "0bcb2404437bdfeb1d340659783a34782d123f3db338d7b00a58938b87643268",
     "src/components/ui/dialog.tsx": "30b2c04fbcfb006092c9f7892254134935c156833c38710c7093b02033b7605a",
     "src/components/ui/empty-state.tsx": "4d1b645422f5df9fa1e42c6c48b129dfa766f714db9e741eafc625542306e510",
     "src/components/ui/icon-button.tsx": "98c18e93f6d2817ed06718d39a82639d8c9912fa0afab7df8498cac7da62e95f",
@@ -151,7 +151,7 @@
     "src/features/welcome/welcome-view.tsx": "afb34b5ba08c79ec7cbe8c0d81bf97d92e2e714383467a959f66759fcbeca718",
     "src/lib/api/chat.test.ts": "0e294606cdeb8295224b45f8e09682b85c820e1a507a7cf6c63981b545960f8d",
     "src/lib/api/chat.ts": "fc9a5c9afba7583dc6aa1ffd7650edc2253d9305fa46e93c4936918e6151c082",
-    "src/lib/api/client.ts": "3d5f3b769b1528463b1897acb2980a2712aed5f2a8f301d206cc0ccae984622d",
+    "src/lib/api/client.ts": "bb75f84a332f41584cfbdff4e7e8e5699053cb50694a7b89ba89820d2a5d8546",
     "src/lib/api/queries.ts": "e786be7fe630a12f356cf90fbcfb3ba4aefeef1e2c258d83801b4848de53a91e",
     "src/lib/api/schemas.ts": "d75669d2cdc611e22e6a07b8cb52871e882a3a40337734e16af743eeb73fcee3",
     "src/lib/auth/client-retry.test.ts": "39e7d13440183c6a6330dbd126ddaac4ec1906135797c9e734c3fab71aa75c17",

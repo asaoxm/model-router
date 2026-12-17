@@ -48,6 +48,9 @@ export function DataList<T>({
   rowLabel,
 }: DataListProps<T>) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // TanStack Virtual returns functions React Compiler cannot memoize safely, so
+  // the compiler leaves this component as plain React, which is what we want.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
