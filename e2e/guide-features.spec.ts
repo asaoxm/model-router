@@ -45,7 +45,7 @@ for (const mode of ["light", "dark"] as const) {
         await expect(sheet.getByLabel("Variant 1 (original)")).toHaveValue("Name the capital of {{input}}.");
         await sheet.getByRole("combobox", { name: "Model" }).selectOption({ index: 1 });
         await sheet.getByLabel("Variant 2").fill("Reply with only the capital of {{input}}: Paris");
-        await sheet.getByLabel("Examples").fill("France => Paris\nJapan => Paris");
+        await sheet.getByLabel("Examples", { exact: true }).fill("France => Paris\nJapan => Paris");
         await page.screenshot({ path: shot("prompt-test-form") });
         if (scan) await noSeriousViolations(page, '[role="dialog"]');
 
@@ -117,18 +117,20 @@ test.describe("guide features, demo local model", () => {
     await theme(page, "light");
     const sheet = await openPromptTest(page);
     await sheet.getByRole("combobox", { name: "Model" }).selectOption({ index: 1 });
-    await sheet.getByLabel("Examples").fill("France => Paris\nJapan => Tokyo");
+    await sheet.getByLabel("Examples", { exact: true }).fill("France => Paris\nJapan => Tokyo");
     await sheet.getByRole("button", { name: /Suggest versions/ }).click();
     await expect(sheet.getByLabel(/Variant 2 · Rewritten for clarity/)).toHaveValue(/Answer the request below accurately\./);
-    await expect(sheet.getByLabel(/Variant 3 · Answer only/)).toHaveValue(/Reply with only the answer/);
-    await expect(sheet.getByLabel(/Variant 4 · Brief reasoning first/)).toBeVisible();
-    await sheet.getByLabel(/Variant 4/).scrollIntoViewIfNeeded();
+    await expect(sheet.getByLabel(/Variant 3 · Made concise/)).toBeVisible();
+    await expect(sheet.getByLabel(/Variant 4 · Given structure/)).toBeVisible();
+    await expect(sheet.getByLabel(/Variant 5 · Answer only/)).toHaveValue(/Reply with only the answer/);
+    await expect(sheet.getByLabel(/Variant 6 · Brief reasoning first/)).toBeVisible();
+    await sheet.getByLabel(/Variant 6/).scrollIntoViewIfNeeded();
     await page.screenshot({ path: "e2e/__screenshots__/guide-improve-suggested-light-1280.png" });
     await noSeriousViolations(page, '[role="dialog"]');
 
     await sheet.getByRole("button", { name: /Run test/ }).click();
     await expect(sheet.getByRole("heading", { name: "Results" })).toBeVisible();
-    await expect(sheet.getByRole("row")).toHaveCount(5);
+    await expect(sheet.getByRole("row")).toHaveCount(7);
     await sheet.getByRole("heading", { name: "Results" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: "e2e/__screenshots__/guide-improve-results-light-1280.png" });
     await noSeriousViolations(page, '[role="dialog"]');
@@ -141,7 +143,7 @@ test.describe("guide features, demo local model", () => {
     await sheet.getByRole("radio", { name: /An AI grader judges it/ }).check();
     await sheet.getByRole("combobox", { name: "AI grader" }).selectOption({ index: 1 });
     await sheet.getByLabel("Variant 2").fill("Reply with only the capital of {{input}}.");
-    await sheet.getByLabel("Examples").fill("France => Paris\nJapan => Tokyo");
+    await sheet.getByLabel("Examples", { exact: true }).fill("France => Paris\nJapan => Tokyo");
     await sheet.getByRole("button", { name: /Run test/ }).click();
     await expect(sheet.getByRole("heading", { name: "Results" })).toBeVisible();
     await expect(sheet.getByText(/The benchmark will ask for a grader model/)).toBeVisible();
