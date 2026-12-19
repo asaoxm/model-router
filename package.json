@@ -26,6 +26,7 @@
     "test:watch": "vitest",
     "eval:prior": "tsx scripts/eval-prior.ts",
     "eval:optimizer": "tsx scripts/eval-optimizer.ts",
+    "prompt:check": "tsx scripts/prompt-check.ts",
     "catalog:sync": "tsx scripts/catalog-sync.ts",
     "catalog:verify": "tsx scripts/catalog-sync.ts --snapshot catalog/snapshot.json",
     "catalog:export": "tsx scripts/catalog-export.ts",

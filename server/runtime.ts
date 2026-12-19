@@ -13,6 +13,12 @@ import { systemClock, type Clock } from "./core/clock";
 import { loadConfig, type Config } from "./config/config";
 import { MemoryAdminStore } from "./gateway/admin-store";
 import { refreshPreferences } from "./gateway/labels-api";
+import { refreshWinnerRules } from "./gateway/winner-rules-api";
+import { createDriftRunner } from "./bench/drift-runner";
+import { picoFromUsd } from "./core/money";
+
+/** How often the local gateway looks for due drift re-runs. */
+const DRIFT_TICK_MS = 5 * 60 * 1000;
 import { createApp, type AppDeps, type CatalogStatus } from "./gateway/app";
 import type { AuthDeps } from "./auth/routes";
 import type { AuthStore } from "./auth/store";
@@ -167,10 +173,22 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     },
   };
 
+  // Scheduled drift re-runs need a long-lived process: the local gateway only (decision 0035).
+  const driftRunner = config.runtime === "local"
+    ? createDriftRunner({
+      store: bench,
+      engine,
+      clock,
+      dailyBudgetPico: picoFromUsd(config.probes.dailyBudgetUsd),
+      log: (line) => console.log(line),
+    })
+    : undefined;
+
   const app = createApp({
     config,
     admin,
     dispatch,
+    ...(driftRunner ? { driftRunner } : {}),
     bench,
     engine,
     clock,
@@ -197,7 +215,15 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     onError: (runId, error) => console.error(`[bench] run ${runId} stopped: ${(error as Error).message}`),
   });
 
-  const ready = initialize({ routing, catalogStatus, versions, bench, auth, config, clock, env });
+  // Winner rules go in front of the policy, so they wait for it to load.
+  const ready = initialize({ routing, catalogStatus, versions, bench, auth, config, clock, env })
+    .then(() => refreshWinnerRules(bench, routing)
+      .catch((error: unknown) => console.error(`[routing] could not apply benchmark winner rules: ${(error as Error).message}`)));
+  if (driftRunner && config.probes.enabled && config.probes.dailyBudgetUsd > 0) {
+    const tick = () => void driftRunner.tick().catch((error: unknown) => console.error(`[drift] ${(error as Error).message}`));
+    void ready.then(tick);
+    setInterval(tick, DRIFT_TICK_MS).unref?.();
+  }
   const runtime: Runtime = { app, bench, engine, scheduler, ready };
   globalCache.__modelrouterRuntime = runtime;
   return runtime;
@@ -716,6 +742,14 @@ class LazyBenchStore implements BenchStore {
   savePromptVersions(versions: Parameters<BenchStore["savePromptVersions"]>[0]) { return this.store.savePromptVersions(versions); }
   listPromptVersions(limit?: number) { return this.store.listPromptVersions(limit); }
   deletePromptVersion(id: string) { return this.store.deletePromptVersion(id); }
+  saveWinnerRule(rule: Parameters<BenchStore["saveWinnerRule"]>[0]) { return this.store.saveWinnerRule(rule); }
+  listWinnerRules() { return this.store.listWinnerRules(); }
+  deleteWinnerRule(id: string) { return this.store.deleteWinnerRule(id); }
+  saveDriftSchedule(schedule: Parameters<BenchStore["saveDriftSchedule"]>[0]) { return this.store.saveDriftSchedule(schedule); }
+  listDriftSchedules() { return this.store.listDriftSchedules(); }
+  deleteDriftSchedule(id: string) { return this.store.deleteDriftSchedule(id); }
+  saveDriftRun(run: Parameters<BenchStore["saveDriftRun"]>[0]) { return this.store.saveDriftRun(run); }
+  listDriftRuns(scheduleId?: string) { return this.store.listDriftRuns(scheduleId); }
 }
 
 async function seedBuiltinSuite(bench: BenchStore): Promise<void> {

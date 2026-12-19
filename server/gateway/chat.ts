@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { keepsContent, lastUserText, replyText } from "./request-content";
 import { z } from "zod";
 import { GatewayError, errorResponseBody } from "../core/errors";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -59,6 +60,8 @@ export interface ChatDeps {
   fetchImpl?: FetchLike;
   attemptTimeoutMs?: number;
   totalDeadlineMs?: number;
+  /** LOG_PROMPTS; with the console's "store prompts" setting, the log keeps content. */
+  logPrompts?: boolean;
 }
 
 /** POST /api/v1/chat/completions and the /v1 alias. */
@@ -148,6 +151,7 @@ export function createChatApi(deps: ChatDeps): Hono {
     const provider = catalog.getProvider(served.providerId);
     const costUsd = usdFromPico(costPico(outcome.usage, served.pricing));
     const latencyMs = outcome.attempts.reduce((sum, attempt) => sum + attempt.latencyMs, 0);
+    const keep = deps.logPrompts ? keepsContent(true, await deps.admin.getSettings()) : false;
     const log: RequestLog = {
       id: newId("req"),
       at: deps.clock.now(),
@@ -171,8 +175,8 @@ export function createChatApi(deps: ChatDeps): Hono {
         reason: attempt.reason,
       })),
       trace,
-      prompt: null,
-      response: null,
+      prompt: keep ? lastUserText(body.messages) : null,
+      response: keep && outcome.kind !== "stream" ? replyText(outcome.body) : null,
     };
     void deps.admin.recordRequest(log).catch(() => {});
 

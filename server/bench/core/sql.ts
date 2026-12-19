@@ -12,6 +12,8 @@ import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./sc
 import { migrationStatements } from "./migrations";
 import type { LabelCandidate, PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
+import type { WinnerRule } from "../winner-rules";
+import type { DriftRun, DriftSchedule } from "../drift";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
 export type BenchSqlValue = string | number | null;
@@ -519,6 +521,68 @@ export class SqlBenchStore implements BenchStore {
 
   async deletePromptVersion(id: string): Promise<boolean> {
     return (await this.db.run(`DELETE FROM prompt_versions WHERE id = ?`, [id])) > 0;
+  }
+
+  async saveWinnerRule(rule: WinnerRule): Promise<void> {
+    await this.db.run(
+      `INSERT INTO routing_winner_rules (id, created_at, run_id, task_type, model_id, evidence) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO NOTHING`,
+      [rule.id, rule.createdAt, rule.runId, rule.taskType, rule.modelId, rule.evidence],
+    );
+  }
+
+  async listWinnerRules(): Promise<WinnerRule[]> {
+    const rows = await this.db.all<{ id: string; created_at: number; run_id: string; task_type: string; model_id: string; evidence: string }>(
+      `SELECT id, created_at, run_id, task_type, model_id, evidence FROM routing_winner_rules ORDER BY created_at DESC, id ASC`,
+    );
+    return rows.map((row) => ({
+      id: row.id, createdAt: row.created_at, runId: row.run_id, taskType: row.task_type as WinnerRule["taskType"],
+      modelId: row.model_id, evidence: row.evidence,
+    }));
+  }
+
+  async deleteWinnerRule(id: string): Promise<boolean> {
+    return (await this.db.run(`DELETE FROM routing_winner_rules WHERE id = ?`, [id])) > 0;
+  }
+
+  async saveDriftSchedule(schedule: DriftSchedule): Promise<void> {
+    await this.db.run(
+      `INSERT INTO drift_schedules (id, created_at, source_run_id, every_hours, budget_pico, next_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET every_hours = excluded.every_hours, budget_pico = excluded.budget_pico, next_at = excluded.next_at`,
+      [schedule.id, schedule.createdAt, schedule.sourceRunId, schedule.everyHours, schedule.budgetPico, schedule.nextAt],
+    );
+  }
+
+  async listDriftSchedules(): Promise<DriftSchedule[]> {
+    const rows = await this.db.all<{ id: string; created_at: number; source_run_id: string; every_hours: number; budget_pico: number; next_at: number }>(
+      `SELECT id, created_at, source_run_id, every_hours, budget_pico, next_at FROM drift_schedules ORDER BY created_at ASC, id ASC`,
+    );
+    return rows.map((row) => ({
+      id: row.id, createdAt: row.created_at, sourceRunId: row.source_run_id, everyHours: row.every_hours,
+      budgetPico: Number(row.budget_pico), nextAt: row.next_at,
+    }));
+  }
+
+  async deleteDriftSchedule(id: string): Promise<boolean> {
+    await this.db.run(`DELETE FROM drift_runs WHERE schedule_id = ?`, [id]);
+    return (await this.db.run(`DELETE FROM drift_schedules WHERE id = ?`, [id])) > 0;
+  }
+
+  async saveDriftRun(run: DriftRun): Promise<void> {
+    await this.db.run(
+      `INSERT INTO drift_runs (schedule_id, run_id, started_at, budget_pico) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      [run.scheduleId, run.runId, run.startedAt, run.budgetPico],
+    );
+  }
+
+  async listDriftRuns(scheduleId?: string): Promise<DriftRun[]> {
+    const rows = await this.db.all<{ schedule_id: string; run_id: string; started_at: number; budget_pico: number }>(
+      scheduleId
+        ? `SELECT schedule_id, run_id, started_at, budget_pico FROM drift_runs WHERE schedule_id = ? ORDER BY started_at ASC, run_id ASC`
+        : `SELECT schedule_id, run_id, started_at, budget_pico FROM drift_runs ORDER BY started_at ASC, run_id ASC`,
+      scheduleId ? [scheduleId] : [],
+    );
+    return rows.map((row) => ({ scheduleId: row.schedule_id, runId: row.run_id, startedAt: row.started_at, budgetPico: Number(row.budget_pico) }));
   }
 }
 

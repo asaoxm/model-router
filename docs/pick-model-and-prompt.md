@@ -104,6 +104,28 @@ a JSONL file, or a JSON array, in your browser. The pass rule **Answer is
 JSON equal to the expected JSON** suits structured output: key order and
 text around the JSON do not matter, but every key and value must match.
 
+### Reuse real requests
+
+**Add from Activity** turns requests you already sent into examples: the
+prompt becomes the input and the reply the expected answer, which you should
+check. It needs prompt logging: `LOG_PROMPTS=true` on the gateway and
+**Store prompts** in Settings › Data & privacy. Streamed replies are never
+stored.
+
+### Keep a prompt from getting worse: prompt checks in CI
+
+Save a prompt, its examples, a pass rule and a lowest pass rate in
+`prompt-checks/<name>.json`. Add `baseline` with the version it replaced to
+also fail when the new one is clearly worse. Then run:
+
+```bash
+pnpm prompt:check
+```
+
+It runs every check against the gateway at `GATEWAY_URL` (default
+`http://127.0.0.1:8787`) and exits 1 when one fails. Each check spends at most
+its own `budgetUsd`.
+
 ### Fix from failures
 
 After a run, when the original failed at least two examples, choose **Fix from
@@ -154,6 +176,26 @@ thinking off.
 
 The run page shows scores, cost per 1,000 tasks, and a paired comparison of the
 top two. The same "clearly" rule applies.
+
+### Use the winner for routing
+
+When one model is clearly better than every other model in a finished run,
+**Use for routing** offers **Route <task type> to <model>**. That rule sends
+requests the router classifies as that type to the model first, ahead of the
+routing file's rules. The run's evidence is checked again when you add it,
+and **Remove** undoes it. With no clear winner, the card says which model it
+could not beat.
+
+### Watch for drift
+
+**Re-run on a schedule** repeats a finished benchmark daily, weekly or every 6
+hours, each run under its own limit, and says which models got clearly better
+or worse than the run before. It runs on the local gateway, with probes on
+(`PROBE_ENABLED=true`, `PROBE_DAILY_BUDGET_USD`), and uses free models only
+unless `PROBE_INCLUDE_PAID=true`.
+
+**Quality vs cost** marks the models worth considering: those that no other
+model beats on both score and cost.
 
 ## 5. Check whether a cheap model is enough: Cheap first, then escalate
 

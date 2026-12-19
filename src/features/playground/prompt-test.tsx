@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/schemas";
 import { bestVariant, taskSetFromPromptTest, taskSetName } from "../../../server/prompts/prompt-task-set";
 import { exampleLine, parseExampleFile, unescapeInput } from "./example-import";
+import { ActivityExamples } from "./activity-examples";
 import { formatCost } from "@/lib/utils/format";
 
 const CHECKS = [
@@ -368,6 +369,12 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
           />
         </label>
         <p className="type-label-medium text-on-surface-variant">CSV or TSV with input and expected columns, JSONL, or a JSON array. The file stays in your browser.</p>
+        <ActivityExamples
+          onAdd={(lines, note) => {
+            setExamples((current) => [current.trim(), ...lines].filter(Boolean).slice(0, limits.maxExamples).join("\n"));
+            setImportNotes([note]);
+          }}
+        />
         {importNotes.length ? (
           <ul role="status" className="list-disc space-y-1 pl-5 type-label-medium text-on-surface-variant">
             {importNotes.map((note) => <li key={note}>{note}</li>)}

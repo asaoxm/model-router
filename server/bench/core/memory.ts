@@ -1,5 +1,7 @@
 import type { PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
+import type { WinnerRule } from "../winner-rules";
+import type { DriftRun, DriftSchedule } from "../drift";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./schemas";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
@@ -18,6 +20,9 @@ export class MemoryBenchStore implements BenchStore {
   private readonly judgments: BenchJudgment[] = [];
   private readonly labels = new Map<string, PreferenceLabel>();
   private readonly promptVersions = new Map<string, PromptVersion>();
+  private readonly winnerRules = new Map<string, WinnerRule>();
+  private readonly driftSchedules = new Map<string, DriftSchedule>();
+  private driftRuns: DriftRun[] = [];
 
   async insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void> {
     if (this.suites.has(suite.id)) throw new Error(`Suite ${suite.id} already exists.`);
@@ -226,6 +231,41 @@ export class MemoryBenchStore implements BenchStore {
 
   async deletePromptVersion(id: string): Promise<boolean> {
     return this.promptVersions.delete(id);
+  }
+
+  async saveWinnerRule(rule: WinnerRule): Promise<void> {
+    if (!this.winnerRules.has(rule.id)) this.winnerRules.set(rule.id, { ...rule });
+  }
+
+  async listWinnerRules(): Promise<WinnerRule[]> {
+    return [...this.winnerRules.values()].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)).map((rule) => ({ ...rule }));
+  }
+
+  async deleteWinnerRule(id: string): Promise<boolean> {
+    return this.winnerRules.delete(id);
+  }
+
+  async saveDriftSchedule(schedule: DriftSchedule): Promise<void> {
+    const existing = this.driftSchedules.get(schedule.id);
+    this.driftSchedules.set(schedule.id, existing ? { ...existing, everyHours: schedule.everyHours, budgetPico: schedule.budgetPico, nextAt: schedule.nextAt } : { ...schedule });
+  }
+
+  async listDriftSchedules(): Promise<DriftSchedule[]> {
+    return [...this.driftSchedules.values()].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)).map((entry) => ({ ...entry }));
+  }
+
+  async deleteDriftSchedule(id: string): Promise<boolean> {
+    this.driftRuns = this.driftRuns.filter((run) => run.scheduleId !== id);
+    return this.driftSchedules.delete(id);
+  }
+
+  async saveDriftRun(run: DriftRun): Promise<void> {
+    if (!this.driftRuns.some((entry) => entry.scheduleId === run.scheduleId && entry.runId === run.runId)) this.driftRuns.push({ ...run });
+  }
+
+  async listDriftRuns(scheduleId?: string): Promise<DriftRun[]> {
+    return this.driftRuns.filter((run) => !scheduleId || run.scheduleId === scheduleId)
+      .sort((a, b) => a.startedAt - b.startedAt || a.runId.localeCompare(b.runId)).map((run) => ({ ...run }));
   }
 }
 

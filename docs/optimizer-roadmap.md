@@ -22,7 +22,7 @@ decision note.
 | 2 | Larger local tests, successive halving, varied rewrites, editor choice, reproducible suggestions | [0032](decisions/0032-larger-local-tests-halving-and-editors.md) | Done |
 | 3 | More preservation checks, "examples needed" hint, optimizer quality gate | [0033](decisions/0033-preservation-checks-sample-size-and-optimizer-gate.md) | Done |
 | 4 | Cross-model check, prompt history, JSON check, example import | [0034](decisions/0034-carry-over-history-json-and-import.md) | Done |
-| 5 | Routing rules from benchmark winners, drift re-runs, examples from Activity, cost against quality chart, prompt check in CI | 0035 | Planned |
+| 5 | Routing rules from benchmark winners, drift re-runs, examples from Activity, cost against quality chart, prompt check in CI | [0035](decisions/0035-winner-rules-drift-activity-chart-ci.md) | Done |
 
 ## Principles every phase keeps
 

@@ -17,6 +17,9 @@ import { createClaimsApi } from "./claims-api";
 import { createCatalogApi, type RoutingDeps } from "./catalog-api";
 import { createChatApi } from "./chat";
 import { createLabelsApi } from "./labels-api";
+import { createWinnerRulesApi } from "./winner-rules-api";
+import { createDriftApi } from "./drift-api";
+import type { DriftRunner } from "../bench/drift-runner";
 import { createPromptTestApi, type PromptTestApiDeps } from "./prompt-test-api";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { defaultPolicy } from "../router/policy";
@@ -51,6 +54,8 @@ export interface AppDeps {
   promptTestExecutor?: BenchExecutor;
   baseUrl?: string;
   pricing?: (modelId: string) => TokenPricing | null;
+  /** Scheduled drift re-runs; the local gateway only (decision 0035). */
+  driftRunner?: DriftRunner;
   fetchImpl?: BenchApiDeps["fetchImpl"];
   /** Provider credentials by provider id; local providers return null. */
   providerKeyFor?: (providerId: string) => string | null;
@@ -274,6 +279,15 @@ export function createApp(deps: AppDeps): Hono {
     ...(deps.promptTestExecutor ? { executor: deps.promptTestExecutor } : {}),
   }));
 
+  app.route("/", createWinnerRulesApi({ store: deps.bench, routing, clock: deps.clock }));
+  app.route("/", createDriftApi({
+    store: deps.bench,
+    clock: deps.clock,
+    probes: deps.config.probes,
+    ...(deps.driftRunner ? { runner: deps.driftRunner } : {}),
+    ...(deps.pricing ? { pricing: deps.pricing } : {}),
+  }));
+
   app.route("/", createLabelsApi({
     store: deps.bench,
     clock: deps.clock,
@@ -288,6 +302,7 @@ export function createApp(deps: AppDeps): Hono {
       clock: deps.clock,
       admin: deps.admin,
       keyFor: deps.providerKeyFor ?? (() => null),
+      logPrompts: deps.config.logging.prompts,
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
     }),
   );

@@ -295,4 +295,26 @@ describe("SqlBenchStore", () => {
     expect(await store.deletePromptVersion("a")).toBe(false);
     expect((await store.listPromptVersions(1)).map((entry) => entry.id)).toEqual(["b"]);
   });
+
+  it("keeps winner rules and drift schedules the same way as the memory store", async () => {
+    const memory = new MemoryBenchStore();
+    const { store } = await sqlStore();
+    for (const target of [memory, store] as BenchStore[]) {
+      await target.saveWinnerRule({ id: "w1", createdAt: 1, runId: "r", taskType: "code", modelId: "a/b", evidence: "e" });
+      await target.saveWinnerRule({ id: "w2", createdAt: 2, runId: "r", taskType: "math", modelId: "a/c", evidence: "e" });
+      await target.saveDriftSchedule({ id: "d1", createdAt: 1, sourceRunId: "r", everyHours: 24, budgetPico: 5_000_000, nextAt: 10 });
+      await target.saveDriftSchedule({ id: "d1", createdAt: 9, sourceRunId: "other", everyHours: 12, budgetPico: 7, nextAt: 20 });
+      await target.saveDriftRun({ scheduleId: "d1", runId: "r2", startedAt: 5, budgetPico: 7 });
+      await target.saveDriftRun({ scheduleId: "d1", runId: "r2", startedAt: 5, budgetPico: 7 });
+    }
+    expect((await store.listWinnerRules()).map((rule) => rule.id)).toEqual(["w2", "w1"]);
+    expect(await memory.listWinnerRules()).toEqual(await store.listWinnerRules());
+    expect(await store.listDriftSchedules()).toEqual([{ id: "d1", createdAt: 1, sourceRunId: "r", everyHours: 12, budgetPico: 7, nextAt: 20 }]);
+    expect(await memory.listDriftSchedules()).toEqual(await store.listDriftSchedules());
+    expect(await memory.listDriftRuns("d1")).toEqual(await store.listDriftRuns("d1"));
+    expect(await store.listDriftRuns()).toHaveLength(1);
+    expect(await store.deleteDriftSchedule("d1")).toBe(true);
+    expect(await store.listDriftRuns()).toEqual([]);
+    expect(await store.deleteWinnerRule("w1")).toBe(true);
+  });
 });

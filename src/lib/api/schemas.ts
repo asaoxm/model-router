@@ -501,6 +501,58 @@ export type PromptVersionsInput = z.infer<typeof promptVersionsInputSchema>;
 export const promptHistorySchema = z.object({ versions: z.array(promptVersionSchema) });
 export type PromptHistory = z.infer<typeof promptHistorySchema>;
 
+/** Task types a routing rule can match; the router's classifier assigns them. */
+export const ROUTING_TASK_TYPES = ["code", "math", "reasoning", "knowledge", "summarization", "general"] as const;
+export const winnerEligibilitySchema = z.object({
+  eligible: z.boolean(),
+  comparisons: z.array(z.object({
+    other: z.string(), winnerScore: z.number(), otherScore: z.number(), tasks: z.number(), pValue: z.number(), adjustedPValue: z.number(),
+  })),
+  reason: z.string(),
+});
+export type WinnerEligibility = z.infer<typeof winnerEligibilitySchema>;
+export const winnerRuleSchema = z.object({
+  id: z.string(), createdAt: z.number(), runId: z.string(), taskType: z.enum(ROUTING_TASK_TYPES), modelId: z.string(), evidence: z.string(),
+});
+export type WinnerRuleView = z.infer<typeof winnerRuleSchema>;
+export const winnerRuleInputSchema = z.object({
+  runId: z.string().min(1).max(100),
+  candidateKey: z.string().min(1).max(300),
+  taskType: z.enum(ROUTING_TASK_TYPES),
+}).strict();
+export type WinnerRuleInput = z.infer<typeof winnerRuleInputSchema>;
+
+export const driftScheduleInputSchema = z.object({
+  sourceRunId: z.string().min(1).max(100),
+  everyHours: z.number().int().min(6).max(24 * 30),
+  budgetUsd: z.number().positive().max(5),
+}).strict();
+export type DriftScheduleInput = z.infer<typeof driftScheduleInputSchema>;
+export const driftReportSchema = z.object({
+  beforeRunId: z.string(),
+  afterRunId: z.string(),
+  models: z.array(z.object({
+    candidateKey: z.string(), tasks: z.number(), before: z.number(), after: z.number(), pValue: z.number(), adjustedPValue: z.number(),
+    verdict: z.enum(["clearly-better", "clearly-worse", "no-clear-difference"]),
+  })),
+  summary: z.string(),
+});
+export type DriftReportView = z.infer<typeof driftReportSchema>;
+export const driftStateSchema = z.object({
+  /** False on Workers: re-runs need the local gateway. */
+  available: z.boolean(),
+  enabled: z.boolean(),
+  dailyBudgetUsd: z.number(),
+  reservedTodayUsd: z.number(),
+  includePaid: z.boolean(),
+  note: z.string(),
+  schedules: z.array(z.object({
+    id: z.string(), sourceRunId: z.string(), everyHours: z.number(), budgetUsd: z.number(), nextAt: z.number(),
+    runIds: z.array(z.string()), latest: driftReportSchema.nullable(),
+  })),
+});
+export type DriftState = z.infer<typeof driftStateSchema>;
+
 export const PROMPT_SUGGESTION_STRATEGIES = ["rewrite", "repair", "answer-only", "reason-first"] as const;
 export const MAX_PROMPT_REPAIR_FAILURES = 5;
 

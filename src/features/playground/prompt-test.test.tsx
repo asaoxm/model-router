@@ -59,6 +59,7 @@ function mount(
   const history: Array<{ family: string; versions: unknown[] }> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/prompts/limits")) return Response.json(limits);
+    if (url.includes("/requests?")) return Response.json({ items: loggedRequests, total: loggedRequests.length, nextCursor: null });
     if (url.includes("/prompts/carry-over")) {
       carried.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Response.json({
@@ -268,6 +269,26 @@ describe("Improve prompt", { timeout: 20_000 }, () => {
     await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
     await dialog.findByText(result.summary);
     expect(dialog.queryByRole("button", { name: "Use this version" })).toBeNull();
+  });
+});
+
+const logged = (id: string, prompt: string | null, response: string | null) => ({
+  id, at: 0, requestedModel: "router/rules", servedModel: "ollama/qwen3.5-2b", providerId: "ollama", providerName: "Ollama",
+  latencyMs: 10, promptTokens: 5, completionTokens: 2, costUsd: 0, status: "ok", retried: false, attempts: [], trace: null, prompt, response,
+});
+const loggedRequests = [logged("req_1", "Capital of Peru?", "Lima"), logged("req_2", "Streamed one", null), logged("req_3", "Capital of\nChile?", "Santiago")];
+
+describe("Improve prompt, phase 5", { timeout: 20_000 }, () => {
+  it("adds logged requests with a stored reply as examples", async () => {
+    const { dialog } = mount();
+    await userEvent.click(dialog.getByRole("button", { name: "Add from Activity" }));
+    const list = within(await dialog.findByRole("group", { name: "Requests from Activity" }));
+    expect(list.queryByText("Streamed one")).toBeNull();
+    await userEvent.click(list.getAllByRole("checkbox")[0]!);
+    await userEvent.click(list.getAllByRole("checkbox")[1]!);
+    await userEvent.click(list.getByRole("button", { name: "Add 2 examples" }));
+    expect(dialog.getByLabelText("Examples")).toHaveValue("Capital of Peru? => Lima\nCapital of\\nChile? => Santiago");
+    expect(dialog.getByText("Added 2 examples from Activity. Check the expected answers.")).toBeVisible();
   });
 });
 

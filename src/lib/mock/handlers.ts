@@ -10,7 +10,7 @@ import {
   resetState,
   saveState,
 } from "./data";
-import type { BenchRun, BenchRunConfig, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
+import type { BenchRun, BenchRunConfig, DriftState, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
   benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
   type PreferenceLabel, type PromptOptimizationInput,
@@ -19,6 +19,7 @@ import { runPromptTest } from "../../../server/prompts/prompt-test";
 import { suggestPromptVersions } from "../../../server/prompts/prompt-suggest";
 import { runCarryOver } from "../../../server/prompts/prompt-carry-over";
 import { pickCascadePair, replayCascade } from "../../../server/bench/stats/cascade";
+import { winnerEligibility, type WinnerRule } from "../../../server/bench/winner-rules";
 import { buildPreferenceIndex, labelInputSchema, MIN_PREFERENCE_COMPARISONS, PREFERENCE_WEIGHT, summarizeLabels } from "../../../server/labels/labels";
 import { baselineRewrite } from "../../../server/router/prompt-optimize";
 import { assessRequest } from "../../../server/router/assess";
@@ -42,6 +43,18 @@ import {
 } from "./bench";
 
 /** Prompt versions saved in this demo session. */
+/** Demo routing rules from benchmark winners; kept for the session only. */
+const demoWinnerRules: WinnerRule[] = [];
+/** Demo drift schedules; the demo never runs them. */
+const demoDriftSchedules: DriftState["schedules"] = [];
+
+function mockWinner(run: BenchRun, candidate: string) {
+  const items = getMockItems(run.id);
+  const tasks = [...new Set(items.map((item) => item.taskId))].map((taskId) => ({ id: taskId, scorer: { kind: "none" } }));
+  const keys = run.config.candidates.map((entry) => (entry.kind === "model" ? `model:${entry.modelId}` : `router:${entry.routerId}`));
+  return winnerEligibility({ items: items as never, tasks: tasks as never, candidateKeys: keys, winnerKey: candidate, seed: run.config.sampleSeed });
+}
+
 const demoPromptVersions: PromptVersion[] = [];
 
 const json = (data: unknown, status = 200) => HttpResponse.json(data as Record<string, unknown>, { status });
@@ -966,6 +979,63 @@ export const handlers = [
     const report = replayCascade({ items: items as never, tasks: tasks as never, ...pair });
     if (!report) return json({ error: "invalid_request", message: "These candidates have no finished tasks in common." }, 400);
     return json(cascadeReportSchema.parse(report));
+  }),
+
+  http.get("/admin/api/bench/runs/:id/winner", ({ params, request }) => {
+    const id = idFromParam(params.id);
+    const run = getMockRun(id);
+    if (!run) return json({ error: "not_found", message: "Benchmark not found." }, 404);
+    return json(mockWinner(run, new URL(request.url).searchParams.get("candidate") ?? ""));
+  }),
+
+  http.get("/admin/api/routing/winner-rules", () => json({ rules: demoWinnerRules })),
+
+  http.get("/admin/api/bench/drift", () => json({
+    available: true,
+    enabled: true,
+    dailyBudgetUsd: 0.1,
+    reservedTodayUsd: 0,
+    includePaid: false,
+    note: "Re-runs share a daily budget of $0.10 and use free models only.",
+    schedules: demoDriftSchedules,
+  })),
+
+  http.post("/admin/api/bench/drift", async ({ request }) => {
+    const body = (await request.json()) as { sourceRunId: string; everyHours: number; budgetUsd: number };
+    if (body.budgetUsd > 0.1) return json({ error: "invalid_request", message: "Each re-run's limit must fit in the daily budget of $0.10." }, 400);
+    const id = `drift_${demoDriftSchedules.length + 1}`;
+    const nextAt = Date.now() + body.everyHours * 60 * 60 * 1000;
+    demoDriftSchedules.push({ id, sourceRunId: body.sourceRunId, everyHours: body.everyHours, budgetUsd: body.budgetUsd, nextAt, runIds: [], latest: null });
+    return json({ id, nextAt }, 201);
+  }),
+
+  http.delete("/admin/api/bench/drift/:id", ({ params }) => {
+    const at = demoDriftSchedules.findIndex((entry) => entry.id === params.id);
+    if (at < 0) return json({ error: "not_found", message: "No schedule with that id." }, 404);
+    demoDriftSchedules.splice(at, 1);
+    return json({ ok: true });
+  }),
+
+  http.post("/admin/api/routing/winner-rules", async ({ request }) => {
+    const body = (await request.json()) as { runId: string; candidateKey: string; taskType: WinnerRule["taskType"] };
+    const run = getMockRun(body.runId);
+    if (!run) return json({ error: "not_found", message: "Benchmark not found." }, 404);
+    const result = mockWinner(run, body.candidateKey);
+    if (!result.eligible) return json({ error: "invalid_request", message: result.reason }, 400);
+    const modelId = body.candidateKey.replace(/^model:/, "");
+    const rule: WinnerRule = {
+      id: `rule_${demoWinnerRules.length + 1}`, createdAt: Date.now(), runId: run.id, taskType: body.taskType, modelId,
+      evidence: `Clearly better than ${result.comparisons.map((entry) => entry.other).join(", ")} in benchmark ${run.id}.`,
+    };
+    demoWinnerRules.unshift(rule);
+    return json({ rule, summary: `Requests the router classifies as ${body.taskType} now go to ${modelId} first.` }, 201);
+  }),
+
+  http.delete("/admin/api/routing/winner-rules/:id", ({ params }) => {
+    const at = demoWinnerRules.findIndex((rule) => rule.id === params.id);
+    if (at < 0) return json({ error: "not_found", message: "No routing rule with that id." }, 404);
+    demoWinnerRules.splice(at, 1);
+    return json({ ok: true });
   }),
 
   http.post("/admin/api/bench/runs/:id/compare", async ({ params, request }) => {

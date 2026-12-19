@@ -15,6 +15,7 @@ import {
   Skeleton,
   Tabs,
   TabsContent,
+  TextField,
   TabsList,
   TabsTrigger,
   useSnackbar,
@@ -31,8 +32,15 @@ import {
   useBenchItems,
   useBenchReport,
   useBenchRun,
+  useBenchWinner,
   useCloneBenchRun,
+  useCreateDriftSchedule,
+  useCreateWinnerRule,
+  useDeleteDriftSchedule,
+  useDeleteWinnerRule,
+  useDrift,
   useStepBenchRun,
+  useWinnerRules,
 } from "@/lib/api/queries";
 import type {
   BenchCandidate,
@@ -42,6 +50,7 @@ import type {
   BenchRun,
   BenchRunStatus,
 } from "@/lib/api/schemas";
+import { ROUTING_TASK_TYPES } from "@/lib/api/schemas";
 import { formatCost, formatDate, formatLatency, formatNumber, formatPercent, formatTime } from "@/lib/utils/format";
 import { candidateKey, candidateLabel, formatPicoUsd, STATUS_LABEL, STATUS_TONE } from "./shared";
 import { LOCAL_MODEL_PREFIX } from "@/lib/api/chat";
@@ -389,6 +398,8 @@ function OverviewTab({ id, run, status }: { id: string; run: BenchRun; status: B
       label: candidate.label,
       score: candidate.score!,
       costPico: candidate.costPer1kTasksPico,
+      low: candidate.scoreCI?.low ?? null,
+      high: candidate.scoreCI?.high ?? null,
     }));
 
   if (!summary) {
@@ -428,6 +439,12 @@ function OverviewTab({ id, run, status }: { id: string; run: BenchRun; status: B
           className="h-[320px]"
         />
       </div>
+
+      {status === "completed" && ranked.length > 1 && ranked[0]?.candidateKey.startsWith("model:") ? (
+        <UseForRouting runId={id} winner={ranked[0]} />
+      ) : null}
+
+      {status === "completed" ? <ScheduledReruns runId={id} /> : null}
 
       {summary.pairwise ? <HeadToHead pairwise={summary.pairwise} /> : null}
 
@@ -482,9 +499,13 @@ function OverviewTab({ id, run, status }: { id: string; run: BenchRun; status: B
             <h2 className="type-title-medium text-on-surface">Quality vs cost</h2>
           </div>
           <p className="mt-1 type-body-medium text-on-surface-variant">
-            Higher is better and further left is cheaper. Cost is per 1,000 completed tasks.
+            Higher is better and further left is cheaper. Cost is per 1,000 completed tasks. Lines show the likely
+            range of each score; the outlined models are worth considering, since no other is both better and cheaper.
           </p>
           <BenchScatter points={points} />
+          <p className="mt-2 type-label-medium text-on-surface-variant">
+            Worth considering: {paretoFront(points).map((point) => point.label).join(", ")}.
+          </p>
         </Card>
       ) : null}
 
@@ -528,7 +549,162 @@ function ReportMetric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BenchScatter({ points }: { points: Array<{ id: string; label: string; score: number; costPico: number }> }) {
+type ScatterPoint = { id: string; label: string; score: number; costPico: number; low: number | null; high: number | null };
+
+/** Models no other model beats on both score and cost, cheapest first. */
+export function paretoFront<T extends { score: number; costPico: number }>(points: readonly T[]): T[] {
+  const sorted = [...points].sort((a, b) => a.costPico - b.costPico || b.score - a.score);
+  const front: T[] = [];
+  for (const point of sorted) if (!front.length || point.score > front[front.length - 1]!.score) front.push(point);
+  return front;
+}
+
+const TASK_TYPE_LABEL: Record<(typeof ROUTING_TASK_TYPES)[number], string> = {
+  code: "Coding", math: "Math", reasoning: "Reasoning", knowledge: "Knowledge questions", summarization: "Summarization", general: "General requests",
+};
+
+function UseForRouting({ runId, winner }: { runId: string; winner: BenchCandidateSummary }) {
+  const eligibility = useBenchWinner(runId, winner.candidateKey);
+  const rules = useWinnerRules();
+  const create = useCreateWinnerRule();
+  const remove = useDeleteWinnerRule();
+  const { show } = useSnackbar();
+  const [taskType, setTaskType] = useState<(typeof ROUTING_TASK_TYPES)[number]>("general");
+  const fromRun = (rules.data?.rules ?? []).filter((rule) => rule.runId === runId);
+  if (!eligibility.data) return null;
+  return (
+    <Card variant="outlined">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon name="alt_route" size={20} className="text-primary" />
+        <h2 className="type-title-medium text-on-surface">Use for routing</h2>
+        <Badge tone={eligibility.data.eligible ? "success" : "neutral"}>{eligibility.data.eligible ? "Clear winner" : "No clear winner"}</Badge>
+      </div>
+      <p className="mt-2 type-body-medium text-on-surface">{eligibility.data.reason}</p>
+      {eligibility.data.eligible ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <Select
+            label="Task type"
+            value={taskType}
+            onValueChange={(value) => setTaskType(value as typeof taskType)}
+            options={ROUTING_TASK_TYPES.map((value) => ({ value, label: TASK_TYPE_LABEL[value] }))}
+          />
+          <Button
+            variant="tonal"
+            icon="alt_route"
+            loading={create.isPending}
+            onClick={() =>
+              create.mutate(
+                { runId, candidateKey: winner.candidateKey, taskType },
+                {
+                  onSuccess: (result) => show({ message: result.summary }),
+                  onError: (error) => show({ message: error.message }),
+                },
+              )
+            }
+          >
+            Route {TASK_TYPE_LABEL[taskType].toLowerCase()} to {winner.label}
+          </Button>
+        </div>
+      ) : null}
+      <p className="mt-2 type-label-medium text-on-surface-variant">
+        A rule sends requests of that type to this model first, ahead of the routing file&apos;s rules, and is checked
+        against this run again when you add it.
+      </p>
+      {fromRun.length ? (
+        <ul className="mt-3 space-y-1" aria-label="Routing rules from this run">
+          {fromRun.map((rule) => (
+            <li key={rule.id} className="flex flex-wrap items-center gap-2 type-body-medium text-on-surface">
+              <span>
+                {TASK_TYPE_LABEL[rule.taskType]} → {rule.modelId}
+              </span>
+              <Button variant="text" onClick={() => remove.mutate(rule.id)} aria-label={`Remove the ${TASK_TYPE_LABEL[rule.taskType]} rule`}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Card>
+  );
+}
+
+const RERUN_EVERY = [
+  { value: "24", label: "Every day" },
+  { value: "168", label: "Every week" },
+  { value: "6", label: "Every 6 hours" },
+];
+
+function ScheduledReruns({ runId }: { runId: string }) {
+  const drift = useDrift();
+  const create = useCreateDriftSchedule();
+  const remove = useDeleteDriftSchedule();
+  const { show } = useSnackbar();
+  const [every, setEvery] = useState("24");
+  const [limit, setLimit] = useState("0.01");
+  if (!drift.data) return null;
+  const state = drift.data;
+  const mine = state.schedules.filter((schedule) => schedule.sourceRunId === runId);
+  const limitUsd = Number(limit);
+  const limitError = !(limitUsd > 0) ? "Enter a limit above $0." : limitUsd > state.dailyBudgetUsd ? `At most the daily budget, $${state.dailyBudgetUsd.toFixed(2)}.` : null;
+  return (
+    <Card variant="outlined">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon name="update" size={20} className="text-primary" />
+        <h2 className="type-title-medium text-on-surface">Re-run on a schedule</h2>
+        {state.available ? null : <Badge tone="neutral">Local gateway</Badge>}
+      </div>
+      <p className="mt-2 type-body-medium text-on-surface-variant">
+        Models and providers change. A re-run repeats this benchmark and says which models are clearly better or worse
+        than the run before. {state.note}
+      </p>
+      {state.enabled && !mine.length ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <Select label="How often" value={every} onValueChange={setEvery} options={RERUN_EVERY} />
+          <TextField
+            label="Limit per re-run (USD)"
+            inputMode="decimal"
+            value={limit}
+            onChange={(event) => setLimit(event.target.value)}
+            error={limitError ?? undefined}
+            className="w-44"
+          />
+          <Button
+            variant="tonal"
+            icon="update"
+            disabled={Boolean(limitError)}
+            loading={create.isPending}
+            onClick={() =>
+              create.mutate(
+                { sourceRunId: runId, everyHours: Number(every), budgetUsd: limitUsd },
+                {
+                  onSuccess: (result) => show({ message: `The first re-run starts ${formatDate(result.nextAt)}.` }),
+                  onError: (error) => show({ message: error.message }),
+                },
+              )
+            }
+          >
+            Schedule re-runs
+          </Button>
+        </div>
+      ) : null}
+      {mine.map((schedule) => (
+        <div key={schedule.id} className="mt-3 space-y-1">
+          <p className="type-body-medium text-on-surface">
+            {RERUN_EVERY.find((option) => option.value === String(schedule.everyHours))?.label ?? `Every ${schedule.everyHours} hours`}, up to
+            ${schedule.budgetUsd.toFixed(2)} each. Next {formatDate(schedule.nextAt)}. {schedule.runIds.length} re-run
+            {schedule.runIds.length === 1 ? "" : "s"} so far.
+          </p>
+          <p className="type-body-medium text-on-surface">{schedule.latest ? schedule.latest.summary : "No re-run has finished yet."}</p>
+          <Button variant="text" onClick={() => remove.mutate(schedule.id)}>
+            Stop re-runs
+          </Button>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function BenchScatter({ points }: { points: ScatterPoint[] }) {
   const width = 560;
   const height = 240;
   const pad = { left: 48, right: 16, top: 16, bottom: 32 };
@@ -564,14 +740,30 @@ function BenchScatter({ points }: { points: Array<{ id: string; label: string; s
         <text x={width - pad.right} y={height - 8} textAnchor="end" className="fill-on-surface-variant text-[10px]">
           Cost per 1k tasks
         </text>
+        {(() => {
+          const front = paretoFront(points);
+          return front.length > 1 ? (
+            <polyline
+              points={front.map((point) => `${x(point.costPico)},${y(point.score)}`).join(" ")}
+              fill="none"
+              className="stroke-primary"
+              strokeDasharray="4 4"
+              strokeWidth={1}
+            />
+          ) : null;
+        })()}
         {points.map((point) => {
           const cx = x(point.costPico);
+          const onFront = paretoFront(points).some((entry) => entry.id === point.id);
           const label = point.label.length > 18 ? `${point.label.slice(0, 17)}…` : point.label;
           // Flip the label to the left of the dot when it would run past the plot.
           const flip = cx + 8 + label.length * 6 > width - pad.right;
           return (
             <g key={point.id}>
-              <circle cx={cx} cy={y(point.score)} r={5} className="fill-primary">
+              {point.low !== null && point.high !== null ? (
+                <line x1={cx} x2={cx} y1={y(point.low)} y2={y(point.high)} className="stroke-primary" strokeWidth={2} opacity={0.4} />
+              ) : null}
+              <circle cx={cx} cy={y(point.score)} r={onFront ? 6 : 5} className={onFront ? "fill-primary stroke-on-surface" : "fill-primary"} strokeWidth={onFront ? 2 : 0}>
                 <title>
                   {point.label}: {formatPercent(point.score)} at {formatPicoUsd(point.costPico)} per 1k tasks
                 </title>

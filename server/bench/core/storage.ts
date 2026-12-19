@@ -1,5 +1,7 @@
 import type { PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
+import type { WinnerRule } from "../winner-rules";
+import type { DriftRun, DriftSchedule } from "../drift";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState, RunManifest } from "./schemas";
 
 export interface ItemFilter {
@@ -88,6 +90,21 @@ export interface BenchStore {
   /** Newest first. */
   listPromptVersions(limit?: number): Promise<PromptVersion[]>;
   deletePromptVersion(id: string): Promise<boolean>;
+
+  /** Routing rules from benchmark winners (decision 0035). */
+  saveWinnerRule(rule: WinnerRule): Promise<void>;
+  /** Newest first. */
+  listWinnerRules(): Promise<WinnerRule[]>;
+  deleteWinnerRule(id: string): Promise<boolean>;
+
+  /** Drift re-run schedules (decision 0035). Saving an existing id replaces it. */
+  saveDriftSchedule(schedule: DriftSchedule): Promise<void>;
+  listDriftSchedules(): Promise<DriftSchedule[]>;
+  /** Also forgets the schedule's re-runs; the runs themselves stay. */
+  deleteDriftSchedule(id: string): Promise<boolean>;
+  saveDriftRun(run: DriftRun): Promise<void>;
+  /** Oldest first. */
+  listDriftRuns(scheduleId?: string): Promise<DriftRun[]>;
 }
 
 export interface BenchJudgment {

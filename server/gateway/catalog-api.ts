@@ -33,6 +33,8 @@ export interface RoutingDeps {
   stats?: EndpointStatsStore | null;
   /** Compare top 3 picks by task, rebuilt after each label write. See decision 0024. */
   preferences?: PreferenceIndex | null;
+  /** The policy as loaded, before benchmark winner rules are put in front. See decision 0035. */
+  basePolicy?: PolicyConfig;
 }
 
 export interface CatalogApiDeps {

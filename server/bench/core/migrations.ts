@@ -172,6 +172,39 @@ export const MIGRATIONS: readonly { id: string; statements: readonly string[] }[
       `CREATE INDEX IF NOT EXISTS idx_prompt_versions_family ON prompt_versions(family, created_at)`,
     ],
   },
+  {
+    id: "0005_winner_rules",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS routing_winner_rules (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        run_id TEXT NOT NULL,
+        task_type TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        evidence TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    id: "0006_drift",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS drift_schedules (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        source_run_id TEXT NOT NULL,
+        every_hours INTEGER NOT NULL,
+        budget_pico INTEGER NOT NULL,
+        next_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS drift_runs (
+        schedule_id TEXT NOT NULL,
+        run_id TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        budget_pico INTEGER NOT NULL,
+        PRIMARY KEY (schedule_id, run_id)
+      )`,
+    ],
+  },
   ...AUTH_MIGRATIONS,
 ];
 

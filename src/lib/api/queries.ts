@@ -51,6 +51,11 @@ import {
   type Policy,
   type RequestLog,
   type Settings,
+  winnerEligibilitySchema,
+  winnerRuleSchema,
+  type WinnerRuleInput,
+  driftStateSchema,
+  type DriftScheduleInput,
 } from "./schemas";
 import { z } from "zod";
 import type { taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
@@ -852,5 +857,67 @@ export function useSetMockRuntime() {
     mutationFn: (runtime: "local" | "worker") =>
       apiSend("POST", "/dev/runtime", { runtime }, z.object({ runtime: z.enum(["local", "worker"]) })),
     onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+/** Whether a benchmark candidate is clearly better than every other one, so it may route a task type. */
+export function useBenchWinner(runId: string, candidate: string, enabled = true) {
+  return useQuery({
+    queryKey: ["bench", "winner", runId, candidate] as const,
+    queryFn: ({ signal }) => apiGet(`/bench/runs/${encodeId(runId)}/winner?candidate=${encodeURIComponent(candidate)}`, winnerEligibilitySchema, signal),
+    enabled: Boolean(runId && candidate && enabled),
+    retry,
+  });
+}
+
+export function useWinnerRules() {
+  return useQuery({
+    queryKey: ["routing", "winner-rules"] as const,
+    queryFn: ({ signal }) => apiGet("/routing/winner-rules", z.object({ rules: z.array(winnerRuleSchema) }), signal),
+    retry,
+  });
+}
+
+/** The user's approval of a routing rule from a benchmark winner; the server checks the evidence again. */
+export function useCreateWinnerRule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WinnerRuleInput) =>
+      apiSend("POST", "/routing/winner-rules", input, z.object({ rule: winnerRuleSchema, summary: z.string() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["routing", "winner-rules"] }),
+  });
+}
+
+export function useDeleteWinnerRule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/routing/winner-rules/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["routing", "winner-rules"] }),
+  });
+}
+
+/** Scheduled re-runs of finished benchmarks; the local gateway only. */
+export function useDrift() {
+  return useQuery({
+    queryKey: ["bench", "drift"] as const,
+    queryFn: ({ signal }) => apiGet("/bench/drift", driftStateSchema, signal),
+    retry,
+  });
+}
+
+export function useCreateDriftSchedule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: DriftScheduleInput) =>
+      apiSend("POST", "/bench/drift", input, z.object({ id: z.string(), nextAt: z.number() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["bench", "drift"] }),
+  });
+}
+
+export function useDeleteDriftSchedule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/bench/drift/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["bench", "drift"] }),
   });
 }
