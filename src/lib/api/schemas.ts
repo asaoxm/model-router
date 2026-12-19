@@ -252,17 +252,39 @@ export type LabelSummary = z.infer<typeof labelSummarySchema>;
  * required, and calls are capped so a Worker stays inside its subrequest budget.
  */
 export const MAX_PROMPT_TEST_CALLS = 20;
+/**
+ * Limits of one prompt test. The Worker keeps the small ones (50 subrequests
+ * per invocation); the local gateway has no such limit and allows larger tests.
+ */
+export const promptTestLimitsSchema = z.object({
+  maxVariants: z.number().int(),
+  maxExamples: z.number().int(),
+  maxCalls: z.number().int(),
+  /** Local Ollama models that can edit prompts; empty on the Worker. */
+  editors: z.array(z.object({ model: z.string(), digest: z.string().nullable() })),
+  defaultEditor: z.string().nullable(),
+});
+export type PromptTestLimits = z.infer<typeof promptTestLimitsSchema>;
+export const WORKER_PROMPT_TEST_LIMITS = { maxVariants: 4, maxExamples: 10, maxCalls: MAX_PROMPT_TEST_CALLS } as const;
+export const LOCAL_PROMPT_TEST_LIMITS = { maxVariants: 8, maxExamples: 50, maxCalls: 200 } as const;
 /** Rubrics an AI grader can use in a prompt test. Faithfulness is left out: it needs a source document. */
 export const PROMPT_TEST_RUBRICS = ["correctness", "helpfulness", "instruction_following"] as const;
 export const promptTestInputSchema = z
   .object({
     modelId: z.string().trim().min(1).max(200),
     providerId: z.string().trim().min(1).max(100).optional(),
-    variants: z.array(z.string().trim().min(1, "Each variant needs text.").max(4_000)).min(2, "Add at least two variants.").max(4),
+    variants: z.array(z.string().trim().min(1, "Each variant needs text.").max(4_000)).min(2, "Add at least two variants.")
+      .max(LOCAL_PROMPT_TEST_LIMITS.maxVariants),
     examples: z
       .array(z.object({ input: z.string().max(4_000), expected: z.string().trim().min(1, "Each example needs an expected answer.").max(500) }).strict())
       .min(1, "Add at least one example.")
-      .max(10),
+      .max(LOCAL_PROMPT_TEST_LIMITS.maxExamples),
+    /**
+     * "all" runs every version on every example. "halving" screens all versions
+     * on the first third of the examples, keeps the original and the better half,
+     * and compares them only on the rest, so the screening cannot bias the verdict.
+     */
+    plan: z.enum(["all", "halving"]).default("all"),
     check: z.enum(["contains", "exact", "regex", "judge"]),
     /** Required when `check` is "judge". The expected answer becomes the grader's reference. */
     judge: z.object({
@@ -276,7 +298,7 @@ export const promptTestInputSchema = z
      * a fixed version learned from). A variant is never scored on them, so its
      * verdict rests only on examples it has not seen. Variant 1 has none.
      */
-    seen: z.array(z.array(z.number().int().min(0).max(49)).max(50)).max(4).optional(),
+    seen: z.array(z.array(z.number().int().min(0).max(49)).max(50)).max(LOCAL_PROMPT_TEST_LIMITS.maxVariants).optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
@@ -295,8 +317,14 @@ export const promptTestInputSchema = z
       // A model grading its own answers favors its own style.
       ctx.addIssue({ code: "custom", path: ["judge", "model"], message: "The AI grader can't be the model being tested. Choose another model." });
     }
-    if (promptTestCalls(input) > MAX_PROMPT_TEST_CALLS) {
-      ctx.addIssue({ code: "custom", path: ["examples"], message: `Variants × examples can be at most ${MAX_PROMPT_TEST_CALLS} calls.` });
+    if (promptTestCalls(input) > LOCAL_PROMPT_TEST_LIMITS.maxCalls) {
+      ctx.addIssue({ code: "custom", path: ["examples"], message: `A test can make at most ${LOCAL_PROMPT_TEST_LIMITS.maxCalls} calls.` });
+    }
+    if (input.plan === "halving" && input.variants.length < 3) {
+      ctx.addIssue({ code: "custom", path: ["plan"], message: "Screening needs at least three versions." });
+    }
+    if (input.plan === "halving" && input.examples.length < 3) {
+      ctx.addIssue({ code: "custom", path: ["plan"], message: "Screening needs at least three examples." });
     }
     if (input.check === "regex") {
       for (const [index, example] of input.examples.entries()) {
@@ -310,10 +338,27 @@ export const promptTestInputSchema = z
   });
 export type PromptTestInput = z.input<typeof promptTestInputSchema>;
 
-/** Model calls a test makes, before grading: every variant on every example it has not seen. */
-export function promptTestCalls(input: { variants: readonly string[]; examples: readonly unknown[]; seen?: readonly (readonly number[])[] }): number {
-  return input.variants.reduce((total, _, variant) =>
-    total + input.examples.length - new Set(input.seen?.[variant] ?? []).size, 0);
+/** Examples used to screen versions, and how many versions go on, under successive halving. */
+export function halvingPlan(variants: number, examples: number): { screen: number; survivors: number } {
+  return { screen: Math.max(1, Math.ceil(examples / 3)), survivors: 1 + Math.ceil((variants - 1) / 2) };
+}
+
+/**
+ * Most model calls a test makes, before grading: every variant on every
+ * example it has not seen. Under halving, every variant on the screening
+ * examples, then the survivors on the rest (an upper bound when some are seen).
+ */
+export function promptTestCalls(input: {
+  variants: readonly string[]; examples: readonly unknown[]; seen?: readonly (readonly number[])[]; plan?: "all" | "halving";
+}): number {
+  const unseen = (variant: number, from: number, to: number) =>
+    to - from - new Set((input.seen?.[variant] ?? []).filter((index) => index >= from && index < to)).size;
+  if (input.plan !== "halving") return input.variants.reduce((total, _, variant) => total + unseen(variant, 0, input.examples.length), 0);
+  const { screen, survivors } = halvingPlan(input.variants.length, input.examples.length);
+  const screening = input.variants.reduce((total, _, variant) => total + unseen(variant, 0, screen), 0);
+  const rest = input.variants.map((_, variant) => unseen(variant, screen, input.examples.length));
+  const kept = [rest[0]!, ...rest.slice(1).sort((a, b) => b - a).slice(0, survivors - 1)];
+  return screening + kept.reduce((total, count) => total + count, 0);
 }
 
 export const promptTestResultSchema = z.object({
@@ -335,6 +380,8 @@ export const promptTestResultSchema = z.object({
     medianMs: z.number().nullable(),
     /** Examples this variant was not scored on: built from them, or it gives their answer away. */
     excluded: z.number().optional(),
+    /** Under halving: dropped after screening, with its screening passes. */
+    screening: z.object({ passes: z.number(), completed: z.number(), kept: z.boolean() }).optional(),
     /** Paired against variant 0 (the original); null for the original itself. */
     comparison: z.object({
       wins: z.number(),
@@ -353,7 +400,9 @@ export const promptTestResultSchema = z.object({
     /** The AI grader's one- or two-sentence reason, when it graded this answer. */
     rationale: z.string().nullable().optional(),
     /** Why this variant was not scored on this example: it was built from it, or it contains its answer. */
-    excluded: z.enum(["seen", "leak"]).optional(),
+    excluded: z.enum(["seen", "leak", "dropped"]).optional(),
+    /** Under halving: run only to choose which versions go on; not part of the verdict. */
+    screening: z.boolean().optional(),
   })),
   summary: z.string(),
   /**
@@ -372,7 +421,7 @@ export const promptSuggestInputSchema = z.object({
   prompt: z.string().trim().min(1, "Enter the prompt to improve.").max(4_000),
   check: z.enum(["contains", "exact", "regex", "judge"]),
   /** How many versions the test has room for, given its examples and call limit. */
-  slots: z.number().int().min(1).max(3),
+  slots: z.number().int().min(1).max(LOCAL_PROMPT_TEST_LIMITS.maxVariants - 1),
   /**
    * Failed answers of the prompt, from a test run. With them, the editor writes a
    * version that fixes that kind of mistake. Hold some failures back: a fixed
@@ -386,6 +435,8 @@ export const promptSuggestInputSchema = z.object({
   }).strict()).min(1).max(MAX_PROMPT_REPAIR_FAILURES).optional(),
   /** All test examples, so a version that gives an answer away is rejected. */
   examples: z.array(z.object({ input: z.string().max(4_000), expected: z.string().max(500) }).strict()).max(50).optional(),
+  /** A local Ollama model to edit with, from the limits' editors; the default editor when absent. */
+  editorModel: z.string().trim().min(1).max(200).optional(),
 }).strict();
 export type PromptSuggestInput = z.infer<typeof promptSuggestInputSchema>;
 
@@ -396,6 +447,14 @@ export const promptSuggestionSchema = z.object({
   changes: z.array(z.string()),
   /** Examples the version was built from; the test does not score it on them. */
   seen: z.array(z.number()).optional(),
+  /** For rewrites and fixes: which editor wrote it, and how, so it can be made again. */
+  editor: z.object({
+    model: z.string(),
+    digest: z.string().nullable(),
+    temperature: z.number(),
+    seed: z.number(),
+    style: z.string().nullable(),
+  }).optional(),
 });
 export type PromptSuggestion = z.infer<typeof promptSuggestionSchema>;
 
@@ -435,6 +494,8 @@ export const promptOptimizationInputSchema = z.object({
   usesTools: z.boolean().optional(),
   structuredOutput: z.boolean().optional(),
   max_tokens: z.number().int().min(1).max(1_000_000).optional(),
+  /** The kind of rewrite; "clearer" when absent. */
+  style: z.enum(["clearer", "concise", "structured"]).optional(),
 }).strict();
 export type PromptOptimizationInput = z.infer<typeof promptOptimizationInputSchema>;
 

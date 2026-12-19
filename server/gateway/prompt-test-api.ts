@@ -1,11 +1,13 @@
 import { Hono } from "hono";
-import { promptSuggestInputSchema, promptTestInputSchema } from "../../src/lib/api/schemas";
+import {
+  WORKER_PROMPT_TEST_LIMITS, promptSuggestInputSchema, promptTestCalls, promptTestInputSchema, type PromptTestLimits,
+} from "../../src/lib/api/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { GatewayError } from "../core/errors";
 import { picoFromUsd, usdFromPico } from "../core/money";
 import { suggestPromptVersions } from "../prompts/prompt-suggest";
 import { minimumBudgetPico, runPromptTest, type PromptTestEndpoint } from "../prompts/prompt-test";
-import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
+import type { PromptEditorCatalog, PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import type { RoutingDeps } from "./catalog-api";
 
 export interface PromptTestApiDeps {
@@ -16,6 +18,10 @@ export interface PromptTestApiDeps {
   optimize?: PromptOptimizer;
   /** The local editor that fixes a prompt from its failed answers; absent on the Worker. */
   repair?: PromptRepairer;
+  /** Local editor models; absent on the Worker. */
+  editors?: PromptEditorCatalog;
+  /** Test size limits; the Worker's small limits when absent. */
+  limits?: Omit<PromptTestLimits, "editors" | "defaultEditor">;
 }
 
 const usd = (value: number) => `$${value.toLocaleString("en-US", { maximumSignificantDigits: 3 })}`;
@@ -37,6 +43,18 @@ function resolveEndpoint(routing: RoutingDeps, modelId: string, providerId: stri
 
 export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
   const app = new Hono();
+  const limits = deps.limits ?? WORKER_PROMPT_TEST_LIMITS;
+  const listEditors = async (signal?: AbortSignal) => (deps.editors ? await deps.editors.list(signal).catch(() => []) : []);
+
+  app.get("/admin/api/prompts/limits", async (c) => {
+    const editors = await listEditors(c.req.raw.signal);
+    const fallback = deps.editors?.defaultModel ?? null;
+    const body: PromptTestLimits = {
+      ...limits, editors,
+      defaultEditor: editors.some((editor) => editor.model === fallback) ? fallback : editors[0]?.model ?? null,
+    };
+    return c.json(body);
+  });
 
   // Free: it calls only the local editor, never a paid model. The test scores the versions.
   app.post("/admin/api/prompts/suggest", async (c) => {
@@ -45,7 +63,19 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
       const issue = parsed.error.issues[0];
       throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
     }
-    return c.json(await suggestPromptVersions(parsed.data, { optimize: deps.optimize, repair: deps.repair }, c.req.raw.signal));
+    const input = parsed.data;
+    if (input.slots > limits.maxVariants - 1) {
+      throw GatewayError.badRequest(`This gateway tests at most ${limits.maxVariants} versions.`, "slots");
+    }
+    const editors = await listEditors(c.req.raw.signal);
+    const model = input.editorModel ?? deps.editors?.defaultModel;
+    if (input.editorModel && !editors.some((editor) => editor.model === input.editorModel)) {
+      throw GatewayError.badRequest(`${input.editorModel} is not a local Ollama model on this gateway.`, "editorModel");
+    }
+    const digest = editors.find((editor) => editor.model === model)?.digest ?? null;
+    return c.json(await suggestPromptVersions(input, {
+      optimize: deps.optimize, repair: deps.repair, ...(model ? { model, digest } : {}),
+    }, c.req.raw.signal));
   });
 
   app.post("/admin/api/prompts/test", async (c) => {
@@ -56,6 +86,13 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
     }
     if (!deps.executor) throw new GatewayError("not_configured", "Prompt tests need the gateway executor.", 503);
     const input = parsed.data;
+    if (input.variants.length > limits.maxVariants) throw GatewayError.badRequest(`This gateway tests at most ${limits.maxVariants} versions.`, "variants");
+    if (input.examples.length > limits.maxExamples) throw GatewayError.badRequest(`This gateway takes at most ${limits.maxExamples} examples.`, "examples");
+    if (promptTestCalls(input) > limits.maxCalls) {
+      throw GatewayError.badRequest(
+        `This test needs ${promptTestCalls(input)} calls; this gateway allows ${limits.maxCalls}. Use fewer versions or examples${limits.maxCalls < 200 ? ", or run it on the local gateway" : ""}.`,
+        "examples");
+    }
     const endpoint = resolveEndpoint(deps.routing, input.modelId, input.providerId);
     const judge = input.check === "judge" && input.judge
       ? resolveEndpoint(deps.routing, input.judge.model, undefined, "judge.model")

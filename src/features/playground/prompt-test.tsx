@@ -4,9 +4,11 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, IconButton, SideSheet, TextField, buttonVariants } from "@/components/ui";
 import { USE_MOCKS } from "@/lib/api/client";
-import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useSuggestPrompts, useTestPrompts } from "@/lib/api/queries";
 import {
-  MAX_PROMPT_REPAIR_FAILURES, MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema,
+  EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, usePromptTestLimits, useSuggestPrompts, useTestPrompts,
+} from "@/lib/api/queries";
+import {
+  MAX_PROMPT_REPAIR_FAILURES, PROMPT_TEST_RUBRICS, WORKER_PROMPT_TEST_LIMITS, promptTestCalls, promptTestInputSchema,
   type PromptSuggestion, type PromptTestInput, type PromptTestResult,
 } from "@/lib/api/schemas";
 import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
@@ -43,10 +45,18 @@ export function parseExamples(text: string): Array<{ input: string; expected: st
   });
 }
 
-/** How many more versions fit, given the 4-variant cap and the call limit. */
-export function suggestionSlots(filled: number, exampleCount: number): number {
-  const byCalls = Math.floor(MAX_PROMPT_TEST_CALLS / Math.max(1, exampleCount));
-  return Math.max(0, Math.min(3, 4 - filled, byCalls - filled));
+type Limits = { maxVariants: number; maxCalls: number; maxExamples: number };
+
+/** How many more versions fit, given this gateway's version cap and call limit. */
+export function suggestionSlots(filled: number, exampleCount: number, limits: Limits = WORKER_PROMPT_TEST_LIMITS): number {
+  const byCalls = Math.floor(limits.maxCalls / Math.max(1, exampleCount));
+  return Math.max(0, Math.min(limits.maxVariants - 1, limits.maxVariants - filled, byCalls - filled));
+}
+
+/** "Written by qwen3.5:2b · weights 0689d440 · temperature 0, seed 0." */
+export function editorLine(editor: PromptSuggestion["editor"]): string {
+  if (!editor) return "";
+  return ` Written by ${editor.model}${editor.digest ? ` · weights ${editor.digest.replace(/^sha256:/, "").slice(0, 8)}` : ""} · temperature ${editor.temperature}, seed ${editor.seed}.`;
 }
 
 /**
@@ -113,17 +123,26 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
   const [suggestNotes, setSuggestNotes] = useState<string[]>([]);
   /** The examples text when a fixed version was made; its seen indices point into it. */
   const [examplesAtFix, setExamplesAtFix] = useState<string | null>(null);
+  const [screen, setScreen] = useState(false);
+  const limitsQuery = usePromptTestLimits();
+  const limits: Limits = limitsQuery.data ?? WORKER_PROMPT_TEST_LIMITS;
+  const editors = limitsQuery.data?.editors ?? [];
+  const [editorModel, setEditorModel] = useState("");
+  const editor = editorModel || limitsQuery.data?.defaultEditor || "";
   const test = useTestPrompts();
   const suggest = useSuggestPrompts();
   const fix = useSuggestPrompts();
 
   const filled = variants.filter((variant) => variant.trim()).length;
-  const slots = suggestionSlots(filled, parseExamples(examples).length);
+  const exampleCount = parseExamples(examples).length;
+  const slots = suggestionSlots(filled, exampleCount, limits);
+  const canScreen = variants.length >= 3 && exampleCount >= 3;
+  const plan = screen && canScreen ? "halving" as const : "all" as const;
   const suggestVersions = () => {
     if (!variants[0]?.trim()) return setProblem("Enter the prompt to improve in variant 1.");
     if (slots === 0) return setProblem("No room for more versions. Clear a variant or use fewer examples.");
     setProblem(null);
-    suggest.mutate({ prompt: variants[0], check, slots }, {
+    suggest.mutate({ prompt: variants[0], check, slots, ...(editor && editors.length > 1 ? { editorModel: editor } : {}) }, {
       onSuccess: (result) => {
         // Keep the user's own versions; suggestions fill the empty slots after them.
         const kept = variants.filter((variant, index) => index === 0 || variant.trim());
@@ -143,12 +162,18 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
       modelId, variants, examples: parseExamples(examples), check, budgetUsd: Number(budget), maxTokens: Number(maxTokens),
       ...(check === "judge" && judgeModel ? { judge: { model: judgeModel, rubric } } : {}),
       ...(seen.some((indices) => indices.length) ? { seen } : {}),
+      ...(plan === "halving" ? { plan } : {}),
     });
     if (!modelId) return setProblem("Choose a model to test.");
     if (examplesAtFix !== null && seen.some((indices) => indices.length) && examples !== examplesAtFix) {
       return setProblem("The examples changed after a version was fixed from them. Fix it again, or remove that version.");
     }
     if (!parsed.success) return setProblem(parsed.error.issues[0]?.message ?? "Check the form.");
+    if (parsed.data.variants.length > limits.maxVariants) return setProblem(`This gateway tests at most ${limits.maxVariants} versions.`);
+    if (parsed.data.examples.length > limits.maxExamples) return setProblem(`This gateway takes at most ${limits.maxExamples} examples.`);
+    if (promptTestCalls(parsed.data) > limits.maxCalls) {
+      return setProblem(`This test needs ${promptTestCalls(parsed.data)} calls; this gateway allows ${limits.maxCalls}. Use fewer versions or examples${plan === "all" && canScreen ? ", or screen first" : ""}.`);
+    }
     setProblem(null);
     test.mutate(parsed.data);
   };
@@ -163,11 +188,12 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
     const keptMeta: Record<number, PromptSuggestion> = {};
     const bestMeta = Object.entries(suggested).find(([, meta]) => meta.prompt === input.variants[best]);
     if (best !== 0 && bestMeta) keptMeta[1] = bestMeta[1];
-    const room = suggestionSlots(kept.length, input.examples.length);
+    const room = suggestionSlots(kept.length, input.examples.length, limits);
     if (room === 0) return setProblem("No room for a fixed version. Use fewer examples.");
     setProblem(null);
     fix.mutate({
       prompt: input.variants[0]!, check: input.check, slots: room,
+      ...(editor && editors.length > 1 ? { editorModel: editor } : {}),
       failures: split.shown.map((example) => ({
         example,
         input: input.examples[example]!.input,
@@ -234,6 +260,7 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
                   {suggested[index].seen?.length
                     ? ` Built from the failed answers to example${suggested[index].seen.length === 1 ? "" : "s"} ${exampleList(suggested[index].seen)}, so it is not scored on ${suggested[index].seen.length === 1 ? "it" : "them"}.`
                     : ""}
+                  {editorLine(suggested[index].editor)}
                   {variant !== suggested[index].prompt ? " Edited by you." : ""}
                 </p>
               ) : null}
@@ -259,7 +286,7 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
           <Button variant="tonal" size="sm" icon="auto_fix_high" loading={suggest.isPending} onClick={suggestVersions}>
             Suggest versions
           </Button>
-          {variants.length < 4 ? (
+          {variants.length < limits.maxVariants ? (
             <Button variant="text" size="sm" icon="add" onClick={() => setVariants((prev) => [...prev, ""])}>
               Add variant
             </Button>
@@ -268,6 +295,23 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
         <p className="type-label-medium text-on-surface-variant">
           Suggesting is free: the local prompt editor rewrites variant 1, and fixed edits suit your pass rule. Read and edit them before you run.
         </p>
+        {editors.length > 1 ? (
+          <div>
+            <label htmlFor={`${ids}-editor`} className="mb-1.5 block type-label-large text-on-surface-variant">Editor model</label>
+            <select
+              id={`${ids}-editor`}
+              value={editor}
+              onChange={(event) => setEditorModel(event.target.value)}
+              aria-describedby={`${ids}-editor-help`}
+              className="h-12 w-full rounded-field border border-outline bg-surface px-3 type-body-large text-on-surface outline-none focus:border-primary"
+            >
+              {editors.map((entry) => <option key={entry.model} value={entry.model}>{entry.model}</option>)}
+            </select>
+            <p id={`${ids}-editor-help`} className="mt-1 type-label-medium text-on-surface-variant">
+              A local Ollama model writes the rewrites and fixes. Larger models usually edit better and take longer.
+            </p>
+          </div>
+        ) : null}
         {suggest.error ? <p role="alert" className="type-body-medium text-error">{suggest.error.message}</p> : null}
         {suggestNotes.length ? (
           <ul className="list-disc space-y-1 pl-5 type-label-medium text-on-surface-variant">
@@ -288,7 +332,8 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
           className="m3-scroll w-full resize-y rounded-field border border-outline bg-surface px-3 py-2 type-body-large text-on-surface outline-none focus:border-primary"
         />
         <p id={`${ids}-examples-help`} className="mt-1 type-label-medium text-on-surface-variant">
-          One per line: input =&gt; expected answer. Up to 10 examples and {MAX_PROMPT_TEST_CALLS} calls in total.
+          One per line: input =&gt; expected answer. Up to {limits.maxExamples} examples and {limits.maxCalls} calls in total
+          {limits.maxCalls < 200 ? "; the local gateway allows larger tests" : ""}.
           {check === "judge" ? " With an AI grader, the expected answer is its reference: a model answer, or what a good one must say." : ""}
         </p>
       </div>
@@ -342,6 +387,31 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
             </select>
           </div>
         </div>
+      ) : null}
+
+      {canScreen ? (
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-on-surface/8">
+          <input
+            type="checkbox"
+            checked={screen}
+            onChange={(event) => setScreen(event.target.checked)}
+            className="mt-0.5 h-5 w-5 accent-primary"
+          />
+          <span>
+            <span className="block type-body-large text-on-surface">Screen versions first</span>
+            <span className="block type-label-medium text-on-surface-variant">
+              Every version runs on the first third of the examples; the original and the better half go on to the rest.
+              Fewer calls, so more versions fit. The comparison uses only the examples after screening.
+            </span>
+          </span>
+        </label>
+      ) : null}
+
+      {exampleCount ? (
+        <p className="type-label-medium text-on-surface-variant">
+          This test makes up to {promptTestCalls({ variants, examples: parseExamples(examples), seen, plan })} of {limits.maxCalls} calls
+          {check === "judge" ? ", plus one grader call per answer" : ""}.
+        </p>
       ) : null}
 
       <TextField
@@ -456,7 +526,9 @@ function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: 
             <tr key={variant.index} className="border-t border-outline-variant">
               <th scope="row" className="py-2 pr-2 font-normal">{variant.index === 0 ? "1 (original)" : variant.index + 1}</th>
               <td className="py-2 pr-2">
-                {variant.passes}/{variant.completed}
+                {variant.screening && !variant.screening.kept
+                  ? <span className="text-on-surface-variant">Dropped after screening ({variant.screening.passes}/{variant.screening.completed})</span>
+                  : `${variant.passes}/${variant.completed}`}
                 {variant.skipped ? <span className="text-on-surface-variant"> · {variant.skipped} skipped</span> : null}
                 {variant.excluded ? <span className="text-on-surface-variant"> · {variant.excluded} not scored</span> : null}
               </td>
@@ -485,7 +557,7 @@ function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: 
             <li key={`${item.variant}:${item.example}`} className="type-body-medium">
               <span className="type-label-medium text-on-surface-variant">
                 Variant {item.variant + 1}, example {item.example + 1} ·{" "}
-                {item.excluded ? "not scored" : item.passed === null ? "not run" : item.passed ? "passed" : "failed"}
+                {item.excluded === "dropped" ? "dropped" : item.excluded ? "not scored" : item.screening ? `screening · ${item.passed ? "passed" : item.passed === false ? "failed" : "not run"}` : item.passed === null ? "not run" : item.passed ? "passed" : "failed"}
               </span>
               <p className="whitespace-pre-wrap break-words text-on-surface">{item.output || item.error}</p>
               {item.output && item.error ? <p className="type-body-medium text-error">{item.error}</p> : null}

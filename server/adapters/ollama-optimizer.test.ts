@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
-import { createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
+import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
 import { baselineRewrite, needsModelRewrite, preservesPromptDetails } from "../router/prompt-optimize";
 
 type Fixture = {
@@ -119,5 +119,23 @@ describe("local Ollama prompt repairer", () => {
       .toMatchObject({ source: "baseline", notes: [expect.stringMatching(/dropped details/)] });
     const down = createOllamaPromptRepairer({ fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 500 })) });
     expect(await down({ prompt: "Capital of {{input}}?", check: "exact", failures })).toMatchObject({ source: "baseline" });
+  });
+});
+
+describe("local Ollama editor catalog", () => {
+  it("lists chat models with their digests, and skips embedding models", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ models: [
+      { name: "qwen3.5:2b", digest: "0689", details: { family: "qwen35" } },
+      { name: "nomic-embed-text:latest", digest: "aa", details: { family: "nomic-bert" } },
+      { name: "llama3:8b", digest: "bb", details: { family: "llama" } },
+    ] }));
+    const catalog = createOllamaEditorCatalog({ fetchImpl: send });
+    expect(await catalog.list()).toEqual([{ model: "llama3:8b", digest: "bb" }, { model: "qwen3.5:2b", digest: "0689" }]);
+    expect(String(send.mock.calls[0]![0])).toBe("http://127.0.0.1:11434/api/tags");
+    expect(catalog.defaultModel).toBe("qwen3.5:2b");
+  });
+
+  it("refuses a non-loopback Ollama URL", () => {
+    expect(() => createOllamaEditorCatalog({ baseUrl: "http://10.0.0.2:11434" })).toThrow(/loopback/);
   });
 });

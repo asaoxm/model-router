@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { modelSchema, type PromptTestResult } from "@/lib/api/schemas";
-import { exampleList, parseExamples, PromptTestSheet, splitFailures, suggestionSlots } from "./prompt-test";
+import { editorLine, exampleList, parseExamples, PromptTestSheet, splitFailures, suggestionSlots } from "./prompt-test";
+import { LOCAL_PROMPT_TEST_LIMITS, WORKER_PROMPT_TEST_LIMITS, type PromptTestLimits } from "@/lib/api/schemas";
 
 const qwen = modelSchema.parse({
   id: "ollama/qwen3.5-2b", author: "ollama", slug: "qwen3.5-2b", name: "qwen3.5:2b", description: null, contextWindow: 32_768,
@@ -46,11 +47,16 @@ const fixed = {
   notes: [],
 };
 
-function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result, onApply?: (prompt: string) => void) {
+const workerLimits: PromptTestLimits = { ...WORKER_PROMPT_TEST_LIMITS, editors: [], defaultEditor: null };
+
+function mount(
+  model = "ollama/qwen3.5-2b", reply: PromptTestResult = result, onApply?: (prompt: string) => void, limits: PromptTestLimits = workerLimits,
+) {
   const posted: Array<Record<string, unknown>> = [];
   const saved: Array<Record<string, unknown>> = [];
   const asked: Array<Record<string, unknown>> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/prompts/limits")) return Response.json(limits);
     if (url.includes("/prompts/suggest")) {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       asked.push(body);
@@ -98,6 +104,11 @@ describe("suggestionSlots", () => {
     expect(suggestionSlots(1, 10)).toBe(1);
     expect(suggestionSlots(2, 10)).toBe(0);
     expect(suggestionSlots(1, 0)).toBe(3);
+    // The local gateway: 8 versions, 200 calls.
+    expect(suggestionSlots(1, 10, LOCAL_PROMPT_TEST_LIMITS)).toBe(7);
+    expect(suggestionSlots(1, 50, LOCAL_PROMPT_TEST_LIMITS)).toBe(3);
+    expect(editorLine({ model: "qwen3.5:2b", digest: "sha256:0689d44085e6", temperature: 0, seed: 0, style: null }))
+      .toBe(" Written by qwen3.5:2b · weights 0689d440 · temperature 0, seed 0.");
   });
 });
 
@@ -112,6 +123,46 @@ describe("splitFailures", () => {
 });
 
 describe("Improve prompt", { timeout: 20_000 }, () => {
+  it("on the local gateway: picks the editor model, screens versions first, and counts calls", async () => {
+    const local: PromptTestLimits = {
+      ...LOCAL_PROMPT_TEST_LIMITS, editors: [{ model: "llama3:8b", digest: "bb" }, { model: "qwen3.5:2b", digest: "0689" }], defaultEditor: "qwen3.5:2b",
+    };
+    const { asked, posted, dialog } = mount("ollama/qwen3.5-2b", result, undefined, local);
+    const picker = await dialog.findByRole("combobox", { name: "Editor model" });
+    expect(picker).toHaveValue("qwen3.5:2b");
+    await userEvent.selectOptions(picker, "llama3:8b");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste(Array.from({ length: 12 }, (_, i) => `Country ${i} => City ${i}`).join("\n"));
+    expect(dialog.getByText(/Up to 50 examples and 200 calls/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: /Suggest versions/ }));
+    await dialog.findByLabelText(/Variant 3 · Answer only/);
+    expect(asked[0]).toMatchObject({ editorModel: "llama3:8b", slots: 7 });
+
+    await userEvent.click(dialog.getByRole("checkbox", { name: /Screen versions first/ }));
+    // 3 versions × 4 screening examples, then 2 versions × 8.
+    expect(dialog.getByText(/makes up to 28 of 200 calls/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await dialog.findByText(result.summary);
+    expect(posted[0]).toMatchObject({ plan: "halving" });
+  });
+
+  it("shows versions dropped after screening", async () => {
+    const screened: PromptTestResult = {
+      ...result,
+      variants: [
+        { ...result.variants[0]!, screening: { passes: 1, completed: 2, kept: true } },
+        { ...result.variants[1]!, passes: 0, completed: 0, comparison: null, screening: { passes: 0, completed: 2, kept: false } },
+      ],
+    };
+    const { dialog } = mount("ollama/qwen3.5-2b", screened);
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Capital city of {{input}}?");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    expect(await dialog.findByText("Dropped after screening (0/2)")).toBeVisible();
+  });
+
   it("fixes the prompt from failed answers, holds some back, and does not score the fix on what it saw", async () => {
     const four = ["France => Paris", "Japan => Tokyo", "Peru => Lima", "Chad => N'Djamena"];
     const failing: PromptTestResult = {

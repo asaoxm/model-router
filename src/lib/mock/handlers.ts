@@ -12,7 +12,7 @@ import {
 } from "./data";
 import type { BenchRun, BenchRunConfig, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
-  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
+  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
   type PreferenceLabel, type PromptOptimizationInput,
 } from "@/lib/api/schemas";
 import { runPromptTest } from "../../../server/prompts/prompt-test";
@@ -506,6 +506,15 @@ export const handlers = [
     return json(buildTrace(getState().policy, { prompt: body.prompt ?? "", hasImage: body.hasImage, usesTools: body.usesTools }));
   }),
 
+  http.get("/admin/api/prompts/limits", () => {
+    const auth = denied();
+    if (auth) return auth;
+    // The demo behaves like the local gateway: larger tests and one local editor.
+    return json(promptTestLimitsSchema.parse({
+      ...LOCAL_PROMPT_TEST_LIMITS, editors: [{ model: "qwen3.5:2b", digest: null }], defaultEditor: "qwen3.5:2b",
+    }));
+  }),
+
   http.post("/admin/api/prompts/suggest", async ({ request }) => {
     const auth = denied();
     if (auth) return auth;
@@ -514,9 +523,12 @@ export const handlers = [
     await delay(300);
     // The demo editor adds one framing sentence; the real one is the local Qwen model.
     const result = await suggestPromptVersions(parsed.data, {
+      model: "qwen3.5:2b", digest: null,
       optimize: async (input) => ({
-        optimizedPrompt: `Answer the request below accurately.\n\n${input.prompt.trim()}`,
-        changes: ["Demo editor: stated the goal before the request."],
+        optimizedPrompt: input.style === "concise" ? `Answer: ${input.prompt.trim()}`
+          : input.style === "structured" ? `Task: answer the request.\nRequest: ${input.prompt.trim()}`
+          : `Answer the request below accurately.\n\n${input.prompt.trim()}`,
+        changes: [input.style === "structured" ? "Demo editor: split it into labeled parts." : "Demo editor: stated the goal before the request."],
         clarifyingQuestion: null, source: "ollama", model: "demo", notes: [],
       }),
       // The demo fix adds one general rule; the real one reads the failed answers.

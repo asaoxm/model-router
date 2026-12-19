@@ -9,14 +9,39 @@
  * offered: they would leave too few unseen examples to score on.
  */
 import type { PromptSuggestInput, PromptSuggestResult, PromptSuggestion } from "../../src/lib/api/schemas";
-import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
+import { EDITOR_SEED, type PromptOptimizer, type PromptRepairer } from "../router/prompt-optimize";
 import { findLeaks, removeLeakedAsides } from "./prompt-leak";
 
 /** The local editors; absent on the Worker, where only fixed edits are offered. */
 export interface PromptEditors {
   optimize?: PromptOptimizer;
   repair?: PromptRepairer;
+  /** The local model that edits, and its weights' digest, recorded on each suggestion. */
+  model?: string;
+  digest?: string | null;
 }
+
+type Style = "clearer" | "concise" | "structured";
+const STYLES: ReadonlyArray<{ style: Style; label: string; name: string }> = [
+  { style: "clearer", label: "Rewritten for clarity", name: "" },
+  { style: "concise", label: "Made concise", name: "concise " },
+  { style: "structured", label: "Given structure", name: "structured " },
+];
+/** Two versions this alike, by shared words, test the same thing. */
+const NEAR_DUPLICATE = 0.9;
+
+export function wordSimilarity(a: string, b: string): number {
+  const left = new Set(a.toLowerCase().match(/[\p{L}\p{N}{}]+/gu) ?? []);
+  const right = new Set(b.toLowerCase().match(/[\p{L}\p{N}{}]+/gu) ?? []);
+  if (!left.size && !right.size) return 1;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared++;
+  return shared / (left.size + right.size - shared);
+}
+
+const editorInfo = (editors: PromptEditors, model: string | null, style: Style | null): PromptSuggestion["editor"] => ({
+  model: model ?? editors.model ?? "unknown", digest: editors.digest ?? null, temperature: 0, seed: EDITOR_SEED, style,
+});
 
 const PLACEHOLDER = "{{input}}";
 const ANSWER_ONLY = "Reply with only the answer, with no explanation.";
@@ -36,45 +61,65 @@ function withInstruction(prompt: string, instruction: string): string {
   return `${trimmed}\n\n${instruction}`;
 }
 
-async function rewrite(prompt: string, optimize: PromptOptimizer | undefined, signal?: AbortSignal):
+/**
+ * A prompt that ends with its only `{{input}}` is edited without it, and the
+ * placeholder is put back after: small editors often drop it otherwise.
+ */
+export function splitTrailingInput(prompt: string): { head: string; join: (edited: string) => string } | null {
+  const trimmed = prompt.trim();
+  if (!trimmed.endsWith(PLACEHOLDER) || count(trimmed, PLACEHOLDER) !== 1) return null;
+  const head = trimmed.slice(0, -PLACEHOLDER.length).trimEnd();
+  if (!head) return null;
+  return { head, join: (edited) => `${edited.trim()}\n\n${PLACEHOLDER}` };
+}
+
+async function rewrite(prompt: string, editors: PromptEditors, kind: (typeof STYLES)[number], signal?: AbortSignal):
   Promise<{ suggestion: PromptSuggestion | null; note: string | null }> {
-  if (!optimize) return { suggestion: null, note: "No rewrite: the local prompt editor runs only with the local gateway and Ollama." };
+  const { optimize } = editors;
+  const no = `No ${kind.name}rewrite`;
+  if (!optimize) return { suggestion: null, note: `${no}: the local prompt editor runs only with the local gateway and Ollama.` };
+  const trailing = splitTrailingInput(prompt);
+  const text = trailing?.head ?? prompt;
   let result;
   try {
-    result = await optimize({ prompt }, signal);
+    result = await optimize(kind.style === "clearer" ? { prompt: text } : { prompt: text, style: kind.style }, signal,
+      editors.model ? { model: editors.model } : undefined);
   } catch {
-    return { suggestion: null, note: "No rewrite: the local prompt editor did not answer." };
+    return { suggestion: null, note: `${no}: the local prompt editor did not answer.` };
   }
-  const proposed = result.optimizedPrompt.trim();
+  const edited = result.optimizedPrompt.trim();
+  const proposed = trailing && edited !== text && !edited.includes(PLACEHOLDER) ? trailing.join(edited) : edited === text ? prompt.trim() : edited;
   if (result.clarifyingQuestion) {
-    return { suggestion: null, note: `No rewrite: the editor needs more detail first. ${result.clarifyingQuestion}` };
+    return { suggestion: null, note: `${no}: the editor needs more detail first. ${result.clarifyingQuestion}` };
   }
   if (result.source !== "ollama" || !proposed || proposed === prompt.trim()) {
-    return { suggestion: null, note: "No rewrite: the editor found nothing to change." };
+    return { suggestion: null, note: `${no}: the editor found nothing to change.` };
   }
   // Every example is pasted at {{input}}; a rewrite that moves or drops it tests something else.
   if (count(proposed, PLACEHOLDER) !== count(prompt, PLACEHOLDER)) {
-    return { suggestion: null, note: "No rewrite: the editor's version lost the {{input}} placeholder." };
+    return { suggestion: null, note: `${no}: the editor's version lost the {{input}} placeholder.` };
   }
   return {
     suggestion: {
       strategy: "rewrite",
-      label: "Rewritten for clarity",
+      label: kind.label,
       prompt: proposed,
       changes: result.changes.length ? result.changes : ["Reworded by the local prompt editor."],
+      editor: editorInfo(editors, result.model, kind.style),
     },
     note: null,
   };
 }
 
-async function repair(input: PromptSuggestInput, prompt: string, repairer: PromptRepairer | undefined, signal?: AbortSignal):
+async function repair(input: PromptSuggestInput, prompt: string, editors: PromptEditors, signal?: AbortSignal):
   Promise<{ suggestion: PromptSuggestion | null; note: string | null }> {
+  const repairer = editors.repair;
   const failures = input.failures ?? [];
   if (!failures.length) return { suggestion: null, note: null };
   if (!repairer) return { suggestion: null, note: "No fixed version: the local editor runs only with the local gateway and Ollama." };
   let result;
   try {
-    result = await repairer({ prompt, check: input.check, failures }, signal);
+    result = await repairer({ prompt, check: input.check, failures }, signal, editors.model ? { model: editors.model } : undefined);
   } catch {
     return { suggestion: null, note: "No fixed version: the local editor did not answer." };
   }
@@ -108,6 +153,7 @@ async function repair(input: PromptSuggestInput, prompt: string, repairer: Promp
       prompt: proposed,
       changes: changes.length ? changes : ["Reworded by the local editor to avoid the failed answers."],
       seen,
+      editor: editorInfo(editors, result.model, null),
     },
     note: null,
   };
@@ -123,18 +169,15 @@ export async function suggestPromptVersions(
   const notes: string[] = [];
 
   // The fix comes first: it is the only version that has looked at what went wrong.
-  const repaired = await repair(input, prompt, editors.repair, signal);
+  const repaired = await repair(input, prompt, editors, signal);
   if (repaired.suggestion) suggestions.push(repaired.suggestion);
   if (repaired.note) notes.push(repaired.note);
 
-  const rewritten = await rewrite(prompt, editors.optimize, signal);
-  if (rewritten.suggestion) suggestions.push(rewritten.suggestion);
-  if (rewritten.note) notes.push(rewritten.note);
-
+  const fixed: PromptSuggestion[] = [];
   // An exact, contains or pattern check reads the answer itself; extra prose can only hurt.
   if (input.check !== "judge") {
     if (ASKS_ANSWER_ONLY.test(prompt)) notes.push("No answer-only version: your prompt already asks for only the answer.");
-    else suggestions.push({
+    else fixed.push({
       strategy: "answer-only",
       label: "Answer only",
       prompt: withInstruction(prompt, ANSWER_ONLY),
@@ -145,13 +188,27 @@ export async function suggestPromptVersions(
   // Brief reasoning helps on multi-step tasks, but an exact match fails on any extra text.
   if (input.check === "contains" || input.check === "judge") {
     if (ASKS_REASONING.test(prompt)) notes.push("No reasoning-first version: your prompt already asks for reasoning.");
-    else suggestions.push({
+    else fixed.push({
       strategy: "reason-first",
       label: "Brief reasoning first",
       prompt: withInstruction(prompt, REASON_FIRST),
       changes: ["Lets the model reason briefly before it answers. Answers get longer and cost more."],
     });
   }
+
+  // Rewrites fill the room the other versions leave: one at least, three at most, each a different kind.
+  const rewrites = Math.max(1, Math.min(STYLES.length, input.slots - suggestions.length - fixed.length));
+  for (const kind of STYLES.slice(0, rewrites)) {
+    const rewritten = await rewrite(prompt, editors, kind, signal);
+    const twin = rewritten.suggestion && [prompt, ...suggestions.map((s) => s.prompt)]
+      .some((other) => wordSimilarity(other, rewritten.suggestion!.prompt) >= NEAR_DUPLICATE);
+    if (twin) notes.push(`No ${kind.name}rewrite: it was almost the same as another version.`);
+    else if (rewritten.suggestion) suggestions.push(rewritten.suggestion);
+    if (rewritten.note) notes.push(rewritten.note);
+    // Without an editor, every kind would fail the same way; say it once.
+    if (!editors.optimize) break;
+  }
+  suggestions.push(...fixed);
 
   if (suggestions.length > input.slots) {
     notes.push(`Only ${input.slots} version${input.slots === 1 ? "" : "s"} fit the test's call limit; fewer examples leave room for more.`);

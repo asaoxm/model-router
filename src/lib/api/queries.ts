@@ -26,7 +26,7 @@ import {
   smartRoutingSchema,
   promptOptimizationSchema,
   preferenceLabelSchema,
-  promptSuggestResultSchema,
+  promptSuggestResultSchema, promptTestLimitsSchema,
   promptTestResultSchema,
   cascadeReportSchema,
   labelSummarySchema,
@@ -659,6 +659,15 @@ export function useLabelSummary(enabled = true) {
 export function useTestPrompts() {
   return useMutation({
     mutationFn: (input: PromptTestInput) => apiSend("POST", "/prompts/test", input, promptTestResultSchema),
+  });
+}
+
+/** This gateway's prompt test limits and local editor models. */
+export function usePromptTestLimits() {
+  return useQuery({
+    queryKey: ["prompts", "limits"],
+    queryFn: ({ signal }) => apiGet("/prompts/limits", promptTestLimitsSchema, signal),
+    staleTime: 60_000,
   });
 }
 

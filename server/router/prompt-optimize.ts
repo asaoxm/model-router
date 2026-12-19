@@ -1,7 +1,16 @@
 import type { PromptOptimization, PromptOptimizationInput } from "../../src/lib/api/schemas";
 
 export type PromptRewrite = Omit<PromptOptimization, "original" | "optimized">;
-export type PromptOptimizer = (input: PromptOptimizationInput, signal?: AbortSignal) => Promise<PromptRewrite>;
+/** Per call: which local model edits. The editor's default when absent. */
+export interface EditorCallOptions { model?: string }
+export type PromptOptimizer = (input: PromptOptimizationInput, signal?: AbortSignal, options?: EditorCallOptions) => Promise<PromptRewrite>;
+/** Local editor models, with the digest of the weights, so a suggestion can be made again. */
+export interface PromptEditorCatalog {
+  defaultModel: string;
+  list(signal?: AbortSignal): Promise<Array<{ model: string; digest: string | null }>>;
+}
+/** Every edit runs at temperature 0 with this seed. */
+export const EDITOR_SEED = 0;
 
 /** Failed answers a prompt template produced, for a rewrite that fixes that kind of mistake. */
 export interface PromptRepairInput {
@@ -9,7 +18,7 @@ export interface PromptRepairInput {
   check: "contains" | "exact" | "regex" | "judge" | "json";
   failures: ReadonlyArray<{ input: string; expected: string; output: string }>;
 }
-export type PromptRepairer = (input: PromptRepairInput, signal?: AbortSignal) => Promise<PromptRewrite>;
+export type PromptRepairer = (input: PromptRepairInput, signal?: AbortSignal, options?: EditorCallOptions) => Promise<PromptRewrite>;
 
 const GREETING = /^(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|thank you|thanks|how are you|how.s it going)(?:[.!,?\s]+(?:there|how are you|today|doing|doing today))?[.!,?\s]*$/i;
 const UNCLEAR = /^(?:please\s+)?(?:fix|improve|rewrite|analy[sz]e|summari[sz]e|explain|review)\s+(?:this|it|that)[.!?\s]*$/i;

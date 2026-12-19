@@ -19,7 +19,7 @@ decision note.
 | Phase | What | Decision | Status |
 | --- | --- | --- | --- |
 | 1 | Fix from failures, held-back failures, leak check | [0031](decisions/0031-improve-prompt-v2-honest-fixes.md) | Done |
-| 2 | Larger local tests, successive halving, varied rewrites, editor choice, reproducible suggestions | 0032 | Planned |
+| 2 | Larger local tests, successive halving, varied rewrites, editor choice, reproducible suggestions | [0032](decisions/0032-larger-local-tests-halving-and-editors.md) | Done |
 | 3 | More preservation checks, "examples needed" hint, optimizer quality gate | 0033 | Planned |
 | 4 | Cross-model check, prompt history, JSON check, example import | 0034 | Planned |
 | 5 | Routing rules from benchmark winners, drift re-runs, examples from Activity, cost against quality chart, prompt check in CI | 0035 | Planned |

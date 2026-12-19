@@ -9,7 +9,7 @@
  * AI grader calls are model calls like any other: estimated, held and counted
  * against the same limit.
  */
-import type { PromptTestInput, PromptTestResult } from "../../src/lib/api/schemas";
+import { halvingPlan, type PromptTestInput, type PromptTestResult } from "../../src/lib/api/schemas";
 import { messagesTokenBound, promptTokenBound } from "../bench/token-bound";
 import type { BenchTask, ScorerSpec } from "../bench/core/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
@@ -96,17 +96,23 @@ export function judgeMessages(input: ParsedPromptTest, content: string, expected
  * each answer is also graded, and the grader reads the whole answer.
  */
 export function estimatePromptTestPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
-  let total = 0;
-  for (const { content, expected } of scoredPairs(input)) {
-    const promptTokens = estimateTokensV2(content) + FRAMING_TOKENS;
-    total += costPico({ promptTokens, completionTokens: input.maxTokens }, endpoint.pricing);
+  const pairCost = ({ content, expected }: { content: string; expected: string }) => {
+    let cost = costPico({ promptTokens: estimateTokensV2(content) + FRAMING_TOKENS, completionTokens: input.maxTokens }, endpoint.pricing);
     if (judge) {
       const graderPrompt = judgeMessages(input, content, expected, "").reduce(
         (sum, message) => sum + estimateTokensV2(message.content) + FRAMING_TOKENS, 0) + input.maxTokens;
-      total += costPico({ promptTokens: graderPrompt, completionTokens: JUDGE_MAX_TOKENS }, judge.pricing);
+      cost += costPico({ promptTokens: graderPrompt, completionTokens: JUDGE_MAX_TOKENS }, judge.pricing);
     }
-  }
-  return total;
+    return cost;
+  };
+  const pairs = scoredPairs(input);
+  if (input.plan !== "halving") return pairs.reduce((total, pair) => total + pairCost(pair), 0);
+  // Survivors are not known in advance: price the original and the costliest versions that could go on.
+  const { screen, survivors } = halvingPlan(input.variants.length, input.examples.length);
+  const screening = pairs.filter((pair) => pair.example < screen).reduce((total, pair) => total + pairCost(pair), 0);
+  const rest = input.variants.map((_, variant) => pairs
+    .filter((pair) => pair.variant === variant && pair.example >= screen).reduce((total, pair) => total + pairCost(pair), 0));
+  return screening + rest[0]! + rest.slice(1).sort((a, b) => b - a).slice(0, survivors - 1).reduce((total, cost) => total + cost, 0);
 }
 
 /** The most one call can hold while it runs: its prompt-token bound plus the output budget. */
@@ -204,67 +210,95 @@ export async function runPromptTest(
   const costs = input.variants.map(() => 0);
   const timings: number[][] = input.variants.map(() => []);
   const excluded = promptTestExclusions(input);
-  // Example-major order: a budget stop leaves every variant with the same examples, so pairs stay balanced.
-  for (const [exampleIndex, example] of input.examples.entries()) {
-    for (const [variantIndex, variant] of input.variants.entries()) {
-      const exclusion = excluded.get(`${variantIndex}:${exampleIndex}`);
-      if (exclusion) {
-        items.push({
-          variant: variantIndex, example: exampleIndex, passed: null, output: "", excluded: exclusion,
-          error: exclusion === "seen" ? "Not scored: this version was built from this example."
-            : "Not scored: this version contains this example's answer or input.",
-        });
-        continue;
-      }
-      if (stoppedAtBudget) {
-        items.push({ variant: variantIndex, example: exampleIndex, passed: null, output: "", error: "Skipped: the spending limit was reached." });
-        continue;
-      }
-      const content = renderVariant(variant, example.input);
-      const result = await executor.execute({
-        benchItemId: `prompt-test:${variantIndex}:${exampleIndex}`,
-        candidate: { kind: "model", modelId: input.modelId, providerId: endpoint.providerId },
-        messages: [{ role: "user", content }],
-        promptTokenBound: promptTokenBound(content),
-        // Match Playground: local models answer directly instead of spending the budget thinking.
-        disableLocalThinking: true,
-        maxTokens: input.maxTokens,
-        temperature: 0,
-        pinProvider: true,
-        providerId: endpoint.providerId,
-        repeatIdx: 0,
-        reserveSpend,
-      });
-      costs[variantIndex]! += result.costPico;
-      if (result.error) {
-        if (result.error.code === "budget_exhausted") stoppedAtBudget = true;
-        items.push({ variant: variantIndex, example: exampleIndex, passed: null, output: "", error: result.error.message });
-        continue;
-      }
-      timings[variantIndex]!.push(result.totalMs);
-      if (!result.output.trim() && result.finishReason === "length") {
-        // Thinking models can spend the whole budget before they answer. Count it as a failure, and say why.
-        items.push({ variant: variantIndex, example: exampleIndex, passed: false, output: "", error: TOKEN_LIMIT_NOTE });
-        continue;
-      }
-      const output = result.output.slice(0, OUTPUT_LIMIT);
-      if (input.check === "judge") {
-        const graded = await grade(content, example.expected, result.output, variantIndex, exampleIndex);
-        costs[variantIndex]! += graded.costPico;
-        if (graded.stopped) stoppedAtBudget = true;
-        items.push({ variant: variantIndex, example: exampleIndex, passed: graded.passed, output, error: graded.error, rationale: graded.rationale });
-        continue;
-      }
-      const { spec, task } = scorerFor(input.check, example.expected);
-      const score = await scoreOutput(spec, task, result.output);
-      items.push({ variant: variantIndex, example: exampleIndex, passed: score.score >= 1, output, error: null });
+  type Item = PromptTestResult["items"][number];
+
+  /** Runs and scores one version on one example. Never throws. */
+  const runPair = async (variantIndex: number, exampleIndex: number): Promise<Omit<Item, "variant" | "example">> => {
+    const exclusion = excluded.get(`${variantIndex}:${exampleIndex}`);
+    if (exclusion) {
+      return {
+        passed: null, output: "", excluded: exclusion,
+        error: exclusion === "seen" ? "Not scored: this version was built from this example."
+          : "Not scored: this version contains this example's answer or input.",
+      };
     }
+    if (stoppedAtBudget) return { passed: null, output: "", error: "Skipped: the spending limit was reached." };
+    const example = input.examples[exampleIndex]!;
+    const content = renderVariant(input.variants[variantIndex]!, example.input);
+    const result = await executor.execute({
+      benchItemId: `prompt-test:${variantIndex}:${exampleIndex}`,
+      candidate: { kind: "model", modelId: input.modelId, providerId: endpoint.providerId },
+      messages: [{ role: "user", content }],
+      promptTokenBound: promptTokenBound(content),
+      // Match Playground: local models answer directly instead of spending the budget thinking.
+      disableLocalThinking: true,
+      maxTokens: input.maxTokens,
+      temperature: 0,
+      pinProvider: true,
+      providerId: endpoint.providerId,
+      repeatIdx: 0,
+      reserveSpend,
+    });
+    costs[variantIndex]! += result.costPico;
+    if (result.error) {
+      if (result.error.code === "budget_exhausted") stoppedAtBudget = true;
+      return { passed: null, output: "", error: result.error.message };
+    }
+    timings[variantIndex]!.push(result.totalMs);
+    if (!result.output.trim() && result.finishReason === "length") {
+      // Thinking models can spend the whole budget before they answer. Count it as a failure, and say why.
+      return { passed: false, output: "", error: TOKEN_LIMIT_NOTE };
+    }
+    const output = result.output.slice(0, OUTPUT_LIMIT);
+    if (input.check === "judge") {
+      const graded = await grade(content, example.expected, result.output, variantIndex, exampleIndex);
+      costs[variantIndex]! += graded.costPico;
+      if (graded.stopped) stoppedAtBudget = true;
+      return { passed: graded.passed, output, error: graded.error, rationale: graded.rationale };
+    }
+    const { spec, task } = scorerFor(input.check, example.expected);
+    const score = await scoreOutput(spec, task, result.output);
+    return { passed: score.score >= 1, output, error: null };
+  };
+
+  /** Example-major order: a budget stop leaves every version with the same examples, so pairs stay balanced. */
+  const runRound = async (from: number, to: number, versions: readonly number[], screening: boolean) => {
+    for (let example = from; example < to; example++) {
+      for (const variant of versions) {
+        items.push({ variant, example, ...(await runPair(variant, example)), ...(screening ? { screening: true } : {}) });
+      }
+    }
+  };
+
+  const all = input.variants.map((_, index) => index);
+  const halving = input.plan === "halving";
+  const plan = halvingPlan(input.variants.length, input.examples.length);
+  let kept = all;
+  if (halving) {
+    await runRound(0, plan.screen, all, true);
+    // Rank by screening pass rate, then cost: the original always goes on as the baseline.
+    const rate = (variant: number) => {
+      const done = items.filter((item) => item.variant === variant && item.passed !== null);
+      return done.length ? done.filter((item) => item.passed).length / done.length : -1;
+    };
+    const ranked = all.slice(1).sort((a, b) => rate(b) - rate(a) || costs[a]! - costs[b]! || a - b);
+    kept = [0, ...ranked.slice(0, plan.survivors - 1).sort((a, b) => a - b)];
+    await runRound(plan.screen, input.examples.length, kept, false);
+    for (let example = plan.screen; example < input.examples.length; example++) {
+      for (const variant of all.filter((index) => !kept.includes(index))) {
+        items.push({ variant, example, passed: null, output: "", excluded: "dropped", error: "Not run: dropped after screening." });
+      }
+    }
+  } else {
+    await runRound(0, input.examples.length, all, false);
   }
 
+  // Screening answers chose the survivors, so the verdict uses only the examples after them.
+  const counted = (item: Item) => !item.screening && !item.excluded;
   const outcome = (variant: number, example: number) =>
-    items.find((item) => item.variant === variant && item.example === example)?.passed ?? null;
+    items.find((item) => item.variant === variant && item.example === example && counted(item))?.passed ?? null;
   const pairs = input.variants.map((_, variant) => {
-    if (variant === 0) return null;
+    if (variant === 0 || !kept.includes(variant)) return null;
     let wins = 0;
     let losses = 0;
     for (const [example] of input.examples.entries()) {
@@ -280,8 +314,9 @@ export async function runPromptTest(
 
   let adjustedIndex = 0;
   const variants: PromptTestResult["variants"] = input.variants.map((_, index) => {
-    const mine = items.filter((item) => item.variant === index && !item.excluded);
-    const excludedCount = items.filter((item) => item.variant === index && item.excluded).length;
+    const mine = items.filter((item) => item.variant === index && counted(item));
+    const excludedCount = items.filter((item) => item.variant === index && item.excluded && item.excluded !== "dropped").length;
+    const screened = items.filter((item) => item.variant === index && item.screening && item.passed !== null);
     const completed = mine.filter((item) => item.passed !== null);
     const passes = completed.filter((item) => item.passed).length;
     const interval = wilsonInterval(passes, completed.length);
@@ -301,6 +336,7 @@ export async function runPromptTest(
       costUsd: usdFromPico(costs[index]!),
       medianMs: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : null,
       ...(excludedCount ? { excluded: excludedCount } : {}),
+      ...(halving ? { screening: { passes: screened.filter((item) => item.passed).length, completed: screened.length, kept: kept.includes(index) } } : {}),
       comparison,
     };
   });
@@ -316,7 +352,8 @@ export async function runPromptTest(
     items,
     recommended: recommendedVariant(variants),
     summary: summarize(variants, stoppedAtBudget)
-      + (items.some((item) => item.excluded) ? " Versions are not scored on examples they were built from or give away." : "")
+      + (halving ? ` ${input.variants.length - kept.length} version${input.variants.length - kept.length === 1 ? " was" : "s were"} dropped after screening on the first ${plan.screen} example${plan.screen === 1 ? "" : "s"}; the comparison uses the other ${input.examples.length - plan.screen}.` : "")
+      + (items.some((item) => item.excluded === "seen" || item.excluded === "leak") ? " Versions are not scored on examples they were built from or give away." : "")
       + (items.some((item) => item.error === TOKEN_LIMIT_NOTE) ? " Some answers hit the token limit before replying; raise it and run again." : "")
       + (grading ? ` Graded by ${input.judge!.model}, an AI grader; check its reasons under Show answers.` : ""),
   };

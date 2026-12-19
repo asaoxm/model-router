@@ -38,7 +38,9 @@ gets it right only sometimes.
 
 1. Choose one specific model.
 2. Variant 1 is your prompt. Put `{{input}}` where each example goes.
-3. Add examples, one per line: `input => expected answer`. You can add up to 10.
+3. Add examples, one per line: `input => expected answer`. The local gateway
+   takes up to 50 examples, 8 versions and 200 calls. The Cloudflare Worker
+   takes 10, 4 and 20, because one Worker request may make only 50 calls.
 4. Choose a pass rule: contains, exact (ignores case, punctuation and accents),
    pattern, or an AI grader. Use the grader for free-text answers that no rule
    can check. The expected answer becomes its reference: a model answer, or what
@@ -47,16 +49,26 @@ gets it right only sometimes.
 5. Choose **Suggest versions**, or write up to 3 versions yourself. Suggesting
    is free and fills the empty versions; each one says what it changed, and you
    can edit it before you run:
-   - **Rewritten for clarity:** the local prompt editor (Qwen on Ollama)
-     rewrites your prompt. It keeps `{{input}}`, numbers, quotes and
-     constraints, and says so when it finds nothing to change.
+   - **Rewritten for clarity, Made concise, Given structure:** the local prompt
+     editor (a model on Ollama) rewrites your prompt, up to three ways when
+     there is room. It keeps `{{input}}`, numbers, quotes and constraints, and
+     says so when it finds nothing to change. A rewrite that is almost the
+     same as another version is dropped. With more than one local model, pick
+     the **Editor model**; each rewrite says which model wrote it, the first 8
+     characters of its weights digest, temperature 0 and seed 0, so you can
+     make it again.
    - **Answer only:** asks for just the answer. Offered for contains, exact and
      pattern checks, which read the answer itself.
    - **Brief reasoning first:** asks for a few short steps, then the answer.
      Offered for contains and AI-grader checks, where extra text can still
      pass. Answers get longer and cost more.
-6. Set a spending limit. It is required, and the test stops when it is reached.
-   Then choose **Run test**.
+6. With 3 or more versions and examples, you can **Screen versions first**.
+   Every version runs on the first third of the examples, and only the
+   original and the better half go on. That saves calls, so more versions fit.
+   The comparison then uses only the examples after screening: the ones that
+   chose the survivors would flatter them.
+7. Set a spending limit. It is required, and the test stops when it is reached.
+   The form shows how many calls the test makes. Then choose **Run test**.
 
 Each version shows its pass count and a likely range. A version is called
 **clearly better** only when an exact paired test says so after correcting for

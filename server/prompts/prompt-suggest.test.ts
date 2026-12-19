@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggestPromptVersions } from "./prompt-suggest";
+import { suggestPromptVersions, wordSimilarity } from "./prompt-suggest";
 import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 
 const editor = (optimizedPrompt: string, extra: Partial<Awaited<ReturnType<PromptOptimizer>>> = {}): PromptOptimizer =>
@@ -8,7 +8,7 @@ const editor = (optimizedPrompt: string, extra: Partial<Awaited<ReturnType<Promp
 describe("prompt suggestions", () => {
   it("offers a rewrite and answer-only for exact checks, with the input kept last", async () => {
     const result = await suggestPromptVersions(
-      { prompt: "Capital of {{input}}", check: "exact", slots: 3 },
+      { prompt: "Capital of {{input}}", check: "exact", slots: 2 },
       { optimize: editor("Name the capital city of {{input}}.") },
     );
     expect(result.suggestions.map((s) => s.strategy)).toEqual(["rewrite", "answer-only"]);
@@ -38,7 +38,7 @@ describe("prompt suggestions", () => {
       [editor("x", { clarifyingQuestion: "Which country?" }), /needs more detail first\. Which country\?/],
       [editor("Capital of {{input}}"), /nothing to change/],
       [editor("Better prompt", { source: "baseline" }), /nothing to change/],
-      [editor("Name the capital city."), /lost the \{\{input\}\} placeholder/],
+      [editor("Name the capital of {{input}} or {{input}}."), /lost the \{\{input\}\} placeholder/],
     ];
     for (const [optimize, note] of cases) {
       const result = await suggestPromptVersions({ prompt: "Capital of {{input}}", check: "exact", slots: 3 }, { optimize });
@@ -56,6 +56,39 @@ describe("prompt suggestions", () => {
     const tight = await suggestPromptVersions({ prompt: "Solve {{input}}", check: "contains", slots: 1 }, { optimize: editor("Solve this: {{input}}") });
     expect(tight.suggestions.map((s) => s.strategy)).toEqual(["rewrite"]);
     expect(tight.notes.at(-1)).toMatch(/Only 1 version fit/);
+  });
+
+  it("edits the text before a trailing {{input}}, and puts the placeholder back", async () => {
+    const asked: string[] = [];
+    const optimize: PromptOptimizer = async (input) => {
+      asked.push(input.prompt);
+      return { optimizedPrompt: "Name the capital city of this country:", changes: ["Clearer."], clarifyingQuestion: null, source: "ollama", model: "q", notes: [] };
+    };
+    const result = await suggestPromptVersions({ prompt: "Capital of: {{input}}", check: "judge", slots: 1 }, { optimize });
+    expect(asked).toEqual(["Capital of:"]);
+    expect(result.suggestions[0]!.prompt).toBe("Name the capital city of this country:\n\n{{input}}");
+  });
+
+  it("fills spare room with different kinds of rewrite, drops near twins, and records the editor", async () => {
+    const styles: Array<string | undefined> = [];
+    const models: Array<string | undefined> = [];
+    const optimize: PromptOptimizer = async (input, _signal, options) => {
+      styles.push(input.style);
+      models.push(options?.model);
+      const text = { undefined: "Name the capital city of {{input}}.", concise: "Capital of {{input}}?", structured: "Task: name the capital city of {{input}}." }[String(input.style)]!;
+      return { optimizedPrompt: text, changes: ["Edited."], clarifyingQuestion: null, source: "ollama", model: options?.model ?? "qwen", notes: [] };
+    };
+    const result = await suggestPromptVersions(
+      { prompt: "Capital of {{input}}", check: "exact", slots: 4 }, { optimize, model: "llama3:8b", digest: "sha256:abc" });
+    expect(styles).toEqual([undefined, "concise", "structured"]);
+    expect(models).toEqual(["llama3:8b", "llama3:8b", "llama3:8b"]);
+    // The concise one is the original again, with a question mark: a near twin.
+    expect(result.suggestions.map((s) => s.label)).toEqual(["Rewritten for clarity", "Given structure", "Answer only"]);
+    expect(result.notes).toEqual(["No concise rewrite: it was almost the same as another version."]);
+    expect(result.suggestions[1]!.editor).toEqual({ model: "llama3:8b", digest: "sha256:abc", temperature: 0, seed: 0, style: "structured" });
+    expect(result.suggestions[2]!.editor).toBeUndefined();
+    expect(wordSimilarity("a b c", "a b c")).toBe(1);
+    expect(wordSimilarity("a b", "c d")).toBe(0);
   });
 
   describe("fixed from failures", () => {

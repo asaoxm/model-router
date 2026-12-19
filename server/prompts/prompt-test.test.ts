@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { describe, expect, it, vi } from "vitest";
-import { promptTestInputSchema, promptTestResultSchema } from "../../src/lib/api/schemas";
+import { LOCAL_PROMPT_TEST_LIMITS, halvingPlan, promptTestCalls, promptTestInputSchema, promptTestResultSchema } from "../../src/lib/api/schemas";
 import type { BenchExecutor, ExecResult } from "../bench/engine/engine";
 import { loadCatalogIndex } from "../catalog/load";
 import { errorResponseBody } from "../core/errors";
@@ -47,6 +47,42 @@ function executor(behave?: (content: string) => Partial<ExecResult>): BenchExecu
   return { execute };
 }
 
+describe("successive halving", () => {
+  it("screens every version on the first third, keeps the better half, and compares only on the rest", async () => {
+    const examples = Array.from({ length: 6 }, (_, index) => ({ input: `Country ${index}`, expected: `City ${index}` }));
+    const variants = ["Answer: {{input}}", "Reply: {{input}}", "Answer: nope {{input}}", "Reply now: {{input}}", "Answer: no {{input}}"];
+    const input = parse({ examples, variants, plan: "halving" });
+    expect(halvingPlan(5, 6)).toEqual({ screen: 2, survivors: 3 });
+    expect(promptTestCalls(input)).toBe(5 * 2 + 3 * 4);
+    const run = executor();
+    const result = await runPromptTest(input, free, run);
+    expect(run.execute).toHaveBeenCalledTimes(22);
+    // "Answer:" versions fail like the original; the two "Reply" versions go on.
+    expect(result.variants.map((variant) => variant.screening?.kept)).toEqual([true, true, false, true, false]);
+    expect(result.variants[1]).toMatchObject({ passes: 4, completed: 4, comparison: { wins: 4, losses: 0 } });
+    expect(result.variants[2]).toMatchObject({ completed: 0, comparison: null, screening: { passes: 0, completed: 2 } });
+    expect(result.items.filter((item) => item.excluded === "dropped")).toHaveLength(8);
+    expect(result.items.filter((item) => item.screening)).toHaveLength(10);
+    expect(result.summary).toMatch(/2 versions were dropped after screening on the first 2 examples; the comparison uses the other 4\./);
+    // Holm over two comparisons, not four.
+    expect(result.variants[1]!.comparison!.adjustedPValue).toBeCloseTo(0.25);
+  });
+
+  it("prices only the original and the costliest versions that could go on", () => {
+    const examples = Array.from({ length: 6 }, (_, index) => ({ input: `Country ${index}`, expected: `City ${index}` }));
+    const variants = ["a {{input}}", "b {{input}}", "c {{input}}", "d {{input}}", "e {{input}}"];
+    const halving = estimatePromptTestPico(parse({ examples, variants, plan: "halving" }), priced);
+    const all = estimatePromptTestPico(parse({ examples, variants }), priced);
+    expect(halving).toBeLessThan(all);
+    expect(halving).toBeGreaterThan(all * (22 / 30) * 0.95);
+  });
+
+  it("needs three versions and three examples", () => {
+    expect(promptTestInputSchema.safeParse({ ...parse(), plan: "halving" }).success).toBe(false);
+    expect(promptTestInputSchema.safeParse({ ...parse({ variants: ["a", "b", "c"] }), plan: "halving", examples: parse().examples.slice(0, 2) }).success).toBe(false);
+  });
+});
+
 describe("examples a version has seen or gives away", () => {
   it("are not run or scored for that version, and seen calls do not count toward the cap", async () => {
     const examples = Array.from({ length: 6 }, (_, index) => ({ input: `Country ${index}`, expected: `City ${index}` }));
@@ -86,7 +122,8 @@ describe("prompt variants", () => {
   it("validates the request at the boundary", () => {
     expect(promptTestInputSchema.safeParse({ ...parse(), budgetUsd: undefined }).success).toBe(false);
     expect(promptTestInputSchema.safeParse({ ...parse(), variants: ["only one"] }).success).toBe(false);
-    expect(promptTestInputSchema.safeParse({ ...parse(), variants: ["a", "b", "c"] }).success).toBe(false); // 30 calls
+    expect(promptTestInputSchema.safeParse({ ...parse(), variants: ["a", "b", "c"] }).success).toBe(true); // 30 calls: the API decides
+    expect(promptTestInputSchema.safeParse({ ...parse(), variants: Array.from({ length: 9 }, (_, i) => `v${i}`), examples: parse().examples.slice(0, 1) }).success).toBe(false);
     expect(promptTestInputSchema.safeParse({ ...parse(), check: "regex", examples: [{ input: "x", expected: "(" }] }).success).toBe(false);
   });
 
@@ -304,7 +341,30 @@ describe("prompt test API", () => {
     expect(result.notes[0]).toMatch(/local prompt editor/);
     expect(run.execute).not.toHaveBeenCalled();
     expect((await post({ prompt: " ", check: "exact", slots: 1 })).status).toBe(400);
-    expect((await post({ prompt: "x", check: "exact", slots: 4 })).status).toBe(400);
+    expect((await post({ prompt: "x", check: "exact", slots: 4 })).status).toBe(400); // the Worker's 4 versions
+    expect((await post({ prompt: "x", check: "exact", slots: 1, editorModel: "qwen9:400b" })).status).toBe(400);
+  });
+
+  it("enforces this gateway's limits, and reports them with the local editors", async () => {
+    // The Worker default: 3 versions × 10 examples = 30 calls is over 20.
+    const worker = await api(executor())({ ...body, variants: ["a {{input}}", "b {{input}}", "c {{input}}"], examples: parse().examples });
+    expect(worker.status).toBe(400);
+    expect(((await worker.json()) as { error: { message: string } }).error.message).toMatch(/needs 30 calls; this gateway allows 20.*local gateway/);
+
+    const app = new Hono();
+    app.route("/", createPromptTestApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set([endpoint.providerId]) },
+      executor: executor(), limits: LOCAL_PROMPT_TEST_LIMITS,
+      editors: { defaultModel: "qwen3.5:2b", list: async () => [{ model: "llama3:8b", digest: "abc" }, { model: "qwen3.5:2b", digest: "def" }] },
+    }));
+    const local = await app.request("/admin/api/prompts/test", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...body, variants: ["a {{input}}", "b {{input}}", "c {{input}}"], examples: parse().examples }),
+    });
+    expect(local.status).toBe(200);
+    expect(await (await app.request("/admin/api/prompts/limits")).json()).toEqual({
+      ...LOCAL_PROMPT_TEST_LIMITS, editors: [{ model: "llama3:8b", digest: "abc" }, { model: "qwen3.5:2b", digest: "def" }], defaultEditor: "qwen3.5:2b",
+    });
   });
 
   it("refuses unknown models and models with no ready provider", async () => {

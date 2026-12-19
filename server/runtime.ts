@@ -41,7 +41,8 @@ import { defaultPolicy, loadPolicy } from "./router/policy";
 import { ProfileIndex } from "./research/index";
 import { createRanker, parseRouterModel } from "./router/learned/ranker";
 import { MemoryEndpointStatsStore } from "./router/stats";
-import { createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./adapters/ollama-optimizer";
+import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./adapters/ollama-optimizer";
+import { LOCAL_PROMPT_TEST_LIMITS } from "../src/lib/api/schemas";
 
 const GATEWAY_VERSION = "0.1.0-server";
 
@@ -178,6 +179,9 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     routing,
     optimizePrompt: config.runtime === "local" ? localPromptOptimizer() : undefined,
     repairPrompt: config.runtime === "local" ? localPromptRepairer() : undefined,
+    promptEditors: config.runtime === "local" ? localEditorCatalog() : undefined,
+    // No subrequest limit on Node: larger tests. The Worker keeps the small default.
+    promptTestLimits: config.runtime === "local" ? LOCAL_PROMPT_TEST_LIMITS : undefined,
     promptTestExecutor: benchExecutor,
     pricing,
     inlineFinalize: config.runtime !== "worker",
@@ -208,6 +212,14 @@ function localPromptOptimizer() {
     return createOllamaPromptOptimizer({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL });
   } catch {
     console.warn("[prompt optimizer] PROMPT_OPTIMIZER_OLLAMA_URL must be a local loopback HTTP origin.");
+    return undefined;
+  }
+}
+
+function localEditorCatalog() {
+  try {
+    return createOllamaEditorCatalog({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL });
+  } catch {
     return undefined;
   }
 }

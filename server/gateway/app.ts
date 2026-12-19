@@ -17,10 +17,10 @@ import { createClaimsApi } from "./claims-api";
 import { createCatalogApi, type RoutingDeps } from "./catalog-api";
 import { createChatApi } from "./chat";
 import { createLabelsApi } from "./labels-api";
-import { createPromptTestApi } from "./prompt-test-api";
+import { createPromptTestApi, type PromptTestApiDeps } from "./prompt-test-api";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { defaultPolicy } from "../router/policy";
-import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
+import type { PromptEditorCatalog, PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import { createPromptOptimizationApi } from "./prompt-optimization-api";
 import { policySchema, settingsSchema, smartRoutingSchema, type GatewayStatus, type RequestLog } from "../../src/lib/api/schemas";
 
@@ -44,6 +44,9 @@ export interface AppDeps {
   optimizePrompt?: PromptOptimizer;
   /** Fixes a prompt from its failed answers; the local Ollama editor on Node. */
   repairPrompt?: PromptRepairer;
+  /** Local editor models, and the larger local test limits; absent on the Worker. */
+  promptEditors?: PromptEditorCatalog;
+  promptTestLimits?: PromptTestApiDeps["limits"];
   /** Runs prompt-variant tests on one pinned model. The runtime passes its bench executor. */
   promptTestExecutor?: BenchExecutor;
   baseUrl?: string;
@@ -264,6 +267,8 @@ export function createApp(deps: AppDeps): Hono {
     routing,
     ...(deps.optimizePrompt ? { optimize: deps.optimizePrompt } : {}),
     ...(deps.repairPrompt ? { repair: deps.repairPrompt } : {}),
+    ...(deps.promptEditors ? { editors: deps.promptEditors } : {}),
+    ...(deps.promptTestLimits ? { limits: deps.promptTestLimits } : {}),
     ...(deps.promptTestExecutor ? { executor: deps.promptTestExecutor } : {}),
   }));
 
