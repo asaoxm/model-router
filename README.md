@@ -1,14 +1,16 @@
 # ModelRouter
 
-ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,711 canonical models across 201 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. You can browse the catalog and explain a route without any provider API key.
+ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,711 canonical models across 201 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Live demo: <https://router.000577.xyz>.
+
+You can browse the catalog and explain a route without any provider API key.
 
 ## New computer quick start
 
 Use Windows with PowerShell 7. Node.js 22 LTS or newer and pnpm are required. WSL2 with Ubuntu and Ollama are optional, only for local model inference and prompt optimization.
 
 ```powershell
-git clone <your-repository-url> modelrouter
-Set-Location modelrouter
+git clone https://github.com/asaoxm/model-router.git
+Set-Location model-router
 corepack enable
 pnpm install --frozen-lockfile
 Copy-Item .env.example .env.local
