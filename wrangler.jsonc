@@ -10,6 +10,8 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // The test deployment; there is no production (decision 0036).
+  "routes": [{ "pattern": "staging.router.000577.xyz", "custom_domain": true }],
   "observability": {
     "enabled": true
   },
@@ -27,7 +29,7 @@
     "ALLOW_SEARCH_INDEXING": "false",
     "NEXT_PUBLIC_USE_MOCKS": "false",
     "MODELROUTER_RUNTIME": "worker",
-    "ENVIRONMENT": "production",
+    "ENVIRONMENT": "staging",
     "DEMO_MODE": "true",
     "ALLOW_DEMO_IN_PROD": "true",
     "DEMO_EMAIL": "demo@modelrouter.local",

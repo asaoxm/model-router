@@ -31,3 +31,14 @@ Prompt tests already used a tighter bound (decision 0025).
 - The hold is still an upper bound, so the hard cap is unchanged. Settlement
   still uses the provider's reported usage. The estimate is unchanged.
 - Long-context pricing still applies when the window is above its threshold.
+
+## Live check (2026-12-19)
+
+On the Cloudflare test deployment (staging.router.000577.xyz, Workers + D1),
+a 3-task benchmark on `google/gemini-3.5-flash-lite` (1,048,576-token window,
+$0.30 per million prompt tokens) ran with a $0.02 limit, provider pinned. All
+3 items completed with score 1 on `google:gemini-3.5-flash-lite`, recorded
+spend $0.0000291, not stopped at the limit. The old whole-window hold was about
+$0.31 per call, so every item would have stopped with `budget_exhausted`.
+`google/gemini-2.5-flash` could not be used: the catalog marks all its
+endpoints deprecated, so the router does not offer it.
