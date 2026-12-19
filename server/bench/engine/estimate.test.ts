@@ -70,4 +70,19 @@ describe("run estimate", () => {
     expect(result.judgeCostPico).toBe(0);
     expect(result.costPico).toBe(80);
   });
+
+  it("prices a pinned candidate at its provider, not at the model's cheapest endpoint", () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const lookup = (modelId: string, providerId?: string) => {
+      seen.push([modelId, providerId]);
+      return providerId === "groq" ? { promptPico: 5, completionPico: 5 } : { promptPico: 0, completionPico: 0 };
+    };
+    const candidates = [{ kind: "model" as const, modelId: "openai/gpt-oss-20b", providerId: "groq" }];
+    const pinned = estimateRun({ tasks, config: config({ candidates }), pricing: lookup, tokenEstimate: () => 10 });
+    // 2 tasks x (10 prompt + 10 max output) x 5 pico.
+    expect(pinned.costPico).toBe(200);
+    const unpinned = estimateRun({ tasks, config: config({ candidates, pinProvider: false }), pricing: lookup, tokenEstimate: () => 10 });
+    expect(unpinned.costPico).toBe(0);
+    expect(seen).toEqual([["openai/gpt-oss-20b", "groq"], ["openai/gpt-oss-20b", undefined]]);
+  });
 });

@@ -6,7 +6,7 @@ import { driftReport, reservedToday, type DriftReport, type DriftSchedule } from
 import type { DriftRunner } from "../bench/drift-runner";
 import type { Clock } from "../core/clock";
 import { GatewayError } from "../core/errors";
-import { picoFromUsd, usdFromPico, type TokenPricing } from "../core/money";
+import { picoFromUsd, usdFromPico, type PriceLookup, type TokenPricing } from "../core/money";
 
 type Store = Pick<BenchStore, "getRun" | "listRunItems" | "listTasks" | "saveDriftSchedule" | "listDriftSchedules" | "deleteDriftSchedule" | "listDriftRuns">;
 
@@ -16,7 +16,7 @@ export interface DriftApiDeps {
   probes: { enabled: boolean; dailyBudgetUsd: number; includePaid: boolean };
   /** Present only on the local gateway. */
   runner?: DriftRunner;
-  pricing?: (modelId: string) => TokenPricing | null;
+  pricing?: PriceLookup;
 }
 
 const LOCAL_ONLY = "Scheduled re-runs run on the local gateway. Start it with pnpm dev:local, or reach it through a tunnel.";
@@ -26,7 +26,7 @@ const PROBES_OFF = "Scheduled re-runs are probes and are off. Set PROBE_ENABLED=
 function paidCandidates(run: BenchRun, pricing: DriftApiDeps["pricing"]): string[] {
   return run.config.candidates.flatMap((candidate) => {
     if (candidate.kind !== "model") return [candidate.routerId];
-    const price = pricing?.(candidate.modelId);
+    const price = pricing?.(candidate.modelId, run.config.pinProvider ? candidate.providerId : undefined);
     const free = price && price.promptPico === 0 && price.completionPico === 0 && !price.requestPico;
     return free ? [] : [candidate.modelId];
   });

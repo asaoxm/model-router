@@ -12,7 +12,7 @@ import { estimateRun } from "../bench/engine/estimate";
 import { compareCandidates } from "../bench/compare";
 import { HF_MAX_SAMPLE, HF_REGISTRY, registryEntry, sampleHuggingFace, type FetchLike } from "../bench/sources/huggingface";
 import { parseUpload, UPLOAD_LIMITS } from "../bench/sources/parse";
-import type { TokenPricing } from "../core/money";
+import type { PriceLookup, TokenPricing } from "../core/money";
 import type { CatalogIndex } from "../catalog/index";
 import { isRubricId } from "../bench/scorers/judge";
 
@@ -23,7 +23,7 @@ export interface BenchApiDeps {
   hfToken?: string | null;
   fetchImpl?: FetchLike;
   /** Catalog price lookup, so the estimate is honest about what it knows. */
-  pricing?: (modelId: string) => TokenPricing | null;
+  pricing?: PriceLookup;
   /** Catalog and key state, used to refuse runs that cannot possibly work. */
   catalog?: CatalogIndex | null;
   configuredProviders?: ReadonlySet<string>;

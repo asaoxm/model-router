@@ -1,5 +1,5 @@
 import type { Clock } from "../../core/clock";
-import { picoFromUsd, type TokenPricing } from "../../core/money";
+import { picoFromUsd, type PriceLookup, type TokenPricing } from "../../core/money";
 import { hashValue } from "../../core/rng";
 import { GatewayError } from "../../core/errors";
 import { buildRunSummary, type RunSummary } from "../stats/summary";
@@ -353,7 +353,7 @@ export class BenchEngine {
     return clone;
   }
 
-  async estimate(runId: string, pricing: (modelId: string) => TokenPricing | null): Promise<{
+  async estimate(runId: string, pricing: PriceLookup): Promise<{
     tasks: number;
     items: number;
     estimatedUsd: number;

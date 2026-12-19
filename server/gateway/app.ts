@@ -8,7 +8,7 @@ import type { Clock } from "../core/clock";
 import type { Config } from "../config/config";
 import type { BenchStore } from "../bench/core/storage";
 import type { BenchEngine, EngineVersions } from "../bench/engine/engine";
-import type { TokenPricing } from "../core/money";
+import type { PriceLookup, TokenPricing } from "../core/money";
 import type { AdminStore } from "./admin-store";
 import { createAuthRoutes, type AuthDeps } from "../auth/routes";
 import { AuthError } from "../auth/tokens";
@@ -53,7 +53,7 @@ export interface AppDeps {
   /** Runs prompt-variant tests on one pinned model. The runtime passes its bench executor. */
   promptTestExecutor?: BenchExecutor;
   baseUrl?: string;
-  pricing?: (modelId: string) => TokenPricing | null;
+  pricing?: PriceLookup;
   /** Scheduled drift re-runs; the local gateway only (decision 0035). */
   driftRunner?: DriftRunner;
   fetchImpl?: BenchApiDeps["fetchImpl"];

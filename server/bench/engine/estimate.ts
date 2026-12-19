@@ -1,4 +1,4 @@
-import { picoFromUsd, type TokenPricing } from "../../core/money";
+import { picoFromUsd, type PriceLookup, type TokenPricing } from "../../core/money";
 import type { BenchTask, RunConfig } from "../core/schemas";
 import { sampleTasks } from "../core/factory";
 
@@ -29,7 +29,7 @@ export interface Estimate {
 export function estimateRun(input: {
   tasks: readonly BenchTask[];
   config: RunConfig;
-  pricing: (modelId: string) => TokenPricing | null;
+  pricing: PriceLookup;
   tokenEstimate: (messages: BenchTask["messages"]) => number;
   judgePricing?: TokenPricing | null;
   tokensPerSecond?: number;
@@ -50,7 +50,8 @@ export function estimateRun(input: {
       breakdown.push({ candidateKey: `router:${candidate.routerId}`, items: tasksPerCandidate, costPico: 0, priced: false });
       continue;
     }
-    const pricing = input.pricing(candidate.modelId);
+    // A pinned candidate is served only by its provider, so price that endpoint.
+    const pricing = input.pricing(candidate.modelId, input.config.pinProvider ? candidate.providerId : undefined);
     if (!pricing) {
       unpriced.push(candidate.modelId);
       items += tasksPerCandidate;

@@ -28,6 +28,12 @@ export function picoPerTokenFromPerMTok(usdPerMTok: number): number {
   return Math.round(usdPerMTok * PICO_PER_MTOK);
 }
 
+/**
+ * Catalog price for a model. With a provider, the price of that provider's
+ * endpoint (a pinned candidate is served there); without one, the cheapest.
+ */
+export type PriceLookup = (modelId: string, providerId?: string) => TokenPricing | null;
+
 export interface TokenPricing {
   promptPico: number;
   completionPico: number;

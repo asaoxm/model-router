@@ -25,4 +25,14 @@ On the Cloudflare test deployment, a 3-task benchmark on
 `openai/gpt-oss-20b`, pinned to Groq with a $0.01 limit, completed 3 of 3,
 all served by `groq:openai/gpt-oss-20b`. The pre-run estimate showed $0: it
 prices a model at its cheapest endpoint and ignores the pinned provider. The
-hard cap is unaffected. This is recorded as a follow-up.
+hard cap is unaffected.
+
+## Follow-up: pinned estimates (fixed)
+
+`PriceLookup` now takes an optional provider. The run estimate prices a
+pinned candidate at that provider's endpoint (`pinnedEndpoint`: its cheapest
+active endpoint for the model, else any of its endpoints), as the executor
+serves it. The drift free-model check does the same, so a run pinned to a
+paid provider is no longer called free because another provider offers the
+model at $0. Live, the same Groq-pinned dry run now estimates $0.00057, up
+from $0. The real run recorded $0.00008.

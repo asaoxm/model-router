@@ -28,7 +28,8 @@ import { assertTokenConfig, type TokenConfig } from "./auth/tokens";
 import { assertDemoStartupSafe, readDemoStatus, type DemoStatus } from "./auth/demo";
 import { hashPassword, MIN_ACCEPTED_ITERATIONS, MIN_WORKER_ITERATIONS } from "./auth/password";
 import type { RoutingDeps } from "./gateway/catalog-api";
-import type { TokenPricing } from "./core/money";
+import type { PriceLookup, TokenPricing } from "./core/money";
+import { pinnedEndpoint } from "./catalog/pinned";
 import { MemoryBenchStore } from "./bench/core/memory";
 import type { ClaimOptions, ItemFilter, ItemResult, BenchStore } from "./bench/core/storage";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask } from "./bench/core/schemas";
@@ -144,8 +145,10 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     pairwiseJudge: createPairwiseJudge({ clock, execute: judgeExecute }),
   });
 
-  const pricing = (modelId: string): TokenPricing | null => {
-    const endpoint = routing.catalog?.cheapestEndpoint(modelId);
+  const pricing: PriceLookup = (modelId, providerId) => {
+    const endpoint = providerId
+      ? pinnedEndpoint(routing.catalog?.getEndpoints(modelId) ?? [], providerId)
+      : routing.catalog?.cheapestEndpoint(modelId);
     return endpoint
       ? {
           promptPico: endpoint.pricing.promptPico,

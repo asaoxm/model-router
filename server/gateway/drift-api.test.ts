@@ -14,6 +14,11 @@ const items = (pass: boolean) => tasks.map((task) =>
 const run = (id: string, modelId = "ollama/qwen"): BenchRun =>
   ({ id, suiteId: "s", status: "completed", config: { candidates: [{ kind: "model", modelId }] } }) as unknown as BenchRun;
 const runs = new Map([["src", run("src")], ["next", run("next")], ["paid", run("paid", "openai/gpt")]]);
+const pinnedPaid = {
+  ...run("pinned-paid", "openai/gpt-oss-20b"),
+  config: { pinProvider: true, candidates: [{ kind: "model", modelId: "openai/gpt-oss-20b", providerId: "groq" }] },
+} as unknown as BenchRun;
+runs.set("pinned-paid", pinnedPaid);
 
 function mount(overrides: Partial<DriftApiDeps> = {}) {
   const store = Object.assign(new MemoryBenchStore(), {
@@ -28,7 +33,11 @@ function mount(overrides: Partial<DriftApiDeps> = {}) {
     clock: { now: () => 1_000 },
     probes: { enabled: true, dailyBudgetUsd: 0.1, includePaid: false },
     runner,
-    pricing: (modelId) => (modelId.startsWith("ollama/") ? { promptPico: 0, completionPico: 0 } : { promptPico: 5, completionPico: 5 }),
+    // gpt-oss-20b is free at some provider but not at Groq.
+    pricing: (modelId, providerId) =>
+      modelId.startsWith("ollama/") || (modelId === "openai/gpt-oss-20b" && providerId !== "groq")
+        ? { promptPico: 0, completionPico: 0 }
+        : { promptPico: 5, completionPico: 5 },
     ...overrides,
   }));
   app.onError((error, c) => {
@@ -57,6 +66,8 @@ describe("drift API", () => {
     const paid = await send("POST", "/admin/api/bench/drift", { sourceRunId: "paid", everyHours: 24, budgetUsd: 0.01 });
     expect(paid.status).toBe(400);
     expect(JSON.stringify(await paid.json())).toContain("openai/gpt may cost money");
+    // Pinned to a paid provider: not free just because another provider is.
+    expect((await send("POST", "/admin/api/bench/drift", { sourceRunId: "pinned-paid", everyHours: 24, budgetUsd: 0.01 })).status).toBe(400);
     expect((await mount({ probes: { enabled: true, dailyBudgetUsd: 1, includePaid: true } }).send("POST", "/admin/api/bench/drift", { sourceRunId: "paid", everyHours: 24, budgetUsd: 0.01 })).status).toBe(201);
   });
 
