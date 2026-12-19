@@ -1,0 +1,40 @@
+name: prompt-check
+
+# Runs every prompt-checks/*.json against a gateway that can reach a model and
+# fails when a prompt drops below its floor or is clearly worse than its baseline.
+# GitHub's hosted runners have no model, so this runs only when started by hand:
+#   - on a self-hosted runner next to the local gateway (the default URL), or
+#   - against a gateway reached through a tunnel (set the gateway_url input).
+# Each check spends at most its own budgetUsd. See docs/decisions/0035.
+
+on:
+  workflow_dispatch:
+    inputs:
+      gateway_url:
+        description: Gateway to test against
+        default: http://127.0.0.1:8787
+        required: true
+      runner:
+        description: Runner label (self-hosted next to the gateway, or ubuntu-latest with a tunnel URL)
+        default: self-hosted
+        required: true
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prompt checks
+        run: pnpm prompt:check
+        env:
+          GATEWAY_URL: ${{ inputs.gateway_url }}
+          # Optional: only needed when the gateway requires an admin token.
+          ADMIN_TOKEN: ${{ secrets.MODELROUTER_ADMIN_TOKEN }}

@@ -37,6 +37,15 @@ for (const mode of MODES) {
         // Wait for the mock gateway so axe scans the loaded layout, not skeletons.
         await page.waitForLoadState("networkidle");
         await expect(page.locator("html")).toHaveClass(mode === "dark" ? /dark/ : /^(?!.*dark).*$/);
+        // Entry fades blend a button with its background while they run; scan the settled page.
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+              .map((animation) => animation.finished.catch(() => undefined)),
+          ),
+        );
 
         const results = await new AxeBuilder({ page })
           // Icon ligatures (`home`, `delete`) are glyphs, not visible words. Axe
