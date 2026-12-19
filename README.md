@@ -1,6 +1,6 @@
 # ModelRouter
 
-ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,711 canonical models across 201 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
+ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,711 canonical models across 202 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
 
 You can browse the catalog and explain a route without any provider API key.
 
@@ -147,7 +147,7 @@ npm run catalog:sync      # models.dev -> catalog/snapshot.json + report.md
 npm run catalog:verify    # re-validate the committed snapshot
 ```
 
-The committed snapshot has **201 providers, 1,711 canonical models and 7,310 endpoints**, from
+The committed snapshot has **202 providers, 1,711 canonical models and 7,317 endpoints**, from
 [models.dev](https://models.dev) (MIT; attribution is stored in the snapshot). Prices are integer
 pico-USD per token. Providers whose API needs SigV4, OAuth or an account-specific host are skipped,
 because a base URL derived from a request would be an SSRF risk. Local providers (LM Studio,

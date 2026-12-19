@@ -61,6 +61,8 @@ const KNOWN: Record<string, { baseUrl: string; kind: Provider["kind"]; scheme: P
   togetherai: { baseUrl: "https://api.together.xyz/v1", kind: "openai-compatible", scheme: "bearer" },
   deepinfra: { baseUrl: "https://api.deepinfra.com/v1/openai", kind: "openai-compatible", scheme: "bearer" },
   vercel: { baseUrl: "https://ai-gateway.vercel.sh/v1", kind: "openai-compatible", scheme: "bearer" },
+  // Groq documents an OpenAI-compatible API: https://console.groq.com/docs/openai
+  groq: { baseUrl: "https://api.groq.com/openai/v1", kind: "openai-compatible", scheme: "bearer" },
 };
 
 /**

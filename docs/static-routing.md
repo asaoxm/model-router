@@ -26,8 +26,8 @@ The checked-in catalog snapshot currently contains:
 | Catalog artifact | Count | Meaning |
 | --- | ---: | --- |
 | `catalog/snapshot.json` | 1,711 canonical models | Distinct model identities used by routing |
-| `catalog/snapshot.json` | 201 providers | Provider records |
-| `catalog/snapshot.json` | 7,310 endpoints | Provider-specific offers with their own price, context, and capabilities |
+| `catalog/snapshot.json` | 202 providers | Provider records |
+| `catalog/snapshot.json` | 7,317 endpoints | Provider-specific offers with their own price, context, and capabilities |
 | `catalog/research/models.jsonl` | 999 chat-capable models | Research overlays with provenance and capability profiles |
 
 The catalog and research overlay are different datasets. A model can be routable from the catalog without a research profile. Conversely, research facts are not enough to execute an API request until a provider endpoint and credentials or local runtime are available.
