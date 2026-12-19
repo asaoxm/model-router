@@ -10,7 +10,7 @@ import { picoPerTokenFromPerMTok } from "../core/money";
 import { defaultPolicy } from "../router/policy";
 import { createPromptTestApi } from "../gateway/prompt-test-api";
 import {
-  JUDGE_MAX_TOKENS, estimatePromptTestPico, minimumBudgetPico, promptTokenBound, recommendedVariant, renderVariant, runPromptTest,
+  JUDGE_MAX_TOKENS, estimatePromptTestPico, minimumBudgetPico, moreExamplesNeeded, promptTokenBound, recommendedVariant, renderVariant, runPromptTest,
   worstCaseCallPico,
   type PromptTestEndpoint,
 } from "./prompt-test";
@@ -46,6 +46,25 @@ function executor(behave?: (content: string) => Partial<ExecResult>): BenchExecu
   });
   return { execute };
 }
+
+describe("moreExamplesNeeded", () => {
+  it("matches the exact test: 5 to 0 needs one more example, two comparisons need two", () => {
+    expect(moreExamplesNeeded(5, 0, 5, 1)).toBe(1);
+    expect(moreExamplesNeeded(5, 0, 5, 2)).toBe(2);
+    // Half the examples differ, 3 to 1: at that rate it takes many more.
+    expect(moreExamplesNeeded(3, 1, 8, 1)).toBeGreaterThan(20);
+    expect(moreExamplesNeeded(1, 1, 4, 1)).toBeNull();
+    expect(moreExamplesNeeded(0, 2, 4, 1)).toBeNull();
+    expect(moreExamplesNeeded(51, 49, 100, 1)).toBeNull();
+  });
+
+  it("is said in the summary when a better version is not yet clear", async () => {
+    const examples = Array.from({ length: 4 }, (_, index) => ({ input: `Country ${index}`, expected: `City ${index}` }));
+    const result = await runPromptTest(parse({ examples }), free, executor());
+    expect(result.variants[1]!.comparison).toMatchObject({ wins: 4, losses: 0, verdict: "no-clear-difference", moreExamplesNeeded: 2 });
+    expect(result.summary).toMatch(/About 2 more examples like these would show a difference this size clearly\./);
+  });
+});
 
 describe("successive halving", () => {
   it("screens every version on the first third, keeps the better half, and compares only on the rest", async () => {

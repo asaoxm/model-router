@@ -301,14 +301,16 @@ export async function runPromptTest(
     if (variant === 0 || !kept.includes(variant)) return null;
     let wins = 0;
     let losses = 0;
+    let paired = 0;
     for (const [example] of input.examples.entries()) {
       const base = outcome(0, example);
       const other = outcome(variant, example);
       if (base === null || other === null) continue;
+      paired++;
       if (other && !base) wins++;
       if (base && !other) losses++;
     }
-    return { wins, losses, pValue: mcnemarExact(losses, wins) };
+    return { wins, losses, paired, pValue: mcnemarExact(losses, wins) };
   });
   const adjusted = holm(pairs.flatMap((pair) => (pair ? [pair.pValue] : [])));
 
@@ -325,9 +327,11 @@ export async function runPromptTest(
     let comparison: PromptTestResult["variants"][number]["comparison"] = null;
     if (pair) {
       const adjustedPValue = adjusted[adjustedIndex++] ?? 1;
+      const verdict = adjustedPValue < 0.05 ? (pair.wins > pair.losses ? "clearly-better" : "clearly-worse") : "no-clear-difference";
       comparison = {
-        ...pair, adjustedPValue,
-        verdict: adjustedPValue < 0.05 ? (pair.wins > pair.losses ? "clearly-better" : "clearly-worse") : "no-clear-difference",
+        wins: pair.wins, losses: pair.losses, pValue: pair.pValue, adjustedPValue, verdict,
+        ...(verdict === "no-clear-difference" && pair.wins > pair.losses
+          ? { moreExamplesNeeded: moreExamplesNeeded(pair.wins, pair.losses, pair.paired, adjusted.length) } : {}),
       };
     }
     return {
@@ -359,11 +363,34 @@ export async function runPromptTest(
   };
 }
 
+/**
+ * About how many more paired examples, at the observed rates, a better version
+ * needs before the difference is clear: exact McNemar under 0.05 after the
+ * worst-case Holm factor. Null when it is not better, or needs over `max` more.
+ */
+export function moreExamplesNeeded(wins: number, losses: number, pairs: number, comparisons: number, max = 1_000): number | null {
+  if (wins <= losses || pairs === 0) return null;
+  const discordant = (wins + losses) / pairs;
+  const share = wins / (wins + losses);
+  for (let total = pairs + 1; total <= pairs + max; total++) {
+    const changed = Math.round(total * discordant);
+    const won = Math.round(changed * share);
+    if (changed > 0 && mcnemarExact(changed - won, won) * Math.max(1, comparisons) < 0.05) return total - pairs;
+  }
+  return null;
+}
+
 /** The highest-passing clearly-better variant, or null: only then is a switch worth recommending. */
 export function recommendedVariant(variants: PromptTestResult["variants"]): number | null {
   const better = variants.filter((variant) => variant.comparison?.verdict === "clearly-better" && variant.completed > 0);
   better.sort((a, b) => b.passes / b.completed - a.passes / a.completed || a.costUsd - b.costUsd || a.index - b.index);
   return better[0]?.index ?? null;
+}
+
+function moreText(more: number | null | undefined): string {
+  if (more === undefined) return "Add examples to tell them apart.";
+  if (more === null) return "The difference is too small to show clearly with any practical number of examples.";
+  return `About ${more} more example${more === 1 ? "" : "s"} like these would show a difference this size clearly.`;
 }
 
 /** Template text only. "Clearly" needs a Holm-adjusted exact McNemar p-value under 0.05. */
@@ -379,6 +406,6 @@ function summarize(variants: PromptTestResult["variants"], stopped: boolean): st
     ? " No variant did better than the original."
     : best.comparison.verdict === "clearly-better"
       ? ` Variant ${best.index + 1} passed ${describe(best)} and is clearly better.`
-      : ` Variant ${best.index + 1} passed ${describe(best)}, but with these examples there is no clear difference. Add examples to tell them apart.`;
+      : ` Variant ${best.index + 1} passed ${describe(best)}, but with these examples there is no clear difference. ${moreText(best.comparison.moreExamplesNeeded)}`;
   return lead + verdict + (stopped ? " The run stopped at the spending limit." : "");
 }

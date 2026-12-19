@@ -389,6 +389,11 @@ export const promptTestResultSchema = z.object({
       pValue: z.number(),
       adjustedPValue: z.number(),
       verdict: z.enum(["clearly-better", "clearly-worse", "no-clear-difference"]),
+      /**
+       * When better but not clearly: about how many more examples, at the same
+       * rates, would make the difference clear. Null when more than 1,000.
+       */
+      moreExamplesNeeded: z.number().nullable().optional(),
     }).nullable(),
   })),
   items: z.array(z.object({

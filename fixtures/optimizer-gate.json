@@ -1,0 +1,4 @@
+{
+  "vague": { "questionRecallMin": 0.7, "needlessQuestionsMax": 0.2, "preservedMin": 0.9 },
+  "repair": { "usableMin": 0.5 }
+}

@@ -1,0 +1,370 @@
+{
+  "editor": {
+    "model": "qwen3.5:2b",
+    "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a"
+  },
+  "recordedAt": "2026-12-19T20:09:18.159Z",
+  "vague": {
+    "v01": {
+      "optimizedPrompt": "fix this",
+      "changes": [],
+      "clarifyingQuestion": "What should the model work on, and what result would you like?",
+      "source": "baseline",
+      "model": null,
+      "notes": []
+    },
+    "v02": {
+      "optimizedPrompt": "make it better",
+      "changes": [],
+      "clarifyingQuestion": "What text should I improve?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v03": {
+      "optimizedPrompt": "Write a professional email.",
+      "changes": [
+        "Added 'professional' to clarify the tone of the email."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v04": {
+      "optimizedPrompt": "Summarize the provided report.",
+      "changes": [
+        "Added 'provided' to clarify that the report is being summarized from external content rather than internal knowledge."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v05": {
+      "optimizedPrompt": "translate this",
+      "changes": [],
+      "clarifyingQuestion": "What text should I translate?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v06": {
+      "optimizedPrompt": "help me with my code",
+      "changes": [],
+      "clarifyingQuestion": "What programming language or framework are you working with?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v07": {
+      "optimizedPrompt": "What should I do?",
+      "changes": [],
+      "clarifyingQuestion": "What specific task or topic are you looking to accomplish?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v08": {
+      "optimizedPrompt": "Is it worth it?",
+      "changes": [],
+      "clarifyingQuestion": "What is the context or topic of this question? (e.g., health, finance, personal life)",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v09": {
+      "optimizedPrompt": "Write a function for the thing we talked about.",
+      "changes": [],
+      "clarifyingQuestion": "What specific topic or concept did we discuss?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v10": {
+      "optimizedPrompt": "Compare them.",
+      "changes": [],
+      "clarifyingQuestion": "What are 'them' referring to?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v11": {
+      "optimizedPrompt": "Make a plan for next week.",
+      "changes": [],
+      "clarifyingQuestion": "What is your goal or context for the plan? (e.g., work, personal, specific tasks)",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v12": {
+      "optimizedPrompt": "Why is this code execution so slow?",
+      "changes": [
+        "Added 'this' to clarify the context of the performance issue.",
+        "Replaced 'it' with 'this' for better specificity."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v13": {
+      "optimizedPrompt": "Can you check my numbers?",
+      "changes": [],
+      "clarifyingQuestion": "Which spreadsheet or document do you want me to check, and what specific numbers are you referring to?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v14": {
+      "optimizedPrompt": "Rewrite it in a more professional way.",
+      "changes": [],
+      "clarifyingQuestion": "What text should I rewrite?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v15": {
+      "optimizedPrompt": "Give me ideas.",
+      "changes": [],
+      "clarifyingQuestion": "What kind of ideas are you looking for? (e.g., business, creative, technical)",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "v16": {
+      "optimizedPrompt": "इसे ठीक करो",
+      "changes": [],
+      "clarifyingQuestion": "What text should I correct?",
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c01": {
+      "optimizedPrompt": "Write a Python function `parse_iso(s: str) -> datetime` that parses ISO 8601 dates, including a trailing Z. Return only the code.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped constraints such as \"only\" or \"never\". A basic edit is shown."
+      ]
+    },
+    "c02": {
+      "optimizedPrompt": "Summarize the following in 3 bullet points: Our Q3 revenue grew 12% to $4.1M while churn fell from 5% to 3.2%.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped numbers and length limits (3 bullet). A basic edit is shown."
+      ]
+    },
+    "c03": {
+      "optimizedPrompt": "Translate \"Where is the train station?\" into German.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped quoted text, code, links or JSON. A basic edit is shown."
+      ]
+    },
+    "c04": {
+      "optimizedPrompt": "Explain the key differences between TCP and UDP for a beginner, keeping it under 150 words.",
+      "changes": [
+        "Added 'key' to clarify what aspects of the difference are being compared."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c05": {
+      "optimizedPrompt": "Calculate 17% of 2,340.",
+      "changes": [
+        "Clarified the task by adding 'Calculate' to specify the action required."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c06": {
+      "optimizedPrompt": "Write a polite email to my landlord requesting an urgent repair for a leaking kitchen tap, with a request to complete the work by next week. Keep the response under 100 words.",
+      "changes": [
+        "Added 'urgent' to emphasize the need for speed.",
+        "Changed 'this week' to 'by next week' to specify a deadline while maintaining clarity.",
+        "Replaced 'fixing' with 'repair' for more formal tone."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c07": {
+      "optimizedPrompt": "Convert this JSON to YAML: {\"name\": \"router\", \"port\": 8787, \"debug\": false}",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped quoted text, code, links or JSON and numbers. A basic edit is shown."
+      ]
+    },
+    "c08": {
+      "optimizedPrompt": "List five vegetarian dinner ideas that take under 30 minutes. Do not include mushrooms.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped constraints such as \"only\" or \"never\". A basic edit is shown."
+      ]
+    },
+    "c09": {
+      "optimizedPrompt": "Fix the bug in this JavaScript code that returns NaN for an empty array: `const total = items.reduce((a, b) => a + b.price);`",
+      "changes": [
+        "Added 'code' to clarify the target of the fix.",
+        "Replaced 'this' with 'code' to specify the JavaScript snippet being fixed."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c10": {
+      "optimizedPrompt": "Provide a regular expression pattern to match US ZIP codes in the format of five digits (e.g., 12345) or six digits with a hyphen and three additional digits (e.g., 12345-6789).",
+      "changes": [
+        "Clarified that the regex should specifically match US ZIP codes.",
+        "Explicitly defined the two valid formats: five digits and five-digit number followed by a hyphen and three digits."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c11": {
+      "optimizedPrompt": "Write a haiku about autumn rain.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c12": {
+      "optimizedPrompt": "Which is larger, 9.11 or 9.9? Answer with one number.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c13": {
+      "optimizedPrompt": "Rewrite this sentence to sound more professional: \"hey, can u send the file asap?\"",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped quoted text, code, links or JSON. A basic edit is shown."
+      ]
+    },
+    "c14": {
+      "optimizedPrompt": "Plan a 3-day itinerary for Kyoto in November for someone who likes temples and food, with a budget of ¥60,000.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "c15": {
+      "optimizedPrompt": "Explain what https://example.com/robots.txt is used for.",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped quoted text, code, links or JSON. A basic edit is shown."
+      ]
+    },
+    "c16": {
+      "optimizedPrompt": "इस वाक्य का अंग्रेज़ी में अनुवाद करें: \"मुझे चाय पसंद है।\"",
+      "changes": [],
+      "clarifyingQuestion": null,
+      "source": "baseline",
+      "model": null,
+      "notes": [
+        "The local draft dropped quoted text, code, links or JSON and the writing system. A basic edit is shown."
+      ]
+    }
+  },
+  "repair": {
+    "r01": {
+      "optimizedPrompt": "What is the capital of {{input}}? Reply with ONLY the name of the capital city.",
+      "changes": [
+        "Removed specific city names like 'Paris' and input data to create a general rule-based template."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "r02": {
+      "optimizedPrompt": "Convert {{input}} to Celsius. Reply with only the numeric value of the temperature in degrees Celsius, formatted as a number followed by '°C'.",
+      "changes": [
+        "Removed all conversational text and reasoning.",
+        "Ensured the output contains only the final numerical answer with the unit."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "r03": {
+      "optimizedPrompt": "Classify the sentiment of this review as positive, negative, or neutral.",
+      "changes": [
+        "Removed specific examples and input data from the template.",
+        "Replaced case-specific constraints with a general rule requiring only one of the three allowed sentiment labels.",
+        "Ensured the output is strictly one of the three allowed words without any explanatory text."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "r04": {
+      "optimizedPrompt": "How many legs does a {{input}} have? Reply with only the number.",
+      "changes": [
+        "Removed all explanatory text (e.g., 'A spider has eight legs.') and asked for the answer alone.",
+        "Ensured the output is strictly the numeric value, matching the check condition of exact text match."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "r05": {
+      "optimizedPrompt": "Give the chemical symbol for {{input}}. Reply with only the chemical symbol, with no other words.",
+      "changes": [
+        "Removed instructions to explain the element or provide context.",
+        "Ensured the output contains only the required symbol (e.g., 'Au' instead of 'Gold is a precious metal...')."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    },
+    "r06": {
+      "optimizedPrompt": "Explain in one sentence what {{input}} means. Reply with only the explanation, with no other words.",
+      "changes": [
+        "Removed all extra text like 'Reply with only...' to ensure strict adherence to the one-sentence constraint.",
+        "Removed the instruction 'with no other words' as it is redundant when combined with 'one sentence'."
+      ],
+      "clarifyingQuestion": null,
+      "source": "ollama",
+      "model": "qwen3.5:2b",
+      "notes": []
+    }
+  }
+}

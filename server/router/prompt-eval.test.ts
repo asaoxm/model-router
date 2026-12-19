@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseVagueCases, scoreCase, summarizePromptEval } from "./prompt-eval";
+import {
+  checkOptimizerGate, optimizerGateSchema, parseRepairCases, parseVagueCases, scoreCase, summarizePromptEval, summarizeRepairEval,
+} from "./prompt-eval";
 import { baselineRewrite, type PromptRewrite } from "./prompt-optimize";
 
 const cases = parseVagueCases(readFileSync("fixtures/vague-prompts.jsonl", "utf8"));
@@ -56,5 +58,28 @@ describe("prompt editor scoring", () => {
     expect(summary.needlessQuestions.count).toBe(0);
     expect(summary.preserved.count).toBe(32);
     expect(summary.text).toMatch(/^Asked a question on \d+\/16 \(\d+%\) vague drafts and 0\/16 \(0%\) complete ones\./);
+  });
+});
+
+describe("optimizer gate", () => {
+  const gate = optimizerGateSchema.parse(JSON.parse(readFileSync("fixtures/optimizer-gate.json", "utf8")));
+  const outcome = (id: string, needsQuestion: boolean, asked: boolean) =>
+    ({ id, needsQuestion, asked, preserved: true, changed: false, source: "ollama" as const });
+
+  it("passes a good editor and names every miss of a bad one", () => {
+    const good = summarizePromptEval([outcome("a", true, true), outcome("b", false, false)]);
+    expect(checkOptimizerGate(gate, good, summarizeRepairEval([{ id: "r", usable: true, note: null }]))).toEqual([]);
+    const bad = summarizePromptEval([outcome("a", true, false), outcome("b", false, true)]);
+    expect(checkOptimizerGate(gate, bad, summarizeRepairEval([{ id: "r", usable: false, note: "x" }]))).toEqual([
+      "Question recall on vague drafts is 0/1 (0%), below 70%.",
+      "Needless questions are 1/1 (100%), above 20%.",
+      "Usable fixes is 0/1 (0%), below 50%.",
+    ]);
+  });
+
+  it("parses the repair cases, whose failures point at real examples", () => {
+    const cases = parseRepairCases(readFileSync("fixtures/repair-cases.jsonl", "utf8"));
+    expect(cases.length).toBeGreaterThanOrEqual(6);
+    for (const testCase of cases) for (const failure of testCase.failures) expect(testCase.examples[failure.example]).toBeDefined();
   });
 });

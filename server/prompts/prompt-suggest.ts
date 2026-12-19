@@ -117,15 +117,18 @@ async function repair(input: PromptSuggestInput, prompt: string, editors: Prompt
   const failures = input.failures ?? [];
   if (!failures.length) return { suggestion: null, note: null };
   if (!repairer) return { suggestion: null, note: "No fixed version: the local editor runs only with the local gateway and Ollama." };
+  const trailing = splitTrailingInput(prompt);
   let result;
   try {
-    result = await repairer({ prompt, check: input.check, failures }, signal, editors.model ? { model: editors.model } : undefined);
+    result = await repairer({ prompt: trailing?.head ?? prompt, check: input.check, failures }, signal,
+      editors.model ? { model: editors.model } : undefined);
   } catch {
     return { suggestion: null, note: "No fixed version: the local editor did not answer." };
   }
   const examples = input.examples ?? failures.map(({ input: text, expected }) => ({ input: text, expected }));
   const changes = [...result.changes];
-  let proposed = result.optimizedPrompt.trim();
+  const edited = result.optimizedPrompt.trim();
+  let proposed = !trailing ? edited : edited === trailing.head ? prompt : edited.includes(PLACEHOLDER) ? edited : trailing.join(edited);
   if (result.source !== "ollama" || !proposed || proposed === prompt) {
     return { suggestion: null, note: `No fixed version: ${result.notes[0] ?? "the editor found no general fix."}` };
   }
@@ -138,6 +141,9 @@ async function repair(input: PromptSuggestInput, prompt: string, editors: Prompt
   }
   if (count(proposed, PLACEHOLDER) !== count(prompt, PLACEHOLDER)) {
     return { suggestion: null, note: "No fixed version: the editor's version lost the {{input}} placeholder." };
+  }
+  if (wordSimilarity(proposed, prompt) >= NEAR_DUPLICATE) {
+    return { suggestion: null, note: "No fixed version: the editor's version was almost the same as the original." };
   }
   // Checked against every example, not just the failures it saw: a fix must not pass by knowing answers.
   const leaks = findLeaks(proposed, prompt, examples, input.check);

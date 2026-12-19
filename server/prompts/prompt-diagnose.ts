@@ -10,6 +10,17 @@ export interface FailureCase { input: string; expected: string; output: string }
 const inCases = (count: number, total: number) =>
   count === total ? (total === 1 ? "In the failed case" : "In every failed case") : count * 2 > total ? "In most failed cases" : "In some failed cases";
 
+/** True when the pattern, freed of its ^ and $ anchors, matches part of the output but not all of it. */
+function patternInside(pattern: string, output: string): boolean {
+  try {
+    if (new RegExp(pattern).test(output.trim())) return false;
+    const loose = pattern.replace(/^\^/, "").replace(/\$$/, "");
+    return loose !== pattern && new RegExp(loose).test(output);
+  } catch {
+    return false;
+  }
+}
+
 export function diagnoseFailures(failures: readonly FailureCase[], check: string): string[] {
   const total = failures.length;
   if (!total) return [];
@@ -18,14 +29,14 @@ export function diagnoseFailures(failures: readonly FailureCase[], check: string
   if (empty) notes.push(`${inCases(empty, total)} the model gave no answer, often because it ran out of tokens.`);
   const answered = failures.filter((failure) => failure.output.trim());
   if (check === "exact" || check === "regex") {
-    const wrapped = answered.filter((failure) => {
+    const wrapped = answered.filter((failure) => check === "regex" ? patternInside(failure.expected, failure.output) : (() => {
       const output = normalizeText(failure.output);
       const expected = normalizeText(failure.expected);
       return expected && output !== expected && ` ${output} `.includes(` ${expected} `);
-    }).length;
+    })()).length;
     if (wrapped) notes.push(`${inCases(wrapped, total)} the right answer was inside a longer reply, but the check needs the answer alone.`);
   }
-  const long = answered.filter((failure) => failure.output.length > Math.max(200, failure.expected.length * 4)).length;
+  const long = answered.filter((failure) => failure.output.length > Math.max(100, failure.expected.length * 3)).length;
   if (long) notes.push(`${inCases(long, total)} the reply was much longer than the expected answer.`);
   const caseOnly = answered.filter((failure) => failure.output.trim() !== failure.expected.trim()
     && failure.output.trim().toLowerCase() === failure.expected.trim().toLowerCase()).length;

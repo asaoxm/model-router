@@ -115,6 +115,17 @@ describe("prompt suggestions", () => {
       expect(input.notes[0]).toMatch(/contained a test input/);
     });
 
+    it("fixes the text before a trailing {{input}}, and puts the placeholder back", async () => {
+      const asked: string[] = [];
+      const repair: PromptRepairer = async (input) => {
+        asked.push(input.prompt);
+        return { optimizedPrompt: "Classify it. Reply with the label alone:", changes: ["Bare label."], clarifyingQuestion: null, source: "ollama", model: "q", notes: [] };
+      };
+      const result = await suggestPromptVersions({ ...base, prompt: "Classify it: {{input}}" }, { repair });
+      expect(asked).toEqual(["Classify it:"]);
+      expect(result.suggestions[0]!.prompt).toBe("Classify it. Reply with the label alone:\n\n{{input}}");
+    });
+
     it("keeps a fix whose only leak is a quoted example, without the example", async () => {
       const result = await suggestPromptVersions(base, { repair: fixer("Capital of {{input}}. Reply with the city alone (e.g. Tokyo).") });
       expect(result.suggestions[0]).toMatchObject({ strategy: "repair", prompt: "Capital of {{input}}. Reply with the city alone." });
@@ -124,7 +135,8 @@ describe("prompt suggestions", () => {
     it("explains when no fix is made", async () => {
       expect((await suggestPromptVersions(base, {})).notes[0]).toMatch(/runs only with the local gateway/);
       expect((await suggestPromptVersions(base, { repair: fixer("Capital of {{input}}") })).notes[0]).toMatch(/no general fix/);
-      expect((await suggestPromptVersions(base, { repair: fixer("Name a capital.") })).notes[0]).toMatch(/lost the \{\{input\}\}/);
+      expect((await suggestPromptVersions(base, { repair: fixer("Capital, of {{input}}") })).notes[0]).toMatch(/almost the same as the original/);
+      expect((await suggestPromptVersions(base, { repair: fixer("Name {{input}} or {{input}}.") })).notes[0]).toMatch(/lost the \{\{input\}\}/);
     });
   });
 });

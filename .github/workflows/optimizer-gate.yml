@@ -1,0 +1,26 @@
+name: optimizer-gate
+
+# Scores the local prompt editor's recorded answers (fixtures/optimizer-recorded.json)
+# with today's checks, against fixtures/optimizer-gate.json. CI has no Ollama, so
+# the live editor is gated locally: pnpm eval:optimizer -- --live --record --gate.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Optimizer gate (recorded answers)
+        run: pnpm eval:optimizer -- --replay --gate

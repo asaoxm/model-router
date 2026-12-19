@@ -76,17 +76,54 @@ function embeddedJson(text: string): string[] {
   return snippets;
 }
 
+const FIELD_NAME = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[a-z][a-z0-9]*(?:[A-Z][a-z0-9]+)+\b/g;
+const FORMAT = /\b(?:json|jsonl|csv|tsv|yaml|xml|html|markdown|table|bullet(?:ed)? (?:points|list)|numbered list|one line|single line|code block)\b/gi;
+const LENGTH = /\b\p{N}+\s*(?:words?|sentences?|characters?|chars?|bullets?|bullet points|lines?|paragraphs?|items?|tokens?)\b/giu;
+const TONE = /\b(?:formal|informal|friendly|casual|professional|polite|playful|neutral|empathetic|humorous|serious|warm|enthusiastic|academic|technical|simple)\b/gi;
+/** Common function words; enough to tell these languages apart in a prompt. */
+const STOPWORDS: Record<string, ReadonlySet<string>> = {
+  English: new Set("the and of to is in that it for you with on are this be as not or what your please".split(" ")),
+  French: new Set("le la les et des est un une que pour dans vous pas sur avec ce qui il elle au du".split(" ")),
+  Spanish: new Set("el la los las y de que es en un una por para con no se su lo al del".split(" ")),
+  German: new Set("der die das und ist nicht ein eine zu den mit sie ich es auf für von dem bitte".split(" ")),
+  Portuguese: new Set("o a os as e de que é em um uma para com não se do da no na por".split(" ")),
+  Italian: new Set("il lo la gli le e di che è un una per con non si del della in sono".split(" ")),
+};
+
+const lower = (values: readonly string[]) => values.map((value) => value.toLowerCase());
+const missing = (original: readonly string[], proposed: string) => {
+  const text = proposed.toLowerCase();
+  return [...new Set(lower(original))].filter((value) => !text.includes(value));
+};
+
+/** The language with the most stopwords, when the text has enough of them to say. */
+export function dominantLanguage(text: string): string | null {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  let best: string | null = null;
+  let bestCount = 0;
+  let second = 0;
+  for (const [language, stop] of Object.entries(STOPWORDS)) {
+    const count = words.filter((word) => stop.has(word)).length;
+    if (count > bestCount) { second = bestCount; bestCount = count; best = language; } else if (count > second) second = count;
+  }
+  return bestCount >= 3 && bestCount >= 2 * second ? best : null;
+}
+
 /**
- * Reject obvious intent drift. The user still reviews the proposed rewrite.
+ * What a rewrite dropped from the original, in plain words; empty when it kept
+ * everything checked. The user still reviews the proposed rewrite.
  * With `allowAdditions`, the proposal may add numbers (a repair can add "in at
  * most 3 words"), but every number of the original must still be there.
  */
-export function preservesPromptDetails(original: string, proposed: string, options: { allowAdditions?: boolean } = {}): boolean {
+export function promptDetailProblems(original: string, proposed: string, options: { allowAdditions?: boolean } = {}): string[] {
+  const problems: string[] = [];
   const rest = (text: string) => text.replace(LITERALS, " ");
   const originalBody = rest(original);
   const proposedBody = rest(proposed);
   const originals = [...(original.match(LITERALS) ?? []), ...embeddedJson(original)];
-  const literalsPreserved = originals.every((literal) => original.split(literal).length <= proposed.split(literal).length);
+  if (!originals.every((literal) => original.split(literal).length <= proposed.split(literal).length)) {
+    problems.push("quoted text, code, links or JSON");
+  }
   const numberSignature = (text: string) => (text.match(NUMBER) ?? []).sort().join("|");
   const numbersKept = () => {
     const left = [...(proposed.match(NUMBER) ?? [])];
@@ -97,10 +134,33 @@ export function preservesPromptDetails(original: string, proposed: string, optio
       return true;
     });
   };
+  if (!(options.allowAdditions ? numbersKept() : numberSignature(original) === numberSignature(proposed))) problems.push("numbers");
   const constraintsPreserved = [...originalBody.matchAll(CONSTRAINT)].every(([constraint]) =>
     proposedBody.toLowerCase().includes(constraint.trim().toLowerCase()),
   );
-  const scriptsPreserved = SCRIPTS.every((script) => script.test(originalBody) === script.test(proposedBody));
-  const numbersPreserved = options.allowAdditions ? numbersKept() : numberSignature(original) === numberSignature(proposed);
-  return literalsPreserved && numbersPreserved && constraintsPreserved && scriptsPreserved;
+  if (!constraintsPreserved) problems.push("constraints such as \"only\" or \"never\"");
+  if (!SCRIPTS.every((script) => script.test(originalBody) === script.test(proposedBody))) problems.push("the writing system");
+  // Field names like user_id or firstName are usually a schema the answer must follow; case matters.
+  const fields = [...new Set(originalBody.match(FIELD_NAME) ?? [])].filter((field) => !proposedBody.includes(field));
+  if (fields.length) problems.push(`field names (${fields.slice(0, 3).join(", ")})`);
+  const formats = missing(originalBody.match(FORMAT) ?? [], proposedBody);
+  if (formats.length) problems.push(`the output format (${formats.slice(0, 3).join(", ")})`);
+  const lengths = missing((originalBody.match(LENGTH) ?? []).map((limit) => limit.replace(/\s+/g, " ")), proposedBody.replace(/\s+/g, " "));
+  if (lengths.length) problems.push(`length limits (${lengths.slice(0, 3).join(", ")})`);
+  const tones = missing(originalBody.match(TONE) ?? [], proposedBody);
+  if (tones.length) problems.push(`the tone (${tones.slice(0, 3).join(", ")})`);
+  const from = dominantLanguage(originalBody);
+  const to = dominantLanguage(proposedBody);
+  if (from && to && from !== to) problems.push(`the language (${from} became ${to})`);
+  return problems;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function joinList(items: readonly string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
+/** Reject obvious intent drift. See promptDetailProblems for what is checked. */
+export function preservesPromptDetails(original: string, proposed: string, options: { allowAdditions?: boolean } = {}): boolean {
+  return promptDetailProblems(original, proposed, options).length === 0;
 }

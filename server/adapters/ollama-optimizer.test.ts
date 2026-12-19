@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
-import { baselineRewrite, needsModelRewrite, preservesPromptDetails } from "../router/prompt-optimize";
+import { baselineRewrite, dominantLanguage, needsModelRewrite, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
 
 type Fixture = {
   id: string;
@@ -30,6 +30,25 @@ describe("prompt rewrite preservation", () => {
 function answerable(): Response {
   return Response.json({ done: true, message: { content: JSON.stringify({ answerable: true, clarifyingQuestion: null }) } });
 }
+
+describe("named preservation checks", () => {
+  it.each([
+    ["field names", "Return user_id and firstName as JSON.", "Return the id and name as JSON.", "field names (user_id, firstName)"],
+    ["output format", "List three risks as a bullet list.", "Name three risks.", "the output format (bullet list)"],
+    ["length limit", "Summarize it in 50 words.", "Summarize it in 50 sentences.", "length limits (50 words)"],
+    ["tone", "Write a formal reply to the customer.", "Write a reply to the customer.", "the tone (formal)"],
+    ["language", "Please write the summary of the text for the team and the manager.",
+      "Écris le résumé du texte pour l'équipe et le responsable, avec les points clés.", "the language (English became French)"],
+  ])("%s", (_name, original, proposed, problem) => {
+    expect(promptDetailProblems(original, proposed)).toContain(problem);
+    expect(promptDetailProblems(original, original)).toEqual([]);
+  });
+
+  it("allows a rewrite that keeps them in other words or order", () => {
+    expect(promptDetailProblems("Reply in a FRIENDLY tone, as JSON with user_id.", "As JSON with user_id, reply in a friendly tone.")).toEqual([]);
+    expect(dominantLanguage("ok")).toBeNull();
+  });
+});
 
 describe("local Ollama prompt editor", () => {
   it("sends the draft as JSON data and returns a validated rewrite", async () => {
@@ -116,7 +135,7 @@ describe("local Ollama prompt repairer", () => {
   it("returns the prompt unchanged when the fix drops a detail, or the editor is down", async () => {
     const dropped = createOllamaPromptRepairer({ fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(proposal("Capital of {{input}}?")) });
     expect(await dropped({ prompt: "Capital of {{input}}? Never use \"the\".", check: "exact", failures }))
-      .toMatchObject({ source: "baseline", notes: [expect.stringMatching(/dropped details/)] });
+      .toMatchObject({ source: "baseline", notes: ["The editor's version dropped quoted text, code, links or JSON and constraints such as \"only\" or \"never\"."] });
     const down = createOllamaPromptRepairer({ fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 500 })) });
     expect(await down({ prompt: "Capital of {{input}}?", check: "exact", failures })).toMatchObject({ source: "baseline" });
   });

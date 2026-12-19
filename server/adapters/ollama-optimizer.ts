@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_PROMPT_OPTIMIZATION_CHARS } from "../../src/lib/api/schemas";
 import {
-  EDITOR_SEED, baselineRewrite, needsModelRewrite, preservesPromptDetails,
+  EDITOR_SEED, baselineRewrite, joinList, needsModelRewrite, promptDetailProblems,
   type PromptEditorCatalog, type PromptOptimizer, type PromptRepairer, type PromptRewrite,
 } from "../router/prompt-optimize";
 import { diagnoseFailures } from "../prompts/prompt-diagnose";
@@ -115,8 +115,10 @@ export function createOllamaPromptOptimizer(options: {
       if (!reply.ok) return baselineRewrite(input, "The local Qwen model is unavailable. A basic edit is shown.");
       const parsed = replySchema.parse(await reply.json());
       const proposal = proposalSchema.parse(JSON.parse(parsed.message.content));
-      if (parsed.done_reason === "length" || !preservesPromptDetails(input.prompt, proposal.optimizedPrompt)) {
-        return baselineRewrite(input, "The local draft did not pass the prompt preservation checks. A basic edit is shown.");
+      if (parsed.done_reason === "length") return baselineRewrite(input, "The local draft was cut off. A basic edit is shown.");
+      const problems = promptDetailProblems(input.prompt, proposal.optimizedPrompt);
+      if (problems.length) {
+        return baselineRewrite(input, `The local draft dropped ${joinList(problems)}. A basic edit is shown.`);
       }
       // The gate already judged the draft answerable, so a question here is noise.
       const optimizedPrompt = proposal.optimizedPrompt;
@@ -254,9 +256,9 @@ export function createOllamaPromptRepairer(options: {
         if (!answer) return unchanged(input.prompt, "The local editor is unavailable.");
       }
       const { proposal } = answer;
-      if (answer.cut || !preservesPromptDetails(input.prompt, proposal.optimizedPrompt, { allowAdditions: true })) {
-        return unchanged(input.prompt, "The editor's version dropped details of the original prompt.");
-      }
+      if (answer.cut) return unchanged(input.prompt, "The editor's version was cut off.");
+      const problems = promptDetailProblems(input.prompt, proposal.optimizedPrompt, { allowAdditions: true });
+      if (problems.length) return unchanged(input.prompt, `The editor's version dropped ${joinList(problems)}.`);
       return {
         optimizedPrompt: proposal.optimizedPrompt,
         changes: proposal.optimizedPrompt === input.prompt ? [] : proposal.changes,

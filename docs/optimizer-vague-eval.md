@@ -67,3 +67,29 @@ slides.", where the request names the missing material but doesn't include it.
 "Write an email." and "Summarize the report." were missed in development for the
 same reason. This is a known gap. A measured gain in downstream answer quality
 still needs a graded evaluation, which this one is not.
+
+## Quality gate (decision 0033)
+
+The editor now also has a gate. `fixtures/optimizer-gate.json` sets floors:
+question recall at least 70%, needless questions at most 20%, kept details at
+least 90%, and usable fixes from failures at least 50%. The fixes are scored on
+`fixtures/repair-cases.jsonl` (six prompts with failed answers, one per kind of
+mistake) through the same suggest path as the console. A usable fix passed
+every check: real change, `{{input}}` kept, details kept, no leak, and not
+almost the same as the original.
+
+CI has no Ollama, so the live editor's answers are recorded:
+
+```bash
+pnpm eval:optimizer -- --live --record --gate
+```
+
+That writes `fixtures/optimizer-recorded.json`, with the model and its weights
+digest. The `optimizer-gate` workflow replays those answers through today's
+checks with `--replay --gate`, so a change to the checks or the suggest path
+that loses quality fails the build. After changing the editor's instructions,
+record again: the gate runs live.
+
+Recorded 2026-12-19, qwen3.5:2b (0689d440): 13/16 asked on vague drafts, 0/16
+on complete ones, 32/32 details kept, 5/6 usable fixes. The miss: for the
+sentiment prompt, the editor only added a comma.

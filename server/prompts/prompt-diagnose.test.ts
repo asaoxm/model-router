@@ -20,4 +20,9 @@ describe("diagnoseFailures", () => {
     expect(diagnoseFailures([long, { input: "y", expected: "5", output: "6" }, { input: "z", expected: "7", output: "8" }], "judge"))
       .toEqual(["In some failed cases the reply was much longer than the expected answer."]);
   });
+
+  it("finds an anchored pattern inside a longer reply", () => {
+    expect(diagnoseFailures([{ input: "212°F", expected: "^100\\s*°?C$", output: "(212 - 32) × 5/9 = 100°C." }], "regex"))
+      .toEqual(["In the failed case the right answer was inside a longer reply, but the check needs the answer alone."]);
+  });
 });

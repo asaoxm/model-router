@@ -51,8 +51,10 @@ gets it right only sometimes.
    can edit it before you run:
    - **Rewritten for clarity, Made concise, Given structure:** the local prompt
      editor (a model on Ollama) rewrites your prompt, up to three ways when
-     there is room. It keeps `{{input}}`, numbers, quotes and constraints, and
-     says so when it finds nothing to change. A rewrite that is almost the
+     there is room. A rewrite must keep `{{input}}`, numbers, quotes,
+     constraints, field names, the output format, length limits, the tone and
+     the language; the note says which one a rejected rewrite dropped. It also
+     says so when the editor finds nothing to change. A rewrite that is almost the
      same as another version is dropped. With more than one local model, pick
      the **Editor model**; each rewrite says which model wrote it, the first 8
      characters of its weights digest, temperature 0 and seed 0, so you can
@@ -75,7 +77,9 @@ Each version shows its pass count and a likely range. A version is called
 the number of versions. Otherwise the result reads "no clear difference". With
 few examples, that is the usual result. It means you should add examples, not
 that the versions are equal. Even 5 passes against 0 is not clear with 5
-examples (p = 0.0625); 6 against 0 is.
+examples (p = 0.0625); 6 against 0 is. When a version is better but not
+clearly, the summary says about how many more examples like yours would make
+the difference clear.
 
 When a version is clearly better, the results show it with **Use this
 version**, which puts it in the composer. Otherwise nothing is recommended.
