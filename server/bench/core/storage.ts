@@ -1,4 +1,5 @@
 import type { PreferenceLabel } from "../../labels/labels";
+import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState, RunManifest } from "./schemas";
 
 export interface ItemFilter {
@@ -81,6 +82,12 @@ export interface BenchStore {
   deleteLabel(id: string): Promise<boolean>;
   /** Newest first. */
   listLabels(limit?: number): Promise<PreferenceLabel[]>;
+
+  /** Saved prompt versions (decision 0034). Saved only when the user asks. */
+  savePromptVersions(versions: readonly PromptVersion[]): Promise<void>;
+  /** Newest first. */
+  listPromptVersions(limit?: number): Promise<PromptVersion[]>;
+  deletePromptVersion(id: string): Promise<boolean>;
 }
 
 export interface BenchJudgment {

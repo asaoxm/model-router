@@ -152,6 +152,26 @@ export const MIGRATIONS: readonly { id: string; statements: readonly string[] }[
       `CREATE INDEX IF NOT EXISTS idx_preference_labels_created ON preference_labels(created_at)`,
     ],
   },
+  {
+    id: "0004_prompt_versions",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS prompt_versions (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        family TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        label TEXT NOT NULL,
+        model_id TEXT,
+        check_kind TEXT,
+        passes INTEGER,
+        completed INTEGER,
+        verdict TEXT,
+        adjusted_p REAL,
+        recommended INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_prompt_versions_family ON prompt_versions(family, created_at)`,
+    ],
+  },
   ...AUTH_MIGRATIONS,
 ];
 

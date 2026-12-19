@@ -212,3 +212,14 @@ describe("accent folding (scorer version 2)", () => {
     expect(scoreContains("Brasilia", "Brasília", true).score).toBe(0);
   });
 });
+
+describe("JSON constants (scorer version 3)", () => {
+  it("compares objects deeply, ignoring key order, and reads arrays", async () => {
+    const { scoreJsonSchema, extractJson } = await import("./json-schema");
+    expect(scoreJsonSchema({ const: { a: 1, b: [1, { c: 2 }] } }, 'Sure: {"b": [1, {"c": 2}], "a": 1}').score).toBe(1);
+    expect(scoreJsonSchema({ const: { a: 1 } }, '{"a": 1, "extra": true}').score).toBe(0);
+    expect(scoreJsonSchema({ const: [1, 2] }, "Result: [1, 2]").score).toBe(1);
+    expect(scoreJsonSchema({ const: [1, 2] }, "[2, 1]").score).toBe(0);
+    expect(extractJson('[{"a": 1}]')).toEqual([{ a: 1 }]);
+  });
+});

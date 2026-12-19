@@ -45,6 +45,7 @@ const editorInfo = (editors: PromptEditors, model: string | null, style: Style |
 
 const PLACEHOLDER = "{{input}}";
 const ANSWER_ONLY = "Reply with only the answer, with no explanation.";
+const JSON_ONLY = "Reply with only the JSON, with no other text and no code fence.";
 const REASON_FIRST = "Think it through in a few short steps, then give the final answer on the last line.";
 const ASKS_ANSWER_ONLY = /\b(?:only (?:the|with the|reply with the)? ?answer|answer only|no explanation|nothing else)\b/i;
 const ASKS_REASONING = /\b(?:step[- ]by[- ]step|think (?:it )?through|show (?:your )?(?:work|reasoning))\b/i;
@@ -181,7 +182,15 @@ export async function suggestPromptVersions(
 
   const fixed: PromptSuggestion[] = [];
   // An exact, contains or pattern check reads the answer itself; extra prose can only hurt.
-  if (input.check !== "judge") {
+  if (input.check === "json") {
+    if (/\bonly (?:the )?json\b|\bjson only\b/i.test(prompt)) notes.push("No JSON-only version: your prompt already asks for only JSON.");
+    else fixed.push({
+      strategy: "answer-only",
+      label: "JSON only",
+      prompt: withInstruction(prompt, JSON_ONLY),
+      changes: ["Asks for just the JSON, which is what your pass rule reads."],
+    });
+  } else if (input.check !== "judge") {
     if (ASKS_ANSWER_ONLY.test(prompt)) notes.push("No answer-only version: your prompt already asks for only the answer.");
     else fixed.push({
       strategy: "answer-only",

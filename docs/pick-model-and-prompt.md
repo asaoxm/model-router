@@ -84,6 +84,26 @@ the difference clear.
 When a version is clearly better, the results show it with **Use this
 version**, which puts it in the composer. Otherwise nothing is recommended.
 
+### Check other models, and keep your versions
+
+When a version is recommended, **Check on other models** runs the original
+and that version on up to three other models, within the same spending limit
+for all of them. A prompt tuned for one model can hurt another; keep the
+original for a model where the version is clearly worse. Each model gets its
+own verdict, corrected for the number of models checked.
+
+**Save to history** keeps every tested version with its score, model and pass
+rule under a name you choose. **More › Prompt history** lists them, shows what
+changed from the version saved before, and puts any version back in the
+composer. Versions are saved only when you choose to.
+
+### Import examples and check JSON
+
+**Import examples** reads a CSV or TSV file with input and expected columns,
+a JSONL file, or a JSON array, in your browser. The pass rule **Answer is
+JSON equal to the expected JSON** suits structured output: key order and
+text around the JSON do not matter, but every key and value must match.
+
 ### Fix from failures
 
 After a run, when the original failed at least two examples, choose **Fix from

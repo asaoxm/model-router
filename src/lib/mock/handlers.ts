@@ -12,11 +12,12 @@ import {
 } from "./data";
 import type { BenchRun, BenchRunConfig, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
-  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
+  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
   type PreferenceLabel, type PromptOptimizationInput,
 } from "@/lib/api/schemas";
 import { runPromptTest } from "../../../server/prompts/prompt-test";
 import { suggestPromptVersions } from "../../../server/prompts/prompt-suggest";
+import { runCarryOver } from "../../../server/prompts/prompt-carry-over";
 import { pickCascadePair, replayCascade } from "../../../server/bench/stats/cascade";
 import { buildPreferenceIndex, labelInputSchema, MIN_PREFERENCE_COMPARISONS, PREFERENCE_WEIGHT, summarizeLabels } from "../../../server/labels/labels";
 import { baselineRewrite } from "../../../server/router/prompt-optimize";
@@ -39,6 +40,9 @@ import {
   reportMockRun,
   stepMockRun,
 } from "./bench";
+
+/** Prompt versions saved in this demo session. */
+const demoPromptVersions: PromptVersion[] = [];
 
 const json = (data: unknown, status = 200) => HttpResponse.json(data as Record<string, unknown>, { status });
 
@@ -513,6 +517,52 @@ export const handlers = [
     return json(promptTestLimitsSchema.parse({
       ...LOCAL_PROMPT_TEST_LIMITS, editors: [{ model: "qwen3.5:2b", digest: null }], defaultEditor: "qwen3.5:2b",
     }));
+  }),
+
+  http.get("/admin/api/prompts/history", () => {
+    const auth = denied();
+    if (auth) return auth;
+    return json(promptHistorySchema.parse({ versions: demoPromptVersions }));
+  }),
+
+  http.post("/admin/api/prompts/history", async ({ request }) => {
+    const auth = denied();
+    if (auth) return auth;
+    const parsed = promptVersionsInputSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return json({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "Invalid request." }, 400);
+    const now = Date.now();
+    const versions = parsed.data.versions.map((version, index) => ({
+      ...version, id: `demo-version-${now}-${index}`, createdAt: now + index, family: parsed.data.family,
+    }));
+    demoPromptVersions.unshift(...versions.reverse());
+    return json(promptHistorySchema.parse({ versions }), 201);
+  }),
+
+  http.delete("/admin/api/prompts/history/:id", ({ params }) => {
+    const auth = denied();
+    if (auth) return auth;
+    const at = demoPromptVersions.findIndex((version) => version.id === params.id);
+    if (at < 0) return json({ error: "not_found", message: "No saved version with that id." }, 404);
+    demoPromptVersions.splice(at, 1);
+    return json({ ok: true });
+  }),
+
+  http.post("/admin/api/prompts/carry-over", async ({ request }) => {
+    const auth = denied();
+    if (auth) return auth;
+    const parsed = promptCarryOverInputSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return json({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "Invalid request." }, 400);
+    await delay(400);
+    // The demo models echo the prompt, like the demo test.
+    const demo = { providerId: "demo", pricing: { promptPico: 0, completionPico: 0 }, contextLength: 32_768 };
+    const result = await runCarryOver({ ...parsed.data, maxTokens: parsed.data.maxTokens ?? 256 }, {
+      executor: { execute: async (call) => ({
+        output: call.messages.at(-1)?.content ?? "", finishReason: "stop", servedModel: call.candidate.kind === "model" ? call.candidate.modelId : "demo",
+        ttfbMs: 5, totalMs: 20, tokensIn: 10, tokensOut: 10, costPico: 0,
+      }) },
+      endpointFor: () => demo,
+    });
+    return json(promptCarryOverResultSchema.parse(result));
   }),
 
   http.post("/admin/api/prompts/suggest", async ({ request }) => {

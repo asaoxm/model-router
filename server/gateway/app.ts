@@ -269,6 +269,8 @@ export function createApp(deps: AppDeps): Hono {
     ...(deps.repairPrompt ? { repair: deps.repairPrompt } : {}),
     ...(deps.promptEditors ? { editors: deps.promptEditors } : {}),
     ...(deps.promptTestLimits ? { limits: deps.promptTestLimits } : {}),
+    history: deps.bench,
+    now: () => deps.clock.now(),
     ...(deps.promptTestExecutor ? { executor: deps.promptTestExecutor } : {}),
   }));
 

@@ -12,7 +12,7 @@ export function validateJsonSchema(schema: unknown, value: unknown, path = "$"):
   if (!schema || typeof schema !== "object") return null;
   const s = schema as Record<string, unknown>;
 
-  if (s.const !== undefined && value !== s.const) return `${path} must equal ${JSON.stringify(s.const)}.`;
+  if (s.const !== undefined && !jsonEqual(value, s.const)) return `${path} must equal ${JSON.stringify(s.const)}.`;
   if (Array.isArray(s.enum) && !s.enum.includes(value)) return `${path} must be one of the allowed values.`;
 
   const anyOf = s.anyOf ?? s.oneOf;
@@ -94,18 +94,35 @@ function isType(type: string, value: unknown): boolean {
   }
 }
 
-/** Structured-output tasks often wrap JSON in prose or a fence; take the object. */
+/** Deep JSON equality: key order does not matter, array order does. */
+export function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => jsonEqual(item, b[index]));
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && jsonEqual(left[key], right[key]));
+}
+
+/** Structured-output tasks often wrap JSON in prose or a fence; take the object, or the array. */
 export function extractJson(output: string): unknown {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(output)?.[1];
   const candidate = fenced ?? output;
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start === -1 || end <= start) return undefined;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch {
-    return undefined;
-  }
+  const slice = (open: string, close: string) => {
+    const start = candidate.indexOf(open);
+    const end = candidate.lastIndexOf(close);
+    if (start === -1 || end <= start) return undefined;
+    try {
+      return { at: start, value: JSON.parse(candidate.slice(start, end + 1)) as unknown };
+    } catch {
+      return undefined;
+    }
+  };
+  // Whichever starts first wins: an array of objects is an array.
+  const found = [slice("{", "}"), slice("[", "]")].filter((entry) => entry !== undefined).sort((x, y) => x.at - y.at);
+  return found[0]?.value;
 }
 
 export function scoreJsonSchema(schema: unknown, output: string): ScorerResult {

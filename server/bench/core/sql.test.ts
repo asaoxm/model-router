@@ -274,4 +274,25 @@ describe("SqlBenchStore", () => {
     expect(await memory.countItems(seededMemory.run.id)).toEqual(await store.countItems(seededSql.run.id));
     expect(await memory.listTasks(seededMemory.suite.id)).toEqual(await store.listTasks(seededSql.suite.id));
   });
+
+  it("saves, lists and deletes prompt versions the same way as the memory store", async () => {
+    const version = (id: string, createdAt: number) => ({
+      id, createdAt, family: "Capitals", prompt: `Capital of {{input}} (${id})`, label: "Variant 2 · Answer only",
+      modelId: "ollama/qwen3.5-2b", check: "exact", passes: 5, completed: 6, verdict: "no-clear-difference" as const,
+      adjustedPValue: 0.2, recommended: false,
+    });
+    const memory = new MemoryBenchStore();
+    const { store } = await sqlStore();
+    for (const target of [memory, store] as BenchStore[]) {
+      await target.savePromptVersions([version("a", 1), version("b", 2)]);
+      await target.savePromptVersions([{ ...version("a", 1), prompt: "changed" }]); // ids never overwrite
+    }
+    const listed = await store.listPromptVersions();
+    expect(listed.map((entry) => entry.id)).toEqual(["b", "a"]);
+    expect(listed[1]).toEqual(version("a", 1));
+    expect(await memory.listPromptVersions()).toEqual(listed);
+    expect(await store.deletePromptVersion("a")).toBe(true);
+    expect(await store.deletePromptVersion("a")).toBe(false);
+    expect((await store.listPromptVersions(1)).map((entry) => entry.id)).toEqual(["b"]);
+  });
 });

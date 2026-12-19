@@ -1,10 +1,13 @@
 import { Hono } from "hono";
 import {
-  WORKER_PROMPT_TEST_LIMITS, promptSuggestInputSchema, promptTestCalls, promptTestInputSchema, type PromptTestLimits,
+  WORKER_PROMPT_TEST_LIMITS, promptCarryOverInputSchema, promptSuggestInputSchema, promptTestCalls, promptTestInputSchema,
+  promptVersionsInputSchema, type PromptHistory, type PromptTestLimits, type PromptVersion,
 } from "../../src/lib/api/schemas";
 import type { BenchExecutor } from "../bench/engine/engine";
+import type { BenchStore } from "../bench/core/storage";
 import { GatewayError } from "../core/errors";
 import { picoFromUsd, usdFromPico } from "../core/money";
+import { runCarryOver } from "../prompts/prompt-carry-over";
 import { suggestPromptVersions } from "../prompts/prompt-suggest";
 import { minimumBudgetPico, runPromptTest, type PromptTestEndpoint } from "../prompts/prompt-test";
 import type { PromptEditorCatalog, PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
@@ -20,6 +23,9 @@ export interface PromptTestApiDeps {
   repair?: PromptRepairer;
   /** Local editor models; absent on the Worker. */
   editors?: PromptEditorCatalog;
+  /** Saved prompt versions; the bench store. */
+  history?: Pick<BenchStore, "savePromptVersions" | "listPromptVersions" | "deletePromptVersion">;
+  now?: () => number;
   /** Test size limits; the Worker's small limits when absent. */
   limits?: Omit<PromptTestLimits, "editors" | "defaultEditor">;
 }
@@ -105,6 +111,60 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
       );
     }
     return c.json(await runPromptTest(input, endpoint, deps.executor, judge));
+  });
+
+  const history = () => {
+    if (!deps.history) throw new GatewayError("not_configured", "Prompt history needs the bench store.", 503);
+    return deps.history;
+  };
+  app.get("/admin/api/prompts/history", async (c) => {
+    const body: PromptHistory = { versions: await history().listPromptVersions(2_000) };
+    return c.json(body);
+  });
+  // Saved only on the user's request, like a task set: these are prompts the user chose to keep, not logs.
+  app.post("/admin/api/prompts/history", async (c) => {
+    const parsed = promptVersionsInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
+    }
+    const createdAt = (deps.now ?? Date.now)();
+    const versions: PromptVersion[] = parsed.data.versions.map((version, index) => ({
+      ...version, id: crypto.randomUUID(), createdAt: createdAt + index, family: parsed.data.family,
+    }));
+    await history().savePromptVersions(versions);
+    return c.json({ versions }, 201);
+  });
+  app.delete("/admin/api/prompts/history/:id", async (c) => {
+    if (!(await history().deletePromptVersion(c.req.param("id")))) throw GatewayError.notFound("No saved version with that id.");
+    return c.json({ ok: true });
+  });
+
+  app.post("/admin/api/prompts/carry-over", async (c) => {
+    const parsed = promptCarryOverInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
+    }
+    if (!deps.executor) throw new GatewayError("not_configured", "Prompt tests need the gateway executor.", 503);
+    const input = { ...parsed.data, maxTokens: parsed.data.maxTokens ?? 256 };
+    if (input.check === "judge" && !input.judge) throw GatewayError.badRequest("Choose a model to grade the answers.", "judge.model");
+    const calls = input.models.length * promptTestCalls({ variants: [input.original, input.version], examples: input.examples, seen: [[], input.seen ?? []] });
+    if (calls > limits.maxCalls) {
+      throw GatewayError.badRequest(`This check needs ${calls} calls; this gateway allows ${limits.maxCalls}. Choose fewer models or examples.`, "models");
+    }
+    const judge = input.check === "judge" && input.judge ? resolveEndpoint(deps.routing, input.judge.model, undefined, "judge.model") : undefined;
+    return c.json(await runCarryOver(input, {
+      executor: deps.executor,
+      ...(judge ? { judgeEndpoint: judge } : {}),
+      endpointFor: (modelId) => {
+        try {
+          return resolveEndpoint(deps.routing, modelId, undefined);
+        } catch (error) {
+          return `Not run: ${(error as Error).message}`;
+        }
+      },
+    }));
   });
 
   return app;

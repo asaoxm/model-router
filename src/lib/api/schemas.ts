@@ -285,7 +285,8 @@ export const promptTestInputSchema = z
      * and compares them only on the rest, so the screening cannot bias the verdict.
      */
     plan: z.enum(["all", "halving"]).default("all"),
-    check: z.enum(["contains", "exact", "regex", "judge"]),
+    /** "json": the answer is JSON equal to the expected JSON, key order aside. */
+    check: z.enum(["contains", "exact", "regex", "judge", "json"]),
     /** Required when `check` is "judge". The expected answer becomes the grader's reference. */
     judge: z.object({
       model: z.string().trim().min(1).max(200),
@@ -332,6 +333,19 @@ export const promptTestInputSchema = z
           new RegExp(example.expected);
         } catch {
           ctx.addIssue({ code: "custom", path: ["examples", index, "expected"], message: "That pattern is not a valid regular expression." });
+        }
+      }
+    }
+    if (input.check === "json") {
+      for (const [index, example] of input.examples.entries()) {
+        let value: unknown;
+        try {
+          value = JSON.parse(example.expected);
+        } catch {
+          value = undefined;
+        }
+        if (typeof value !== "object" || value === null) {
+          ctx.addIssue({ code: "custom", path: ["examples", index, "expected"], message: `Example ${index + 1}: the expected answer must be a JSON object or array.` });
         }
       }
     }
@@ -418,13 +432,82 @@ export const promptTestResultSchema = z.object({
 });
 export type PromptTestResult = z.infer<typeof promptTestResultSchema>;
 
+/**
+ * Does a winning version carry over? The original and the version on up to
+ * three other models, under one spending limit shared by all of them.
+ */
+export const promptCarryOverInputSchema = z.object({
+  models: z.array(z.string().trim().min(1).max(200)).min(1, "Choose at least one model.").max(3, "Choose at most three models."),
+  original: z.string().trim().min(1).max(4_000),
+  version: z.string().trim().min(1).max(4_000),
+  /** Examples the version was built from; it is not scored on them. */
+  seen: z.array(z.number().int().min(0).max(49)).max(50).optional(),
+  examples: z.array(z.object({ input: z.string().max(4_000), expected: z.string().trim().min(1).max(500) }).strict())
+    .min(1).max(LOCAL_PROMPT_TEST_LIMITS.maxExamples),
+  check: z.enum(["contains", "exact", "regex", "judge", "json"]),
+  judge: z.object({ model: z.string().trim().min(1).max(200), rubric: z.enum(PROMPT_TEST_RUBRICS).default("correctness") }).strict().optional(),
+  maxTokens: z.number().int().min(16).max(2_048).default(256),
+  budgetUsd: z.number().positive("Set a spending limit above $0.").max(5),
+}).strict();
+export type PromptCarryOverInput = z.input<typeof promptCarryOverInputSchema>;
+
+export const promptCarryOverResultSchema = z.object({
+  rows: z.array(z.object({
+    modelId: z.string(),
+    providerId: z.string().nullable(),
+    original: z.object({ passes: z.number(), completed: z.number() }).nullable(),
+    version: z.object({ passes: z.number(), completed: z.number() }).nullable(),
+    comparison: z.object({
+      wins: z.number(), losses: z.number(), pValue: z.number(), adjustedPValue: z.number(),
+      verdict: z.enum(["clearly-better", "clearly-worse", "no-clear-difference"]),
+    }).nullable(),
+    /** Why a model was not run, or stopped. */
+    note: z.string().nullable(),
+  })),
+  spentUsd: z.number(),
+  stoppedAtBudget: z.boolean(),
+  summary: z.string(),
+});
+export type PromptCarryOverResult = z.infer<typeof promptCarryOverResultSchema>;
+
+/** One saved version of a prompt, with how it scored. Saved only when the user asks. */
+export const promptVersionSchema = z.object({
+  id: z.string(),
+  createdAt: z.number(),
+  /** The prompt this is a version of, as the user names it. */
+  family: z.string(),
+  prompt: z.string(),
+  label: z.string(),
+  modelId: z.string().nullable(),
+  check: z.string().nullable(),
+  passes: z.number().nullable(),
+  completed: z.number().nullable(),
+  verdict: z.enum(["clearly-better", "clearly-worse", "no-clear-difference"]).nullable(),
+  adjustedPValue: z.number().nullable(),
+  /** The version a test recommended over the original. */
+  recommended: z.boolean(),
+});
+export type PromptVersion = z.infer<typeof promptVersionSchema>;
+export const promptVersionsInputSchema = z.object({
+  family: z.string().trim().min(1, "Name the prompt.").max(80),
+  versions: z.array(promptVersionSchema.omit({ id: true, createdAt: true, family: true }).extend({
+    prompt: z.string().trim().min(1).max(4_000),
+    label: z.string().trim().min(1).max(80),
+    modelId: z.string().max(200).nullable(),
+    check: z.string().max(20).nullable(),
+  }).strict()).min(1).max(LOCAL_PROMPT_TEST_LIMITS.maxVariants),
+}).strict();
+export type PromptVersionsInput = z.infer<typeof promptVersionsInputSchema>;
+export const promptHistorySchema = z.object({ versions: z.array(promptVersionSchema) });
+export type PromptHistory = z.infer<typeof promptHistorySchema>;
+
 export const PROMPT_SUGGESTION_STRATEGIES = ["rewrite", "repair", "answer-only", "reason-first"] as const;
 export const MAX_PROMPT_REPAIR_FAILURES = 5;
 
 /** Ask for improved versions of a prompt before scoring them. Free: no paid model is called. */
 export const promptSuggestInputSchema = z.object({
   prompt: z.string().trim().min(1, "Enter the prompt to improve.").max(4_000),
-  check: z.enum(["contains", "exact", "regex", "judge"]),
+  check: z.enum(["contains", "exact", "regex", "judge", "json"]),
   /** How many versions the test has room for, given its examples and call limit. */
   slots: z.number().int().min(1).max(LOCAL_PROMPT_TEST_LIMITS.maxVariants - 1),
   /**

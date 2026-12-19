@@ -26,7 +26,8 @@ import {
   smartRoutingSchema,
   promptOptimizationSchema,
   preferenceLabelSchema,
-  promptSuggestResultSchema, promptTestLimitsSchema,
+  promptSuggestResultSchema, promptTestLimitsSchema, promptCarryOverResultSchema, promptHistorySchema,
+  type PromptCarryOverInput, type PromptVersionsInput,
   promptTestResultSchema,
   cascadeReportSchema,
   labelSummarySchema,
@@ -668,6 +669,38 @@ export function usePromptTestLimits() {
     queryKey: ["prompts", "limits"],
     queryFn: ({ signal }) => apiGet("/prompts/limits", promptTestLimitsSchema, signal),
     staleTime: 60_000,
+  });
+}
+
+/** Does a winning version carry over to other models? One spending limit for all of them. */
+export function useCarryOver() {
+  return useMutation({
+    mutationFn: (input: PromptCarryOverInput) => apiSend("POST", "/prompts/carry-over", input, promptCarryOverResultSchema),
+  });
+}
+
+/** Saved prompt versions, newest first. */
+export function usePromptHistory(enabled = true) {
+  return useQuery({
+    queryKey: ["prompts", "history"],
+    queryFn: ({ signal }) => apiGet("/prompts/history", promptHistorySchema, signal),
+    enabled,
+  });
+}
+
+export function useSavePromptVersions() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PromptVersionsInput) => apiSend("POST", "/prompts/history", input, promptHistorySchema),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["prompts", "history"] }),
+  });
+}
+
+export function useDeletePromptVersion() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend("DELETE", `/prompts/history/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["prompts", "history"] }),
   });
 }
 

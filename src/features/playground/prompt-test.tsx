@@ -5,13 +5,15 @@ import Link from "next/link";
 import { Badge, Button, IconButton, SideSheet, TextField, buttonVariants } from "@/components/ui";
 import { USE_MOCKS } from "@/lib/api/client";
 import {
-  EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, usePromptTestLimits, useSuggestPrompts, useTestPrompts,
+  EMPTY_MODEL_FILTERS, useCarryOver, useCreateTaskSet, useModels, usePromptTestLimits, useSavePromptVersions, useSuggestPrompts,
+  useTestPrompts,
 } from "@/lib/api/queries";
 import {
   MAX_PROMPT_REPAIR_FAILURES, PROMPT_TEST_RUBRICS, WORKER_PROMPT_TEST_LIMITS, promptTestCalls, promptTestInputSchema,
   type PromptSuggestion, type PromptTestInput, type PromptTestResult,
 } from "@/lib/api/schemas";
-import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
+import { bestVariant, taskSetFromPromptTest, taskSetName } from "../../../server/prompts/prompt-task-set";
+import { exampleLine, parseExampleFile, unescapeInput } from "./example-import";
 import { formatCost } from "@/lib/utils/format";
 
 const CHECKS = [
@@ -19,6 +21,7 @@ const CHECKS = [
   { value: "exact", label: "Answer is exactly the expected text" },
   { value: "regex", label: "Answer matches the expected pattern" },
   { value: "judge", label: "An AI grader judges it against the expected answer" },
+  { value: "json", label: "Answer is JSON equal to the expected JSON" },
 ] as const;
 
 const RUBRIC_LABEL: Record<(typeof PROMPT_TEST_RUBRICS)[number], string> = {
@@ -41,7 +44,9 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 export function parseExamples(text: string): Array<{ input: string; expected: string }> {
   return text.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
     const split = line.lastIndexOf("=>");
-    return split < 0 ? { input: line.trim(), expected: "" } : { input: line.slice(0, split).trim(), expected: line.slice(split + 2).trim() };
+    return split < 0
+      ? { input: unescapeInput(line.trim()), expected: "" }
+      : { input: unescapeInput(line.slice(0, split).trim()), expected: line.slice(split + 2).trim() };
   });
 }
 
@@ -124,6 +129,9 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
   /** The examples text when a fixed version was made; its seen indices point into it. */
   const [examplesAtFix, setExamplesAtFix] = useState<string | null>(null);
   const [screen, setScreen] = useState(false);
+  const [importNotes, setImportNotes] = useState<string[]>([]);
+  /** Each version's label when the test ran, for saving to history. */
+  const [runLabels, setRunLabels] = useState<string[]>([]);
   const limitsQuery = usePromptTestLimits();
   const limits: Limits = limitsQuery.data ?? WORKER_PROMPT_TEST_LIMITS;
   const editors = limitsQuery.data?.editors ?? [];
@@ -175,6 +183,7 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
       return setProblem(`This test needs ${promptTestCalls(parsed.data)} calls; this gateway allows ${limits.maxCalls}. Use fewer versions or examples${plan === "all" && canScreen ? ", or screen first" : ""}.`);
     }
     setProblem(null);
+    setRunLabels(variants.map((_, index) => (index === 0 ? "Variant 1 (original)" : `Variant ${index + 1}${suggested[index] ? ` · ${suggested[index].label}` : ""}`)));
     test.mutate(parsed.data);
   };
 
@@ -210,7 +219,7 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
         setSuggested(meta);
         setSuggestNotes(fixed.notes);
         // The fix is checked on the examples of that run; keep the form on them.
-        const text = input.examples.map((example) => `${example.input} => ${example.expected}`).join("\n");
+        const text = input.examples.map(exampleLine).join("\n");
         setExamples(text);
         setExamplesAtFix(text);
       },
@@ -335,7 +344,35 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
           One per line: input =&gt; expected answer. Up to {limits.maxExamples} examples and {limits.maxCalls} calls in total
           {limits.maxCalls < 200 ? "; the local gateway allows larger tests" : ""}.
           {check === "judge" ? " With an AI grader, the expected answer is its reference: a model answer, or what a good one must say." : ""}
+          {check === "json" ? " Write each expected JSON object or array on one line." : ""}
+          {" "}Write {"\\n"} for a line break in an input.
         </p>
+        <label className={buttonVariants({ variant: "text", size: "sm", className: "mt-1 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-primary" })}>
+          <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
+          Import examples
+          <input
+            type="file"
+            accept=".csv,.tsv,.jsonl,.ndjson,.json"
+            className="sr-only"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              const imported = parseExampleFile(file.name, await file.text(), limits.maxExamples);
+              if (imported.examples.length) setExamples(imported.examples.map(exampleLine).join("\n"));
+              setImportNotes([
+                imported.examples.length ? `Imported ${imported.examples.length} example${imported.examples.length === 1 ? "" : "s"} from ${file.name}.` : `No examples found in ${file.name}.`,
+                ...imported.notes,
+              ]);
+            }}
+          />
+        </label>
+        <p className="type-label-medium text-on-surface-variant">CSV or TSV with input and expected columns, JSONL, or a JSON array. The file stays in your browser.</p>
+        {importNotes.length ? (
+          <ul role="status" className="list-disc space-y-1 pl-5 type-label-medium text-on-surface-variant">
+            {importNotes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+        ) : null}
       </div>
 
       <fieldset>
@@ -452,19 +489,25 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
           onFix={() => fixFromFailures(test.data, test.variables)}
           fixing={fix.isPending}
           fixError={fix.error?.message ?? null}
+          otherModels={ready.map((entry) => entry.id).filter((id) => id !== test.variables?.modelId)}
+          labels={runLabels}
         />
       ) : null}
     </div>
   );
 }
 
-function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: {
+function PromptTestResults({ result, input, onApply, onFix, fixing, fixError, otherModels, labels }: {
   result: PromptTestResult;
   input: PromptTestInput;
   onApply?: (prompt: string) => void;
   onFix: () => void;
   fixing: boolean;
   fixError: string | null;
+  /** Ready models other than the tested one, for the carry-over check. */
+  otherModels: string[];
+  /** The form's labels for each version when the test ran. */
+  labels: string[];
 }) {
   const failed = result.items.filter((item) => item.variant === 0 && item.passed === false).map((item) => item.example);
   const split = splitFailures(failed);
@@ -569,6 +612,12 @@ function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: 
         </ul>
       </details>
 
+      {recommended !== null && winner !== undefined ? (
+        <CarryOverCheck input={input} version={recommended} otherModels={otherModels} />
+      ) : null}
+
+      <SaveToHistory result={result} input={input} labels={labels} />
+
       <div className="rounded-lg border border-outline-variant p-3">
         <h4 className="type-title-small text-on-surface">Compare models on these examples</h4>
         {save.data ? (
@@ -596,5 +645,121 @@ function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: 
         )}
       </div>
     </section>
+  );
+}
+
+/** Re-tests the original and the recommended version on other models: a prompt tuned for one model may not help another. */
+function CarryOverCheck({ input, version, otherModels }: { input: PromptTestInput; version: number; otherModels: string[] }) {
+  const ids = useId();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const check = useCarryOver();
+  const run = () => check.mutate({
+    models: chosen, original: input.variants[0]!, version: input.variants[version]!, examples: input.examples, check: input.check,
+    ...(input.judge ? { judge: input.judge } : {}), maxTokens: input.maxTokens ?? 256, budgetUsd: input.budgetUsd,
+    ...(input.seen?.[version]?.length ? { seen: input.seen[version] } : {}),
+  });
+  return (
+    <div className="rounded-lg border border-outline-variant p-3">
+      <h4 className="type-title-small text-on-surface">Check on other models</h4>
+      <p className="mt-1 type-body-medium text-on-surface-variant">
+        A prompt tuned for one model can hurt another. Run the original and variant {version + 1} on up to three other models,
+        within your spending limit of {formatCost(input.budgetUsd)} for all of them.
+      </p>
+      <fieldset className="mt-2">
+        <legend className="sr-only">Models to check</legend>
+        <div className="max-h-48 space-y-1 overflow-y-auto m3-scroll">
+          {otherModels.map((model) => (
+            <label key={model} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-on-surface/8">
+              <input
+                type="checkbox"
+                checked={chosen.includes(model)}
+                disabled={!chosen.includes(model) && chosen.length >= 3}
+                onChange={(event) => setChosen((prev) => (event.target.checked ? [...prev, model] : prev.filter((entry) => entry !== model)))}
+                className="h-5 w-5 accent-primary"
+              />
+              <span className="type-body-large text-on-surface">{model}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {otherModels.length === 0 ? <p className="type-body-medium text-on-surface-variant">No other ready models. Add a provider key or start a local model.</p> : null}
+      {check.error ? <p role="alert" className="mt-1 type-body-medium text-error">{check.error.message}</p> : null}
+      <Button variant="tonal" size="sm" icon="compare_arrows" className="mt-2" loading={check.isPending} disabled={!chosen.length} onClick={run}>
+        Check other models
+      </Button>
+      {check.data ? (
+        <div className="mt-3 space-y-2" aria-live="polite">
+          <p className="type-body-large text-on-surface">{check.data.summary}</p>
+          <table className="w-full text-left" aria-describedby={`${ids}-carry-note`}>
+            <thead className="type-label-medium text-on-surface-variant">
+              <tr>
+                <th scope="col" className="py-1 pr-2 font-normal">Model</th>
+                <th scope="col" className="py-1 pr-2 font-normal">Original</th>
+                <th scope="col" className="py-1 pr-2 font-normal">Variant {version + 1}</th>
+                <th scope="col" className="py-1 font-normal">Compared</th>
+              </tr>
+            </thead>
+            <tbody className="type-body-medium text-on-surface">
+              {check.data.rows.map((row) => (
+                <tr key={row.modelId} className="border-t border-outline-variant">
+                  <th scope="row" className="py-2 pr-2 font-normal break-all">{row.modelId}</th>
+                  <td className="py-2 pr-2">{row.original ? `${row.original.passes}/${row.original.completed}` : "—"}</td>
+                  <td className="py-2 pr-2">{row.version ? `${row.version.passes}/${row.version.completed}` : "—"}</td>
+                  <td className="py-2">
+                    {row.comparison
+                      ? <Badge tone={VERDICT[row.comparison.verdict].tone}>{VERDICT[row.comparison.verdict].label}</Badge>
+                      : <span className="text-on-surface-variant">{row.note}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p id={`${ids}-carry-note`} className="type-label-medium text-on-surface-variant">
+            Spent {formatCost(check.data.spentUsd)}. Each model is an exact test, corrected across the models checked.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Saves every tested version with its score, under a name the user picks. */
+function SaveToHistory({ result, input, labels }: { result: PromptTestResult; input: PromptTestInput; labels: string[] }) {
+  const [family, setFamily] = useState(() => taskSetName(input.variants[0]!).replace(/^Prompt test: /, ""));
+  const save = useSavePromptVersions();
+  const submit = () => save.mutate({
+    family,
+    versions: result.variants.map((variant) => ({
+      prompt: input.variants[variant.index]!,
+      label: (labels[variant.index] ?? `Variant ${variant.index + 1}`).slice(0, 80),
+      modelId: result.modelId,
+      check: input.check,
+      passes: variant.passes,
+      completed: variant.completed,
+      verdict: variant.comparison?.verdict ?? null,
+      adjustedPValue: variant.comparison?.adjustedPValue ?? null,
+      recommended: result.recommended === variant.index,
+    })),
+  });
+  return (
+    <div className="rounded-lg border border-outline-variant p-3">
+      <h4 className="type-title-small text-on-surface">Keep these versions</h4>
+      {save.data ? (
+        <p role="status" className="mt-1 type-body-medium text-on-surface">
+          Saved {save.data.versions.length} versions to &ldquo;{family}&rdquo;. Open them from More › Prompt history.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            Save every version with its score and model to your prompt history, to compare later runs and see what changed.
+          </p>
+          <TextField label="Prompt name" value={family} maxLength={80} onChange={(event) => setFamily(event.target.value)} />
+          {save.error ? <p role="alert" className="mt-1 type-body-medium text-error">{save.error.message}</p> : null}
+          <Button variant="text" size="sm" icon="history" className="mt-2" loading={save.isPending} disabled={!family.trim()} onClick={submit}>
+            Save to history
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

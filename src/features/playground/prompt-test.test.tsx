@@ -55,8 +55,24 @@ function mount(
   const posted: Array<Record<string, unknown>> = [];
   const saved: Array<Record<string, unknown>> = [];
   const asked: Array<Record<string, unknown>> = [];
+  const carried: Array<Record<string, unknown>> = [];
+  const history: Array<{ family: string; versions: unknown[] }> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/prompts/limits")) return Response.json(limits);
+    if (url.includes("/prompts/carry-over")) {
+      carried.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json({
+        rows: [{ modelId: "openai/gpt-4o-mini", providerId: "openai", original: { passes: 0, completed: 2 }, version: { passes: 2, completed: 2 },
+          comparison: { wins: 2, losses: 0, pValue: 0.5, adjustedPValue: 0.5, verdict: "no-clear-difference" }, note: null }],
+        spentUsd: 0.001, stoppedAtBudget: false,
+        summary: "The version was clearly better on 0 models, and showed no clear difference on 1 model, of 1 model tested.",
+      });
+    }
+    if (url.includes("/prompts/history")) {
+      const body = JSON.parse(String(init?.body)) as { family: string; versions: unknown[] };
+      history.push(body);
+      return Response.json({ versions: body.versions.map((entry, index) => ({ ...(entry as object), id: `v${index}`, createdAt: index, family: body.family })) }, { status: 201 });
+    }
     if (url.includes("/prompts/suggest")) {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       asked.push(body);
@@ -81,7 +97,7 @@ function mount(
     <PromptTestSheet open onOpenChange={() => undefined} draft="Name the capital of {{input}}." model={model} onApply={onApply} />,
     { wrapper },
   );
-  return { posted, saved, asked, dialog: within(screen.getByRole("dialog", { name: "Improve prompt" })) };
+  return { posted, saved, asked, carried, history, dialog: within(screen.getByRole("dialog", { name: "Improve prompt" })) };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -252,6 +268,56 @@ describe("Improve prompt", { timeout: 20_000 }, () => {
     await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
     await dialog.findByText(result.summary);
     expect(dialog.queryByRole("button", { name: "Use this version" })).toBeNull();
+  });
+});
+
+describe("Improve prompt, phase 4", { timeout: 20_000 }, () => {
+  const clear: PromptTestResult = {
+    ...result,
+    recommended: 1,
+    variants: [result.variants[0]!, { ...result.variants[1]!, comparison: { ...result.variants[1]!.comparison!, verdict: "clearly-better", adjustedPValue: 0.01 } }],
+  };
+
+  it("imports examples from a file, keeping line breaks in inputs, and sends a JSON check", async () => {
+    const { posted, dialog } = mount();
+    const file = new File(['{"input":"Ann, 31\\nnew line","expected":{"name":"Ann","age":31}}\n{"input":"Bo"}'], "people.jsonl", { type: "application/x-ndjson" });
+    await userEvent.upload(dialog.getByLabelText(/Import examples/), file);
+    expect(await dialog.findByText("Imported 1 example from people.jsonl.")).toBeVisible();
+    expect(dialog.getByText("1 row was skipped: it has no input or no expected answer.")).toBeVisible();
+    expect(dialog.getByLabelText("Examples")).toHaveValue('Ann, 31\\nnew line => {"name":"Ann","age":31}');
+    await userEvent.click(dialog.getByRole("radio", { name: /JSON equal to the expected JSON/ }));
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Extract name and age as JSON: {{input}}");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await dialog.findByText(result.summary);
+    expect(posted[0]).toMatchObject({ check: "json", examples: [{ input: "Ann, 31\nnew line", expected: '{"name":"Ann","age":31}' }] });
+  });
+
+  it("checks a clear winner on other models within the same limit, and saves the versions to history", async () => {
+    const { carried, history, dialog } = mount("ollama/qwen3.5-2b", clear);
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Reply with only the capital city of {{input}}.");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste("France => Paris\nJapan => Tokyo");
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await dialog.findByText("Use variant 2");
+
+    await userEvent.click(dialog.getByRole("checkbox", { name: "openai/gpt-4o-mini" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Check other models" }));
+    expect(await dialog.findByText(/of 1 model tested\./)).toBeVisible();
+    expect(carried[0]).toMatchObject({
+      models: ["openai/gpt-4o-mini"], original: "Name the capital of {{input}}.", version: "Reply with only the capital city of {{input}}.", budgetUsd: 0.1,
+    });
+
+    await userEvent.click(dialog.getByRole("button", { name: "Save to history" }));
+    expect(await dialog.findByText(/Saved 2 versions to/)).toBeVisible();
+    expect(history[0]).toMatchObject({
+      family: "Name the capital of ….",
+      versions: [
+        { label: "Variant 1 (original)", passes: 1, completed: 2, recommended: false },
+        { label: "Variant 2", passes: 2, verdict: "clearly-better", recommended: true },
+      ],
+    });
   });
 });
 

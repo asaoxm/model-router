@@ -27,6 +27,7 @@ const PASS_RULE = {
   exact: "exactly matches the expected answer",
   regex: "matches the expected pattern",
   judge: "is judged correct against the expected answer by an AI grader",
+  json: "is JSON equal to the expected JSON",
 } as const;
 
 /**

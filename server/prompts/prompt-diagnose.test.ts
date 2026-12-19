@@ -25,4 +25,14 @@ describe("diagnoseFailures", () => {
     expect(diagnoseFailures([{ input: "212°F", expected: "^100\\s*°?C$", output: "(212 - 32) × 5/9 = 100°C." }], "regex"))
       .toEqual(["In the failed case the right answer was inside a longer reply, but the check needs the answer alone."]);
   });
+
+  it("names missing and wrapped JSON", () => {
+    expect(diagnoseFailures([
+      { input: "a", expected: "{\"n\":1}", output: "Here you go: {\"n\": 2}" },
+      { input: "b", expected: "{\"n\":2}", output: "n is two" },
+    ], "json")).toEqual([
+      "In some failed cases the reply contained no valid JSON.",
+      "In some failed cases the JSON was surrounded by other text.",
+    ]);
+  });
 });

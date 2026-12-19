@@ -138,8 +138,10 @@ export function minimumBudgetPico(input: ParsedPromptTest, endpoint: PromptTestE
 }
 
 export function scorerFor(check: Exclude<ParsedPromptTest["check"], "judge">, expected: string): { spec: ScorerSpec; task: BenchTask } {
+  // JSON equality is a schema with one constant: the benchmark scores it the same way.
   const spec: ScorerSpec = check === "contains" ? { kind: "contains", value: expected }
-    : check === "regex" ? { kind: "regex", pattern: expected } : { kind: "exact" };
+    : check === "regex" ? { kind: "regex", pattern: expected }
+      : check === "json" ? { kind: "json-schema", schema: { const: JSON.parse(expected) as unknown } } : { kind: "exact" };
   return { spec, task: { expected } as BenchTask };
 }
 

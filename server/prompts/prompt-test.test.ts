@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LOCAL_PROMPT_TEST_LIMITS, halvingPlan, promptTestCalls, promptTestInputSchema, promptTestResultSchema } from "../../src/lib/api/schemas";
 import type { BenchExecutor, ExecResult } from "../bench/engine/engine";
 import { loadCatalogIndex } from "../catalog/load";
+import { MemoryBenchStore } from "../bench/core/memory";
 import { errorResponseBody } from "../core/errors";
 import { picoPerTokenFromPerMTok } from "../core/money";
 import { defaultPolicy } from "../router/policy";
@@ -46,6 +47,30 @@ function executor(behave?: (content: string) => Partial<ExecResult>): BenchExecu
   });
   return { execute };
 }
+
+describe("JSON check", () => {
+  it("passes JSON equal to the expected JSON in any key order, even inside a fence", async () => {
+    const examples = [
+      { input: "Ann, 31", expected: '{"name":"Ann","age":31}' },
+      { input: "Bo, 4", expected: '{"name":"Bo","age":4}' },
+    ];
+    const replies: Record<string, string> = {
+      "Ann, 31": '```json\n{"age": 31, "name": "Ann"}\n```',
+      "Bo, 4": '{"name": "Bo", "age": "4"}',
+    };
+    const run: BenchExecutor = { execute: async (request) => ({
+      output: replies[request.messages[0]!.content.split("\n\n").at(-1)!] ?? "", finishReason: "stop", servedModel: "m",
+      ttfbMs: 1, totalMs: 1, tokensIn: 1, tokensOut: 1, costPico: 0,
+    }) };
+    const result = await runPromptTest(parse({ examples, check: "json", variants: ["Extract as JSON.", "Extract name and age as JSON."] }), free, run);
+    expect(result.items.filter((item) => item.variant === 0).map((item) => item.passed)).toEqual([true, false]);
+  });
+
+  it("needs a JSON object or array as each expected answer", () => {
+    expect(promptTestInputSchema.safeParse({ ...parse(), check: "json", examples: [{ input: "x", expected: "Paris" }] }).success).toBe(false);
+    expect(promptTestInputSchema.safeParse({ ...parse(), check: "json", examples: [{ input: "x", expected: "[1,2]" }] }).success).toBe(true);
+  });
+});
 
 describe("moreExamplesNeeded", () => {
   it("matches the exact test: 5 to 0 needs one more example, two comparisons need two", () => {
@@ -384,6 +409,55 @@ describe("prompt test API", () => {
     expect(await (await app.request("/admin/api/prompts/limits")).json()).toEqual({
       ...LOCAL_PROMPT_TEST_LIMITS, editors: [{ model: "llama3:8b", digest: "abc" }, { model: "qwen3.5:2b", digest: "def" }], defaultEditor: "qwen3.5:2b",
     });
+  });
+
+  it("saves prompt versions on request, lists them newest first, and deletes one", async () => {
+    const store = new MemoryBenchStore();
+    const app = new Hono();
+    app.route("/", createPromptTestApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set([endpoint.providerId]) }, history: store, now: () => 1_000,
+    }));
+    app.onError((error, c) => {
+      const { status, body: errorBody } = errorResponseBody(error);
+      return c.json(errorBody, status as ContentfulStatusCode);
+    });
+    const send = (method: string, path: string, payload?: unknown) => app.request(path, {
+      method, headers: { "content-type": "application/json" }, ...(payload ? { body: JSON.stringify(payload) } : {}),
+    });
+    const version = { prompt: "Capital of {{input}}", label: "Variant 1 (original)", modelId: "m", check: "exact",
+      passes: 1, completed: 6, verdict: null, adjustedPValue: null, recommended: false };
+    const created = await send("POST", "/admin/api/prompts/history", {
+      family: "Capitals", versions: [version, { ...version, prompt: "Capital of {{input}}. Reply with the city alone.", label: "Variant 2",
+        passes: 6, verdict: "clearly-better", adjustedPValue: 0.03, recommended: true }],
+    });
+    expect(created.status).toBe(201);
+    const listed = (await (await send("GET", "/admin/api/prompts/history")).json()) as { versions: Array<{ id: string; label: string; createdAt: number }> };
+    expect(listed.versions.map((entry) => [entry.label, entry.createdAt])).toEqual([["Variant 2", 1_001], ["Variant 1 (original)", 1_000]]);
+    expect((await send("DELETE", `/admin/api/prompts/history/${listed.versions[0]!.id}`)).status).toBe(200);
+    expect((await send("DELETE", `/admin/api/prompts/history/${listed.versions[0]!.id}`)).status).toBe(404);
+    expect((await send("POST", "/admin/api/prompts/history", { family: " ", versions: [version] })).status).toBe(400);
+  });
+
+  it("checks a version on other models within this gateway's call limit", async () => {
+    const app = new Hono();
+    app.route("/", createPromptTestApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set([endpoint.providerId]) }, executor: executor(),
+    }));
+    app.onError((error, c) => {
+      const { status, body: errorBody } = errorResponseBody(error);
+      return c.json(errorBody, status as ContentfulStatusCode);
+    });
+    const post = (payload: unknown) => app.request("/admin/api/prompts/carry-over", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const check = { original: "Answer: {{input}}", version: "Reply: {{input}}", check: "contains", budgetUsd: 1, examples: parse().examples.slice(0, 4) };
+    const ok = await post({ ...check, models: [endpoint.modelId, "nobody/nothing"] });
+    expect(ok.status).toBe(200);
+    const result = (await ok.json()) as { rows: Array<{ modelId: string; note: string | null; comparison: unknown }> };
+    expect(result.rows[0]!.comparison).not.toBeNull();
+    expect(result.rows[1]!.note).toMatch(/^Not run: Model nobody\/nothing is not in the catalog/);
+    // 3 models × 2 versions × 4 examples = 24 calls, over the Worker's 20.
+    expect((await post({ ...check, models: [endpoint.modelId, "b", "c"] })).status).toBe(400);
   });
 
   it("refuses unknown models and models with no ready provider", async () => {

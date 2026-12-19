@@ -713,6 +713,9 @@ class LazyBenchStore implements BenchStore {
   saveLabel(label: Parameters<BenchStore["saveLabel"]>[0]) { return this.store.saveLabel(label); }
   deleteLabel(id: string) { return this.store.deleteLabel(id); }
   listLabels(limit?: number) { return this.store.listLabels(limit); }
+  savePromptVersions(versions: Parameters<BenchStore["savePromptVersions"]>[0]) { return this.store.savePromptVersions(versions); }
+  listPromptVersions(limit?: number) { return this.store.listPromptVersions(limit); }
+  deletePromptVersion(id: string) { return this.store.deletePromptVersion(id); }
 }
 
 async function seedBuiltinSuite(bench: BenchStore): Promise<void> {

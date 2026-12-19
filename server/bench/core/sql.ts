@@ -11,6 +11,7 @@
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./schemas";
 import { migrationStatements } from "./migrations";
 import type { LabelCandidate, PreferenceLabel } from "../../labels/labels";
+import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
 export type BenchSqlValue = string | number | null;
@@ -490,6 +491,50 @@ export class SqlBenchStore implements BenchStore {
       prompt: row.prompt,
     }));
   }
+
+  async savePromptVersions(versions: readonly PromptVersion[]): Promise<void> {
+    for (const version of versions) {
+      await this.db.run(
+        `INSERT INTO prompt_versions (id, created_at, family, prompt, label, model_id, check_kind, passes, completed, verdict, adjusted_p, recommended)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO NOTHING`,
+        [version.id, version.createdAt, version.family, version.prompt, version.label, version.modelId, version.check,
+          version.passes, version.completed, version.verdict, version.adjustedPValue, version.recommended ? 1 : 0],
+      );
+    }
+  }
+
+  async listPromptVersions(limit = 10_000): Promise<PromptVersion[]> {
+    const rows = await this.db.all<PromptVersionRow>(
+      `SELECT id, created_at, family, prompt, label, model_id, check_kind, passes, completed, verdict, adjusted_p, recommended
+       FROM prompt_versions ORDER BY created_at DESC, id ASC LIMIT ?`,
+      [limit],
+    );
+    return rows.map((row) => ({
+      id: row.id, createdAt: row.created_at, family: row.family, prompt: row.prompt, label: row.label,
+      modelId: row.model_id, check: row.check_kind, passes: row.passes, completed: row.completed,
+      verdict: row.verdict as PromptVersion["verdict"], adjustedPValue: row.adjusted_p, recommended: row.recommended === 1,
+    }));
+  }
+
+  async deletePromptVersion(id: string): Promise<boolean> {
+    return (await this.db.run(`DELETE FROM prompt_versions WHERE id = ?`, [id])) > 0;
+  }
+}
+
+interface PromptVersionRow {
+  id: string;
+  created_at: number;
+  family: string;
+  prompt: string;
+  label: string;
+  model_id: string | null;
+  check_kind: string | null;
+  passes: number | null;
+  completed: number | null;
+  verdict: string | null;
+  adjusted_p: number | null;
+  recommended: number;
 }
 
 interface LabelRow {

@@ -33,6 +33,7 @@ import { COMPARE_TOP_LIMIT, pickShortlist } from "./compare-top";
 import { Markdown } from "./markdown";
 import { ModelPicker, modelLabel } from "./model-picker";
 import { PromptOptimizer } from "./prompt-optimizer";
+import { PromptHistorySheet } from "./prompt-history";
 import { PromptTestSheet } from "./prompt-test";
 
 const STORAGE_KEY = "mr.playground.v1";
@@ -130,6 +131,7 @@ export function PlaygroundView() {
   const [draft, setDraft] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [whyFor, setWhyFor] = useState<Reply | null>(null);
   const [activeColumnId, setActiveColumnId] = useState("a");
   const controllers = useRef(new Map<string, AbortController>());
@@ -456,6 +458,7 @@ export function PlaygroundView() {
             items={[
               { label: "System prompt, temperature…", icon: "tune", onSelect: () => setSettingsOpen(true) },
               { label: "Improve prompt", icon: "fact_check", onSelect: () => setTestOpen(true) },
+              { label: "Prompt history", icon: "history", onSelect: () => setHistoryOpen(true) },
               { label: "New chat", icon: "add_comment", onSelect: newChat, separatorBefore: true },
             ]}
           />
@@ -708,6 +711,19 @@ export function PlaygroundView() {
         onApply={(prompt) => {
           setDraft(prompt);
           setTestOpen(false);
+        }}
+      />
+
+      <PromptHistorySheet
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        onApply={(prompt) => {
+          setDraft(prompt);
+          setHistoryOpen(false);
+        }}
+        onImprove={() => {
+          setHistoryOpen(false);
+          setTestOpen(true);
         }}
       />
 

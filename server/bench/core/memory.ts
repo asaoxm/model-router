@@ -1,4 +1,5 @@
 import type { PreferenceLabel } from "../../labels/labels";
+import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./schemas";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
@@ -16,6 +17,7 @@ export class MemoryBenchStore implements BenchStore {
   private readonly itemOrder = new Map<string, string[]>();
   private readonly judgments: BenchJudgment[] = [];
   private readonly labels = new Map<string, PreferenceLabel>();
+  private readonly promptVersions = new Map<string, PromptVersion>();
 
   async insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void> {
     if (this.suites.has(suite.id)) throw new Error(`Suite ${suite.id} already exists.`);
@@ -209,6 +211,21 @@ export class MemoryBenchStore implements BenchStore {
       .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
       .slice(0, limit)
       .map((label) => structuredClone(label));
+  }
+
+  async savePromptVersions(versions: readonly PromptVersion[]): Promise<void> {
+    for (const version of versions) if (!this.promptVersions.has(version.id)) this.promptVersions.set(version.id, structuredClone(version));
+  }
+
+  async listPromptVersions(limit = 10_000): Promise<PromptVersion[]> {
+    return [...this.promptVersions.values()]
+      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+      .slice(0, limit)
+      .map((version) => structuredClone(version));
+  }
+
+  async deletePromptVersion(id: string): Promise<boolean> {
+    return this.promptVersions.delete(id);
   }
 }
 

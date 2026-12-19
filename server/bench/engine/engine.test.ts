@@ -136,7 +136,7 @@ describe("engine basics", () => {
     expect(finished.spendPico).toBe(40);
     expect(finished.summary).toMatchObject({ tasks: 4, done: 4, failed: 0 });
     expect(finished.manifest?.configHash).toBeTruthy();
-    expect(finished.manifest?.scorerVersion).toBe("2");
+    expect(finished.manifest?.scorerVersion).toBe("3");
   });
 
   it("marks the run finalizing and computes the summary only on finalize", async () => {

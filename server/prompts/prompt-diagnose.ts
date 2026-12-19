@@ -2,6 +2,7 @@
  * Plain observations about failed answers, found by rules, so even a small
  * editor model is told what kind of mistake to fix. Pure; no model call.
  */
+import { extractJson } from "../bench/scorers/json-schema";
 import { normalizeText } from "../bench/scorers/normalize";
 
 export interface FailureCase { input: string; expected: string; output: string }
@@ -35,6 +36,12 @@ export function diagnoseFailures(failures: readonly FailureCase[], check: string
       return expected && output !== expected && ` ${output} `.includes(` ${expected} `);
     })()).length;
     if (wrapped) notes.push(`${inCases(wrapped, total)} the right answer was inside a longer reply, but the check needs the answer alone.`);
+  }
+  if (check === "json") {
+    const none = answered.filter((failure) => extractJson(failure.output) === undefined).length;
+    if (none) notes.push(`${inCases(none, total)} the reply contained no valid JSON.`);
+    const wrapped = answered.filter((failure) => extractJson(failure.output) !== undefined && !/^[[{]/.test(failure.output.trim())).length;
+    if (wrapped) notes.push(`${inCases(wrapped, total)} the JSON was surrounded by other text.`);
   }
   const long = answered.filter((failure) => failure.output.length > Math.max(100, failure.expected.length * 3)).length;
   if (long) notes.push(`${inCases(long, total)} the reply was much longer than the expected answer.`);
