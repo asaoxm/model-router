@@ -47,6 +47,36 @@ function executor(behave?: (content: string) => Partial<ExecResult>): BenchExecu
   return { execute };
 }
 
+describe("examples a version has seen or gives away", () => {
+  it("are not run or scored for that version, and seen calls do not count toward the cap", async () => {
+    const examples = Array.from({ length: 6 }, (_, index) => ({ input: `Country ${index}`, expected: `City ${index}` }));
+    // 3 × 6 = 18 calls, less the 2 seen: within the cap either way, but the seen pairs are never sent.
+    const input = parse({
+      examples,
+      variants: ["Answer: {{input}}", "Reply with the capital. {{input}}", "Reply with the capital, e.g. City 4. {{input}}"],
+      seen: [[], [0, 1], []],
+    });
+    const run = executor();
+    const result = await runPromptTest(input, free, run);
+    expect(run.execute).toHaveBeenCalledTimes(18 - 2 - 1);
+    expect(result.items.filter((item) => item.excluded === "seen").map((item) => item.example)).toEqual([0, 1]);
+    expect(result.items.find((item) => item.excluded === "leak")).toMatchObject({ variant: 2, example: 4 });
+    expect(result.variants[1]).toMatchObject({ completed: 4, passes: 4, excluded: 2, skipped: 0 });
+    expect(result.variants[1]!.comparison).toMatchObject({ wins: 4, losses: 0 });
+    expect(result.variants[2]).toMatchObject({ completed: 5, excluded: 1 });
+    expect(result.summary).toMatch(/not scored on examples they were built from or give away/);
+    // The estimate prices only the calls that are made.
+    expect(estimatePromptTestPico(input, priced)).toBeLessThan(estimatePromptTestPico({ ...input, seen: undefined, variants: input.variants.slice(0, 2).concat("Other {{input}}") }, priced));
+  });
+
+  it("are rejected for the original, and must be real examples", () => {
+    expect(promptTestInputSchema.safeParse({ ...parse(), seen: [[0], []] }).success).toBe(false);
+    expect(promptTestInputSchema.safeParse({ ...parse(), seen: [[], [12]] }).success).toBe(false);
+    // 3 × 10 = 30 calls is too many, but not when 10 of them are seen.
+    expect(promptTestInputSchema.safeParse({ ...parse(), variants: ["a", "b", "c"], seen: [[], [0, 1, 2, 3, 4], [5, 6, 7, 8, 9]] }).success).toBe(true);
+  });
+});
+
 describe("prompt variants", () => {
   it("fills the placeholder or appends the example", () => {
     expect(renderVariant("Translate: {{input}} please", "hola")).toBe("Translate: hola please");

@@ -3,6 +3,14 @@ import type { PromptOptimization, PromptOptimizationInput } from "../../src/lib/
 export type PromptRewrite = Omit<PromptOptimization, "original" | "optimized">;
 export type PromptOptimizer = (input: PromptOptimizationInput, signal?: AbortSignal) => Promise<PromptRewrite>;
 
+/** Failed answers a prompt template produced, for a rewrite that fixes that kind of mistake. */
+export interface PromptRepairInput {
+  prompt: string;
+  check: "contains" | "exact" | "regex" | "judge" | "json";
+  failures: ReadonlyArray<{ input: string; expected: string; output: string }>;
+}
+export type PromptRepairer = (input: PromptRepairInput, signal?: AbortSignal) => Promise<PromptRewrite>;
+
 const GREETING = /^(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|thank you|thanks|how are you|how.s it going)(?:[.!,?\s]+(?:there|how are you|today|doing|doing today))?[.!,?\s]*$/i;
 const UNCLEAR = /^(?:please\s+)?(?:fix|improve|rewrite|analy[sz]e|summari[sz]e|explain|review)\s+(?:this|it|that)[.!?\s]*$/i;
 
@@ -59,17 +67,31 @@ function embeddedJson(text: string): string[] {
   return snippets;
 }
 
-/** Reject obvious intent drift. The user still reviews the proposed rewrite. */
-export function preservesPromptDetails(original: string, proposed: string): boolean {
+/**
+ * Reject obvious intent drift. The user still reviews the proposed rewrite.
+ * With `allowAdditions`, the proposal may add numbers (a repair can add "in at
+ * most 3 words"), but every number of the original must still be there.
+ */
+export function preservesPromptDetails(original: string, proposed: string, options: { allowAdditions?: boolean } = {}): boolean {
   const rest = (text: string) => text.replace(LITERALS, " ");
   const originalBody = rest(original);
   const proposedBody = rest(proposed);
   const originals = [...(original.match(LITERALS) ?? []), ...embeddedJson(original)];
   const literalsPreserved = originals.every((literal) => original.split(literal).length <= proposed.split(literal).length);
   const numberSignature = (text: string) => (text.match(NUMBER) ?? []).sort().join("|");
+  const numbersKept = () => {
+    const left = [...(proposed.match(NUMBER) ?? [])];
+    return (original.match(NUMBER) ?? []).every((number) => {
+      const at = left.indexOf(number);
+      if (at < 0) return false;
+      left.splice(at, 1);
+      return true;
+    });
+  };
   const constraintsPreserved = [...originalBody.matchAll(CONSTRAINT)].every(([constraint]) =>
     proposedBody.toLowerCase().includes(constraint.trim().toLowerCase()),
   );
   const scriptsPreserved = SCRIPTS.every((script) => script.test(originalBody) === script.test(proposedBody));
-  return literalsPreserved && numberSignature(original) === numberSignature(proposed) && constraintsPreserved && scriptsPreserved;
+  const numbersPreserved = options.allowAdditions ? numbersKept() : numberSignature(original) === numberSignature(proposed);
+  return literalsPreserved && numbersPreserved && constraintsPreserved && scriptsPreserved;
 }

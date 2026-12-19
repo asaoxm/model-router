@@ -4,11 +4,19 @@
  * from an injected optimizer port (the local Ollama editor on Node), and the
  * other strategies are fixed, explainable edits.
  *
- * Few-shot demonstrations built from the user's examples are deliberately not
- * offered: the test would then score a version on the answers it was shown.
+ * A version fixed from failed answers records the examples it learned from,
+ * and the test never scores it on them. Few-shot demonstrations are still not
+ * offered: they would leave too few unseen examples to score on.
  */
 import type { PromptSuggestInput, PromptSuggestResult, PromptSuggestion } from "../../src/lib/api/schemas";
-import type { PromptOptimizer } from "../router/prompt-optimize";
+import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
+import { findLeaks, removeLeakedAsides } from "./prompt-leak";
+
+/** The local editors; absent on the Worker, where only fixed edits are offered. */
+export interface PromptEditors {
+  optimize?: PromptOptimizer;
+  repair?: PromptRepairer;
+}
 
 const PLACEHOLDER = "{{input}}";
 const ANSWER_ONLY = "Reply with only the answer, with no explanation.";
@@ -59,16 +67,67 @@ async function rewrite(prompt: string, optimize: PromptOptimizer | undefined, si
   };
 }
 
+async function repair(input: PromptSuggestInput, prompt: string, repairer: PromptRepairer | undefined, signal?: AbortSignal):
+  Promise<{ suggestion: PromptSuggestion | null; note: string | null }> {
+  const failures = input.failures ?? [];
+  if (!failures.length) return { suggestion: null, note: null };
+  if (!repairer) return { suggestion: null, note: "No fixed version: the local editor runs only with the local gateway and Ollama." };
+  let result;
+  try {
+    result = await repairer({ prompt, check: input.check, failures }, signal);
+  } catch {
+    return { suggestion: null, note: "No fixed version: the local editor did not answer." };
+  }
+  const examples = input.examples ?? failures.map(({ input: text, expected }) => ({ input: text, expected }));
+  const changes = [...result.changes];
+  let proposed = result.optimizedPrompt.trim();
+  if (result.source !== "ollama" || !proposed || proposed === prompt) {
+    return { suggestion: null, note: `No fixed version: ${result.notes[0] ?? "the editor found no general fix."}` };
+  }
+  // Small editors quote a test answer as an "e.g."; drop just that aside when it is the only leak.
+  const cleaned = removeLeakedAsides(proposed, prompt, examples, input.check);
+  if (cleaned) {
+    proposed = cleaned;
+    changes.push("An example that quoted a test answer was removed.");
+    if (proposed === prompt) return { suggestion: null, note: "No fixed version: without the test answers it quoted, nothing was left to change." };
+  }
+  if (count(proposed, PLACEHOLDER) !== count(prompt, PLACEHOLDER)) {
+    return { suggestion: null, note: "No fixed version: the editor's version lost the {{input}} placeholder." };
+  }
+  // Checked against every example, not just the failures it saw: a fix must not pass by knowing answers.
+  const leaks = findLeaks(proposed, prompt, examples, input.check);
+  if (leaks.length) {
+    const kind = leaks.some((leak) => leak.kind === "answer") ? "an expected answer" : "a test input";
+    return { suggestion: null, note: `No fixed version: the editor's version contained ${kind}, so it would pass by knowing it.` };
+  }
+  const seen = [...new Set(failures.map((failure) => failure.example))].sort((a, b) => a - b);
+  return {
+    suggestion: {
+      strategy: "repair",
+      label: "Fixed from failures",
+      prompt: proposed,
+      changes: changes.length ? changes : ["Reworded by the local editor to avoid the failed answers."],
+      seen,
+    },
+    note: null,
+  };
+}
+
 export async function suggestPromptVersions(
   input: PromptSuggestInput,
-  optimize?: PromptOptimizer,
+  editors: PromptEditors = {},
   signal?: AbortSignal,
 ): Promise<PromptSuggestResult> {
   const prompt = input.prompt.trim();
   const suggestions: PromptSuggestion[] = [];
   const notes: string[] = [];
 
-  const rewritten = await rewrite(prompt, optimize, signal);
+  // The fix comes first: it is the only version that has looked at what went wrong.
+  const repaired = await repair(input, prompt, editors.repair, signal);
+  if (repaired.suggestion) suggestions.push(repaired.suggestion);
+  if (repaired.note) notes.push(repaired.note);
+
+  const rewritten = await rewrite(prompt, editors.optimize, signal);
   if (rewritten.suggestion) suggestions.push(rewritten.suggestion);
   if (rewritten.note) notes.push(rewritten.note);
 

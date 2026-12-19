@@ -68,8 +68,34 @@ examples (p = 0.0625); 6 against 0 is.
 When a version is clearly better, the results show it with **Use this
 version**, which puts it in the composer. Otherwise nothing is recommended.
 
-Suggestions never include your own examples as demonstrations: the test would
-then score a version on answers it was shown.
+### Fix from failures
+
+After a run, when the original failed at least two examples, choose **Fix from
+failures**. The local editor reads the failed answers (input, expected answer,
+what the model said) and writes a version that avoids that kind of mistake,
+for example "reply with the city alone". It is free. Run the test again to score
+it.
+
+Three rules keep the fix honest:
+
+- **Held-back failures.** Every other failure is held back: the editor sees
+  failures 1, 3, 5 and so on, and never sees the others. A fix that only
+  memorized what it saw does no better on the held-back ones.
+- **Not scored on what it saw.** A fixed version is not run on the examples it
+  learned from. Its pass count and its comparison with the original use only
+  the other examples. The table shows "N not scored".
+- **No answer leaks.** A version that contains an expected answer, or names a
+  test input, that the original did not already contain is rejected when it is
+  suggested. Any version you write yourself is checked the same way when the
+  test runs, and is not scored on an example it gives away. Matching ignores
+  case, accents and punctuation, on whole words; an AI grader's reference leaks
+  when any run of six of its words appears.
+
+One click is one round. Look at the answers, fix again if you like; each round
+costs only the test you run.
+
+Suggestions never include your own examples as demonstrations: a demonstration
+gives its answer away, so the version could not be scored on it.
 
 To clean up a rough draft first, use **Optimize prompt**. The editor asks a clarifying question
 when the draft cannot be answered as written. It does not invent details. See

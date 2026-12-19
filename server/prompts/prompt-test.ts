@@ -20,6 +20,7 @@ import { mcnemarExact } from "../bench/stats/mcnemar";
 import { wilsonInterval } from "../bench/stats/wilson";
 import { costPico, picoFromUsd, usdFromPico, type TokenPricing } from "../core/money";
 import { estimateTokensV2 } from "../router/tokens";
+import { findLeaks } from "./prompt-leak";
 
 export type ParsedPromptTest = Required<Pick<PromptTestInput, "maxTokens">> & Omit<PromptTestInput, "maxTokens">;
 
@@ -48,6 +49,37 @@ export function renderVariant(variant: string, input: string): string {
   return variant.includes("{{input}}") ? variant.replaceAll("{{input}}", input) : `${variant}\n\n${input}`.trim();
 }
 
+export type Exclusion = "seen" | "leak";
+
+/**
+ * Pairs a variant is not scored on: examples it was built from, and examples
+ * whose answer or input it contains. The original is scored on every example.
+ */
+export function promptTestExclusions(input: Pick<ParsedPromptTest, "variants" | "examples" | "check" | "seen">): Map<string, Exclusion> {
+  const excluded = new Map<string, Exclusion>();
+  for (const [variant, text] of input.variants.entries()) {
+    if (variant === 0) continue;
+    for (const example of input.seen?.[variant] ?? []) excluded.set(`${variant}:${example}`, "seen");
+    for (const leak of findLeaks(text, input.variants[0]!, input.examples, input.check)) {
+      if (!excluded.has(`${variant}:${leak.example}`)) excluded.set(`${variant}:${leak.example}`, "leak");
+    }
+  }
+  return excluded;
+}
+
+/** Every pair that is run, in example-major order. */
+function scoredPairs(input: ParsedPromptTest) {
+  const excluded = promptTestExclusions(input);
+  const pairs: Array<{ variant: number; example: number; text: string; content: string; expected: string }> = [];
+  for (const [example, entry] of input.examples.entries()) {
+    for (const [variant, text] of input.variants.entries()) {
+      if (excluded.has(`${variant}:${example}`)) continue;
+      pairs.push({ variant, example, text, content: renderVariant(text, entry.input), expected: entry.expected });
+    }
+  }
+  return pairs;
+}
+
 /** The grader's messages for one answer. */
 export function judgeMessages(input: ParsedPromptTest, content: string, expected: string, output: string) {
   return buildJudgeMessages({
@@ -65,16 +97,13 @@ export function judgeMessages(input: ParsedPromptTest, content: string, expected
  */
 export function estimatePromptTestPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
   let total = 0;
-  for (const variant of input.variants) {
-    for (const example of input.examples) {
-      const content = renderVariant(variant, example.input);
-      const promptTokens = estimateTokensV2(content) + FRAMING_TOKENS;
-      total += costPico({ promptTokens, completionTokens: input.maxTokens }, endpoint.pricing);
-      if (judge) {
-        const graderPrompt = judgeMessages(input, content, example.expected, "").reduce(
-          (sum, message) => sum + estimateTokensV2(message.content) + FRAMING_TOKENS, 0) + input.maxTokens;
-        total += costPico({ promptTokens: graderPrompt, completionTokens: JUDGE_MAX_TOKENS }, judge.pricing);
-      }
+  for (const { content, expected } of scoredPairs(input)) {
+    const promptTokens = estimateTokensV2(content) + FRAMING_TOKENS;
+    total += costPico({ promptTokens, completionTokens: input.maxTokens }, endpoint.pricing);
+    if (judge) {
+      const graderPrompt = judgeMessages(input, content, expected, "").reduce(
+        (sum, message) => sum + estimateTokensV2(message.content) + FRAMING_TOKENS, 0) + input.maxTokens;
+      total += costPico({ promptTokens: graderPrompt, completionTokens: JUDGE_MAX_TOKENS }, judge.pricing);
     }
   }
   return total;
@@ -83,18 +112,15 @@ export function estimatePromptTestPico(input: ParsedPromptTest, endpoint: Prompt
 /** The most one call can hold while it runs: its prompt-token bound plus the output budget. */
 export function worstCaseCallPico(input: ParsedPromptTest, endpoint: PromptTestEndpoint, judge?: PromptTestEndpoint): number {
   let largest = 0;
-  for (const variant of input.variants) {
-    for (const example of input.examples) {
-      const content = renderVariant(variant, example.input);
+  for (const { content, expected } of scoredPairs(input)) {
+    largest = Math.max(largest, costPico({
+      promptTokens: Math.min(endpoint.contextLength, promptTokenBound(content)), completionTokens: input.maxTokens,
+    }, endpoint.pricing));
+    if (judge) {
+      const bound = messagesTokenBound(judgeMessages(input, content, expected, "")) + input.maxTokens * ANSWER_BYTES_PER_TOKEN;
       largest = Math.max(largest, costPico({
-        promptTokens: Math.min(endpoint.contextLength, promptTokenBound(content)), completionTokens: input.maxTokens,
-      }, endpoint.pricing));
-      if (judge) {
-        const bound = messagesTokenBound(judgeMessages(input, content, example.expected, "")) + input.maxTokens * ANSWER_BYTES_PER_TOKEN;
-        largest = Math.max(largest, costPico({
-          promptTokens: Math.min(judge.contextLength, bound), completionTokens: JUDGE_MAX_TOKENS,
-        }, judge.pricing));
-      }
+        promptTokens: Math.min(judge.contextLength, bound), completionTokens: JUDGE_MAX_TOKENS,
+      }, judge.pricing));
     }
   }
   return largest;
@@ -177,9 +203,19 @@ export async function runPromptTest(
   const items: PromptTestResult["items"] = [];
   const costs = input.variants.map(() => 0);
   const timings: number[][] = input.variants.map(() => []);
+  const excluded = promptTestExclusions(input);
   // Example-major order: a budget stop leaves every variant with the same examples, so pairs stay balanced.
   for (const [exampleIndex, example] of input.examples.entries()) {
     for (const [variantIndex, variant] of input.variants.entries()) {
+      const exclusion = excluded.get(`${variantIndex}:${exampleIndex}`);
+      if (exclusion) {
+        items.push({
+          variant: variantIndex, example: exampleIndex, passed: null, output: "", excluded: exclusion,
+          error: exclusion === "seen" ? "Not scored: this version was built from this example."
+            : "Not scored: this version contains this example's answer or input.",
+        });
+        continue;
+      }
       if (stoppedAtBudget) {
         items.push({ variant: variantIndex, example: exampleIndex, passed: null, output: "", error: "Skipped: the spending limit was reached." });
         continue;
@@ -244,7 +280,8 @@ export async function runPromptTest(
 
   let adjustedIndex = 0;
   const variants: PromptTestResult["variants"] = input.variants.map((_, index) => {
-    const mine = items.filter((item) => item.variant === index);
+    const mine = items.filter((item) => item.variant === index && !item.excluded);
+    const excludedCount = items.filter((item) => item.variant === index && item.excluded).length;
     const completed = mine.filter((item) => item.passed !== null);
     const passes = completed.filter((item) => item.passed).length;
     const interval = wilsonInterval(passes, completed.length);
@@ -263,6 +300,7 @@ export async function runPromptTest(
       low: interval?.low ?? null, high: interval?.high ?? null,
       costUsd: usdFromPico(costs[index]!),
       medianMs: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : null,
+      ...(excludedCount ? { excluded: excludedCount } : {}),
       comparison,
     };
   });
@@ -278,6 +316,7 @@ export async function runPromptTest(
     items,
     recommended: recommendedVariant(variants),
     summary: summarize(variants, stoppedAtBudget)
+      + (items.some((item) => item.excluded) ? " Versions are not scored on examples they were built from or give away." : "")
       + (items.some((item) => item.error === TOKEN_LIMIT_NOTE) ? " Some answers hit the token limit before replying; raise it and run again." : "")
       + (grading ? ` Graded by ${input.judge!.model}, an AI grader; check its reasons under Show answers.` : ""),
   };

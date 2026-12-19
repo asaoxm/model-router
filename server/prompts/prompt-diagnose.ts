@@ -1,0 +1,34 @@
+/**
+ * Plain observations about failed answers, found by rules, so even a small
+ * editor model is told what kind of mistake to fix. Pure; no model call.
+ */
+import { normalizeText } from "../bench/scorers/normalize";
+
+export interface FailureCase { input: string; expected: string; output: string }
+
+/** "In every failed case", "In most failed cases", "In some failed cases". */
+const inCases = (count: number, total: number) =>
+  count === total ? (total === 1 ? "In the failed case" : "In every failed case") : count * 2 > total ? "In most failed cases" : "In some failed cases";
+
+export function diagnoseFailures(failures: readonly FailureCase[], check: string): string[] {
+  const total = failures.length;
+  if (!total) return [];
+  const notes: string[] = [];
+  const empty = failures.filter((failure) => !failure.output.trim()).length;
+  if (empty) notes.push(`${inCases(empty, total)} the model gave no answer, often because it ran out of tokens.`);
+  const answered = failures.filter((failure) => failure.output.trim());
+  if (check === "exact" || check === "regex") {
+    const wrapped = answered.filter((failure) => {
+      const output = normalizeText(failure.output);
+      const expected = normalizeText(failure.expected);
+      return expected && output !== expected && ` ${output} `.includes(` ${expected} `);
+    }).length;
+    if (wrapped) notes.push(`${inCases(wrapped, total)} the right answer was inside a longer reply, but the check needs the answer alone.`);
+  }
+  const long = answered.filter((failure) => failure.output.length > Math.max(200, failure.expected.length * 4)).length;
+  if (long) notes.push(`${inCases(long, total)} the reply was much longer than the expected answer.`);
+  const caseOnly = answered.filter((failure) => failure.output.trim() !== failure.expected.trim()
+    && failure.output.trim().toLowerCase() === failure.expected.trim().toLowerCase()).length;
+  if (caseOnly && check === "regex") notes.push("Some failed replies differed from the expected answer only in letter case.");
+  return notes;
+}

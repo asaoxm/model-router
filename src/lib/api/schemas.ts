@@ -271,9 +271,23 @@ export const promptTestInputSchema = z
     }).strict().optional(),
     maxTokens: z.number().int().min(16).max(2_048).default(256),
     budgetUsd: z.number().positive("Set a spending limit above $0.").max(5),
+    /**
+     * For each variant, the examples it was built from (for example, the failures
+     * a fixed version learned from). A variant is never scored on them, so its
+     * verdict rests only on examples it has not seen. Variant 1 has none.
+     */
+    seen: z.array(z.array(z.number().int().min(0).max(49)).max(50)).max(4).optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
+    if (input.seen?.[0]?.length) {
+      ctx.addIssue({ code: "custom", path: ["seen", 0], message: "The original is scored on every example." });
+    }
+    for (const [variant, indices] of (input.seen ?? []).entries()) {
+      if (indices.some((index) => index >= input.examples.length)) {
+        ctx.addIssue({ code: "custom", path: ["seen", variant], message: "A seen example must be one of the examples." });
+      }
+    }
     if (input.check === "judge" && !input.judge) {
       ctx.addIssue({ code: "custom", path: ["judge", "model"], message: "Choose a model to grade the answers." });
     }
@@ -281,7 +295,7 @@ export const promptTestInputSchema = z
       // A model grading its own answers favors its own style.
       ctx.addIssue({ code: "custom", path: ["judge", "model"], message: "The AI grader can't be the model being tested. Choose another model." });
     }
-    if (input.variants.length * input.examples.length > MAX_PROMPT_TEST_CALLS) {
+    if (promptTestCalls(input) > MAX_PROMPT_TEST_CALLS) {
       ctx.addIssue({ code: "custom", path: ["examples"], message: `Variants × examples can be at most ${MAX_PROMPT_TEST_CALLS} calls.` });
     }
     if (input.check === "regex") {
@@ -295,6 +309,12 @@ export const promptTestInputSchema = z
     }
   });
 export type PromptTestInput = z.input<typeof promptTestInputSchema>;
+
+/** Model calls a test makes, before grading: every variant on every example it has not seen. */
+export function promptTestCalls(input: { variants: readonly string[]; examples: readonly unknown[]; seen?: readonly (readonly number[])[] }): number {
+  return input.variants.reduce((total, _, variant) =>
+    total + input.examples.length - new Set(input.seen?.[variant] ?? []).size, 0);
+}
 
 export const promptTestResultSchema = z.object({
   modelId: z.string(),
@@ -313,6 +333,8 @@ export const promptTestResultSchema = z.object({
     high: z.number().nullable(),
     costUsd: z.number(),
     medianMs: z.number().nullable(),
+    /** Examples this variant was not scored on: built from them, or it gives their answer away. */
+    excluded: z.number().optional(),
     /** Paired against variant 0 (the original); null for the original itself. */
     comparison: z.object({
       wins: z.number(),
@@ -330,6 +352,8 @@ export const promptTestResultSchema = z.object({
     error: z.string().nullable(),
     /** The AI grader's one- or two-sentence reason, when it graded this answer. */
     rationale: z.string().nullable().optional(),
+    /** Why this variant was not scored on this example: it was built from it, or it contains its answer. */
+    excluded: z.enum(["seen", "leak"]).optional(),
   })),
   summary: z.string(),
   /**
@@ -340,7 +364,8 @@ export const promptTestResultSchema = z.object({
 });
 export type PromptTestResult = z.infer<typeof promptTestResultSchema>;
 
-export const PROMPT_SUGGESTION_STRATEGIES = ["rewrite", "answer-only", "reason-first"] as const;
+export const PROMPT_SUGGESTION_STRATEGIES = ["rewrite", "repair", "answer-only", "reason-first"] as const;
+export const MAX_PROMPT_REPAIR_FAILURES = 5;
 
 /** Ask for improved versions of a prompt before scoring them. Free: no paid model is called. */
 export const promptSuggestInputSchema = z.object({
@@ -348,6 +373,19 @@ export const promptSuggestInputSchema = z.object({
   check: z.enum(["contains", "exact", "regex", "judge"]),
   /** How many versions the test has room for, given its examples and call limit. */
   slots: z.number().int().min(1).max(3),
+  /**
+   * Failed answers of the prompt, from a test run. With them, the editor writes a
+   * version that fixes that kind of mistake. Hold some failures back: a fixed
+   * version is never scored on the examples it learned from.
+   */
+  failures: z.array(z.object({
+    example: z.number().int().min(0).max(49),
+    input: z.string().max(4_000),
+    expected: z.string().max(500),
+    output: z.string().max(2_000),
+  }).strict()).min(1).max(MAX_PROMPT_REPAIR_FAILURES).optional(),
+  /** All test examples, so a version that gives an answer away is rejected. */
+  examples: z.array(z.object({ input: z.string().max(4_000), expected: z.string().max(500) }).strict()).max(50).optional(),
 }).strict();
 export type PromptSuggestInput = z.infer<typeof promptSuggestInputSchema>;
 
@@ -356,6 +394,8 @@ export const promptSuggestionSchema = z.object({
   label: z.string(),
   prompt: z.string(),
   changes: z.array(z.string()),
+  /** Examples the version was built from; the test does not score it on them. */
+  seen: z.array(z.number()).optional(),
 });
 export type PromptSuggestion = z.infer<typeof promptSuggestionSchema>;
 

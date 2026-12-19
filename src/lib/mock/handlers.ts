@@ -513,11 +513,19 @@ export const handlers = [
     if (!parsed.success) return json({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "Invalid request." }, 400);
     await delay(300);
     // The demo editor adds one framing sentence; the real one is the local Qwen model.
-    const result = await suggestPromptVersions(parsed.data, async (input) => ({
-      optimizedPrompt: `Answer the request below accurately.\n\n${input.prompt.trim()}`,
-      changes: ["Demo editor: stated the goal before the request."],
-      clarifyingQuestion: null, source: "ollama", model: "demo", notes: [],
-    }));
+    const result = await suggestPromptVersions(parsed.data, {
+      optimize: async (input) => ({
+        optimizedPrompt: `Answer the request below accurately.\n\n${input.prompt.trim()}`,
+        changes: ["Demo editor: stated the goal before the request."],
+        clarifyingQuestion: null, source: "ollama", model: "demo", notes: [],
+      }),
+      // The demo fix adds one general rule; the real one reads the failed answers.
+      repair: async (input) => ({
+        optimizedPrompt: `${input.prompt.trim()}\n\nGive the answer itself, in the form the request asks for.`,
+        changes: ["Demo editor: asked for the answer in the requested form."],
+        clarifyingQuestion: null, source: "ollama", model: "demo", notes: [],
+      }),
+    });
     return json(promptSuggestResultSchema.parse(result));
   }),
 

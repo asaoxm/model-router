@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { modelSchema, type PromptTestResult } from "@/lib/api/schemas";
-import { parseExamples, PromptTestSheet, suggestionSlots } from "./prompt-test";
+import { exampleList, parseExamples, PromptTestSheet, splitFailures, suggestionSlots } from "./prompt-test";
 
 const qwen = modelSchema.parse({
   id: "ollama/qwen3.5-2b", author: "ollama", slug: "qwen3.5-2b", name: "qwen3.5:2b", description: null, contextWindow: 32_768,
@@ -38,14 +38,23 @@ const suggestions = {
   notes: ["No reasoning-first version: your prompt already asks for reasoning."],
 };
 
+const fixed = {
+  suggestions: [{
+    strategy: "repair", label: "Fixed from failures", prompt: "Name the capital of {{input}}. Reply with the city alone.",
+    changes: ["Asked for the city alone."], seen: [1, 3],
+  }],
+  notes: [],
+};
+
 function mount(model = "ollama/qwen3.5-2b", reply: PromptTestResult = result, onApply?: (prompt: string) => void) {
   const posted: Array<Record<string, unknown>> = [];
   const saved: Array<Record<string, unknown>> = [];
   const asked: Array<Record<string, unknown>> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/prompts/suggest")) {
-      asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json(suggestions);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      asked.push(body);
+      return Response.json(body.failures ? fixed : suggestions);
     }
     if (url.includes("/prompts/test")) {
       posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -92,7 +101,54 @@ describe("suggestionSlots", () => {
   });
 });
 
+describe("splitFailures", () => {
+  it("holds back every other failure, and needs two", () => {
+    expect(splitFailures([4])).toBeNull();
+    expect(splitFailures([1, 2, 3])).toEqual({ shown: [1, 3], held: [2] });
+    expect(splitFailures([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])?.shown).toEqual([0, 2, 4, 6, 8]);
+    expect(exampleList([0])).toBe("1");
+    expect(exampleList([0, 2, 4])).toBe("1, 3 and 5");
+  });
+});
+
 describe("Improve prompt", { timeout: 20_000 }, () => {
+  it("fixes the prompt from failed answers, holds some back, and does not score the fix on what it saw", async () => {
+    const four = ["France => Paris", "Japan => Tokyo", "Peru => Lima", "Chad => N'Djamena"];
+    const failing: PromptTestResult = {
+      ...result,
+      items: [0, 1, 2, 3].flatMap((example) => [
+        { variant: 0, example, passed: example === 0, output: example === 0 ? "Paris" : "The capital is …", error: null },
+        { variant: 1, example, passed: true, output: "x", error: null },
+      ]),
+    };
+    const { asked, posted, dialog } = mount("ollama/qwen3.5-2b", failing);
+    await userEvent.click(dialog.getByLabelText("Variant 2"));
+    await userEvent.paste("Capital city of {{input}}?");
+    await userEvent.click(dialog.getByLabelText("Examples"));
+    await userEvent.paste(four.join("\n"));
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    expect(await dialog.findByText(/Example 3 is held back/)).toBeVisible();
+
+    await userEvent.click(dialog.getByRole("button", { name: "Fix from failures" }));
+    expect(await dialog.findByLabelText(/Variant 3 · Fixed from failures/)).toHaveValue(fixed.suggestions[0]!.prompt);
+    expect(dialog.getByText(/Built from the failed answers to examples 2 and 4, so it is not scored on them\./)).toBeVisible();
+    expect(asked[0]).toMatchObject({
+      check: "contains",
+      failures: [
+        { example: 1, input: "Japan", expected: "Tokyo", output: "The capital is …" },
+        { example: 3, input: "Chad", expected: "N'Djamena", output: "The capital is …" },
+      ],
+    });
+    expect((asked[0]!.examples as unknown[])).toHaveLength(4);
+
+    await userEvent.click(dialog.getByRole("button", { name: /Run test/ }));
+    await vi.waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[1]).toMatchObject({
+      variants: ["Name the capital of {{input}}.", "Capital city of {{input}}?", fixed.suggestions[0]!.prompt],
+      seen: [[], [], [1, 3]],
+    });
+  });
+
   it("fills empty versions with suggestions, says what changed, and tests them", async () => {
     const { asked, posted, dialog } = mount();
     await userEvent.click(dialog.getByLabelText("Examples"));

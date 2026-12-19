@@ -5,7 +5,7 @@ import { GatewayError } from "../core/errors";
 import { picoFromUsd, usdFromPico } from "../core/money";
 import { suggestPromptVersions } from "../prompts/prompt-suggest";
 import { minimumBudgetPico, runPromptTest, type PromptTestEndpoint } from "../prompts/prompt-test";
-import type { PromptOptimizer } from "../router/prompt-optimize";
+import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import type { RoutingDeps } from "./catalog-api";
 
 export interface PromptTestApiDeps {
@@ -14,6 +14,8 @@ export interface PromptTestApiDeps {
   executor?: BenchExecutor;
   /** The local prompt editor; absent on the Worker, where only fixed edits are offered. */
   optimize?: PromptOptimizer;
+  /** The local editor that fixes a prompt from its failed answers; absent on the Worker. */
+  repair?: PromptRepairer;
 }
 
 const usd = (value: number) => `$${value.toLocaleString("en-US", { maximumSignificantDigits: 3 })}`;
@@ -43,7 +45,7 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
       const issue = parsed.error.issues[0];
       throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
     }
-    return c.json(await suggestPromptVersions(parsed.data, deps.optimize, c.req.raw.signal));
+    return c.json(await suggestPromptVersions(parsed.data, { optimize: deps.optimize, repair: deps.repair }, c.req.raw.signal));
   });
 
   app.post("/admin/api/prompts/test", async (c) => {

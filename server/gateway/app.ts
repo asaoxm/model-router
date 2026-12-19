@@ -20,7 +20,7 @@ import { createLabelsApi } from "./labels-api";
 import { createPromptTestApi } from "./prompt-test-api";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { defaultPolicy } from "../router/policy";
-import type { PromptOptimizer } from "../router/prompt-optimize";
+import type { PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import { createPromptOptimizationApi } from "./prompt-optimization-api";
 import { policySchema, settingsSchema, smartRoutingSchema, type GatewayStatus, type RequestLog } from "../../src/lib/api/schemas";
 
@@ -42,6 +42,8 @@ export interface AppDeps {
   /** Catalog-backed routing. Omit before the snapshot is loaded. */
   routing?: RoutingDeps;
   optimizePrompt?: PromptOptimizer;
+  /** Fixes a prompt from its failed answers; the local Ollama editor on Node. */
+  repairPrompt?: PromptRepairer;
   /** Runs prompt-variant tests on one pinned model. The runtime passes its bench executor. */
   promptTestExecutor?: BenchExecutor;
   baseUrl?: string;
@@ -261,6 +263,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/", createPromptTestApi({
     routing,
     ...(deps.optimizePrompt ? { optimize: deps.optimizePrompt } : {}),
+    ...(deps.repairPrompt ? { repair: deps.repairPrompt } : {}),
     ...(deps.promptTestExecutor ? { executor: deps.promptTestExecutor } : {}),
   }));
 

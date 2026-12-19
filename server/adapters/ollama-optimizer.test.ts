@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
-import { createOllamaPromptOptimizer } from "./ollama-optimizer";
+import { createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
 import { baselineRewrite, needsModelRewrite, preservesPromptDetails } from "../router/prompt-optimize";
 
 type Fixture = {
@@ -89,5 +89,35 @@ describe("local Ollama prompt editor", () => {
     expect(await rewrite({ prompt: "Hi!" })).toMatchObject({ source: "baseline", optimizedPrompt: "Hi!", changes: [] });
     expect(send).not.toHaveBeenCalled();
     expect(await rewrite(authored.input)).toMatchObject({ source: "baseline", optimizedPrompt: authored.input.prompt, notes: expect.any(Array) });
+  });
+});
+
+describe("local Ollama prompt repairer", () => {
+  const proposal = (optimizedPrompt: string) => Response.json({
+    done: true, done_reason: "stop", message: { content: JSON.stringify({ optimizedPrompt, changes: ["Asked for the city alone."] }) },
+  });
+  const failures = [{ input: "France", expected: "Paris", output: "The capital of France is Paris." }];
+
+  it("sends the rule-found observation, at temperature 0 and seed 0, and asks once more when the fix quotes an answer", async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(proposal("Capital of {{input}}? Answer like Paris."))
+      .mockResolvedValueOnce(proposal("Capital of {{input}}? Reply with the city alone."));
+    const repair = createOllamaPromptRepairer({ fetchImpl: send });
+    const result = await repair({ prompt: "Capital of {{input}}?", check: "exact", failures });
+    expect(result).toMatchObject({ optimizedPrompt: "Capital of {{input}}? Reply with the city alone.", source: "ollama" });
+    const first = JSON.parse(String(send.mock.calls[0]![1]!.body));
+    expect(first.options).toMatchObject({ temperature: 0, seed: 0 });
+    expect(JSON.parse(first.messages[1].content).observations[0]).toMatch(/inside a longer reply/);
+    expect(first.messages[0].content).toMatch(/you must add or reword/);
+    const second = JSON.parse(String(send.mock.calls[1]![1]!.body));
+    expect(second.messages.at(-1).content).toMatch(/contains "Paris" from a test case/);
+  });
+
+  it("returns the prompt unchanged when the fix drops a detail, or the editor is down", async () => {
+    const dropped = createOllamaPromptRepairer({ fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(proposal("Capital of {{input}}?")) });
+    expect(await dropped({ prompt: "Capital of {{input}}? Never use \"the\".", check: "exact", failures }))
+      .toMatchObject({ source: "baseline", notes: [expect.stringMatching(/dropped details/)] });
+    const down = createOllamaPromptRepairer({ fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 500 })) });
+    expect(await down({ prompt: "Capital of {{input}}?", check: "exact", failures })).toMatchObject({ source: "baseline" });
   });
 });

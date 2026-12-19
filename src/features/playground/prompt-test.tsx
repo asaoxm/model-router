@@ -6,7 +6,8 @@ import { Badge, Button, IconButton, SideSheet, TextField, buttonVariants } from 
 import { USE_MOCKS } from "@/lib/api/client";
 import { EMPTY_MODEL_FILTERS, useCreateTaskSet, useModels, useSuggestPrompts, useTestPrompts } from "@/lib/api/queries";
 import {
-  MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema, type PromptSuggestion, type PromptTestInput, type PromptTestResult,
+  MAX_PROMPT_REPAIR_FAILURES, MAX_PROMPT_TEST_CALLS, PROMPT_TEST_RUBRICS, promptTestInputSchema,
+  type PromptSuggestion, type PromptTestInput, type PromptTestResult,
 } from "@/lib/api/schemas";
 import { bestVariant, taskSetFromPromptTest } from "../../../server/prompts/prompt-task-set";
 import { formatCost } from "@/lib/utils/format";
@@ -46,6 +47,23 @@ export function parseExamples(text: string): Array<{ input: string; expected: st
 export function suggestionSlots(filled: number, exampleCount: number): number {
   const byCalls = Math.floor(MAX_PROMPT_TEST_CALLS / Math.max(1, exampleCount));
   return Math.max(0, Math.min(3, 4 - filled, byCalls - filled));
+}
+
+/**
+ * Which failed examples the editor sees, and which are held back to check the
+ * fix on. Every other failure is held back, so a fix is scored on failures it
+ * never saw. Needs at least two failures.
+ */
+export function splitFailures(failed: readonly number[]): { shown: number[]; held: number[] } | null {
+  if (failed.length < 2) return null;
+  const shown = failed.filter((_, at) => at % 2 === 0).slice(0, MAX_PROMPT_REPAIR_FAILURES);
+  return { shown, held: failed.filter((index) => !shown.includes(index)) };
+}
+
+/** "1", "1 and 3", "1, 3 and 5": one-based example numbers. */
+export function exampleList(indices: readonly number[]): string {
+  const names = indices.map((index) => String(index + 1));
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 export function PromptTestSheet({
@@ -93,8 +111,11 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
   /** What each suggested version changed, by variant index, and the text it was suggested with. */
   const [suggested, setSuggested] = useState<Record<number, PromptSuggestion>>({});
   const [suggestNotes, setSuggestNotes] = useState<string[]>([]);
+  /** The examples text when a fixed version was made; its seen indices point into it. */
+  const [examplesAtFix, setExamplesAtFix] = useState<string | null>(null);
   const test = useTestPrompts();
   const suggest = useSuggestPrompts();
+  const fix = useSuggestPrompts();
 
   const filled = variants.filter((variant) => variant.trim()).length;
   const slots = suggestionSlots(filled, parseExamples(examples).length);
@@ -116,15 +137,58 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
     });
   };
 
+  const seen = variants.map((_, index) => suggested[index]?.seen ?? []);
   const run = () => {
     const parsed = promptTestInputSchema.safeParse({
       modelId, variants, examples: parseExamples(examples), check, budgetUsd: Number(budget), maxTokens: Number(maxTokens),
       ...(check === "judge" && judgeModel ? { judge: { model: judgeModel, rubric } } : {}),
+      ...(seen.some((indices) => indices.length) ? { seen } : {}),
     });
     if (!modelId) return setProblem("Choose a model to test.");
+    if (examplesAtFix !== null && seen.some((indices) => indices.length) && examples !== examplesAtFix) {
+      return setProblem("The examples changed after a version was fixed from them. Fix it again, or remove that version.");
+    }
     if (!parsed.success) return setProblem(parsed.error.issues[0]?.message ?? "Check the form.");
     setProblem(null);
     test.mutate(parsed.data);
+  };
+
+  /** Keeps the original and the last run's best other version, then adds a version fixed from failures. */
+  const fixFromFailures = (result: PromptTestResult, input: PromptTestInput) => {
+    const failed = result.items.filter((item) => item.variant === 0 && item.passed === false).map((item) => item.example);
+    const split = splitFailures(failed);
+    if (!split) return;
+    const best = bestVariant(result);
+    const kept = best === 0 ? [input.variants[0]!] : [input.variants[0]!, input.variants[best]!];
+    const keptMeta: Record<number, PromptSuggestion> = {};
+    const bestMeta = Object.entries(suggested).find(([, meta]) => meta.prompt === input.variants[best]);
+    if (best !== 0 && bestMeta) keptMeta[1] = bestMeta[1];
+    const room = suggestionSlots(kept.length, input.examples.length);
+    if (room === 0) return setProblem("No room for a fixed version. Use fewer examples.");
+    setProblem(null);
+    fix.mutate({
+      prompt: input.variants[0]!, check: input.check, slots: room,
+      failures: split.shown.map((example) => ({
+        example,
+        input: input.examples[example]!.input,
+        expected: input.examples[example]!.expected,
+        output: result.items.find((item) => item.variant === 0 && item.example === example)?.output ?? "",
+      })),
+      examples: input.examples.map(({ input: text, expected }) => ({ input: text, expected })),
+    }, {
+      onSuccess: (fixed) => {
+        const next = [...kept, ...fixed.suggestions.map((suggestion) => suggestion.prompt)];
+        const meta = { ...keptMeta };
+        fixed.suggestions.forEach((suggestion, at) => { meta[kept.length + at] = suggestion; });
+        setVariants(next.length >= 2 ? next : [...next, ""]);
+        setSuggested(meta);
+        setSuggestNotes(fixed.notes);
+        // The fix is checked on the examples of that run; keep the form on them.
+        const text = input.examples.map((example) => `${example.input} => ${example.expected}`).join("\n");
+        setExamples(text);
+        setExamplesAtFix(text);
+      },
+    });
   };
 
   return (
@@ -167,6 +231,9 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
               {suggested[index] ? (
                 <p id={`${ids}-variant-${index}-changes`} className="type-label-medium text-on-surface-variant">
                   {suggested[index].changes.join(" ")}
+                  {suggested[index].seen?.length
+                    ? ` Built from the failed answers to example${suggested[index].seen.length === 1 ? "" : "s"} ${exampleList(suggested[index].seen)}, so it is not scored on ${suggested[index].seen.length === 1 ? "it" : "them"}.`
+                    : ""}
                   {variant !== suggested[index].prompt ? " Edited by you." : ""}
                 </p>
               ) : null}
@@ -307,17 +374,30 @@ function PromptTestForm({ draft, model, onApply }: { draft: string; model: strin
 
       {test.data && test.variables ? (
         // Keyed by the run so a new test starts with a fresh save button.
-        <PromptTestResults key={test.submittedAt} result={test.data} input={test.variables} onApply={onApply} />
+        <PromptTestResults
+          key={test.submittedAt}
+          result={test.data}
+          input={test.variables}
+          onApply={onApply}
+          onFix={() => fixFromFailures(test.data, test.variables)}
+          fixing={fix.isPending}
+          fixError={fix.error?.message ?? null}
+        />
       ) : null}
     </div>
   );
 }
 
-function PromptTestResults({ result, input, onApply }: {
+function PromptTestResults({ result, input, onApply, onFix, fixing, fixError }: {
   result: PromptTestResult;
   input: PromptTestInput;
   onApply?: (prompt: string) => void;
+  onFix: () => void;
+  fixing: boolean;
+  fixError: string | null;
 }) {
+  const failed = result.items.filter((item) => item.variant === 0 && item.passed === false).map((item) => item.example);
+  const split = splitFailures(failed);
   const recommended = result.recommended ?? null;
   const winner = recommended === null ? undefined : input.variants[recommended];
   const headingId = useId();
@@ -345,6 +425,22 @@ function PromptTestResults({ result, input, onApply }: {
         </div>
       ) : null}
       {USE_MOCKS ? <p className="type-label-medium text-on-surface-variant">The demo model repeats each prompt back.</p> : null}
+      {failed.length ? (
+        <div className="rounded-lg border border-outline-variant p-3">
+          <h4 className="type-title-small text-on-surface">Fix from failures</h4>
+          <p className="mt-1 type-body-medium text-on-surface-variant">
+            {split
+              ? `The local editor reads the failed answers to example${split.shown.length === 1 ? "" : "s"} ${exampleList(split.shown)} and writes a version that avoids that kind of mistake. Example${split.held.length === 1 ? "" : "s"} ${exampleList(split.held)} ${split.held.length === 1 ? "is" : "are"} held back, so the next run checks the fix on failures it never saw. Free; run the test again to score it.`
+              : "The original failed one example. A fix needs at least two failures: one to learn from and one to check it on."}
+          </p>
+          {fixError ? <p role="alert" className="mt-1 type-body-medium text-error">{fixError}</p> : null}
+          {split ? (
+            <Button variant="tonal" size="sm" icon="build" className="mt-2" loading={fixing} onClick={onFix}>
+              Fix from failures
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <table className="w-full text-left">
         <thead className="type-label-medium text-on-surface-variant">
           <tr>
@@ -362,6 +458,7 @@ function PromptTestResults({ result, input, onApply }: {
               <td className="py-2 pr-2">
                 {variant.passes}/{variant.completed}
                 {variant.skipped ? <span className="text-on-surface-variant"> · {variant.skipped} skipped</span> : null}
+                {variant.excluded ? <span className="text-on-surface-variant"> · {variant.excluded} not scored</span> : null}
               </td>
               <td className="py-2 pr-2">{variant.low === null || variant.high === null ? "—" : `${percent(variant.low)}–${percent(variant.high)}`}</td>
               <td className="py-2 pr-2">{formatCost(variant.costUsd)}</td>
@@ -388,7 +485,7 @@ function PromptTestResults({ result, input, onApply }: {
             <li key={`${item.variant}:${item.example}`} className="type-body-medium">
               <span className="type-label-medium text-on-surface-variant">
                 Variant {item.variant + 1}, example {item.example + 1} ·{" "}
-                {item.passed === null ? "not run" : item.passed ? "passed" : "failed"}
+                {item.excluded ? "not scored" : item.passed === null ? "not run" : item.passed ? "passed" : "failed"}
               </span>
               <p className="whitespace-pre-wrap break-words text-on-surface">{item.output || item.error}</p>
               {item.output && item.error ? <p className="type-body-medium text-error">{item.error}</p> : null}
