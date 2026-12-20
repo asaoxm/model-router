@@ -1,7 +1,7 @@
 import type { AccessKey, CreatedKey, Policy, PolicyVersion, RequestLog, RequestPage, Settings, Stats } from "../../src/lib/api/schemas";
 import type { Clock } from "../core/clock";
 import { newId } from "../core/clock";
-import { picoFromUsd } from "../core/money";
+import { MemoryRequestLog, type RequestLogStore } from "./request-log";
 
 /**
  * Admin storage port (settings, access keys, policy versions, request log and
@@ -50,24 +50,19 @@ export const DEFAULT_POLICY: Policy = {
   advancedYaml: null,
   updatedAt: 0,
 };
-
-interface HourBucket {
-  requests: number;
-  errors: number;
-  latencySum: number;
-  costPico: number;
-}
-
 export class MemoryAdminStore implements AdminStore {
   private settings: Settings = { ...DEFAULT_SETTINGS };
   private readonly keys: AccessKey[] = [];
   private readonly hashes = new Map<string, string>();
   private policy: Policy = { ...DEFAULT_POLICY };
   private readonly versions: PolicyVersion[] = [];
-  private readonly requests: RequestLog[] = [];
-  private readonly buckets = new Map<number, HourBucket>();
+  private lastPruneAt = 0;
 
-  constructor(private readonly clock: Clock) {}
+  constructor(
+    private readonly clock: Clock,
+    /** Durable on SQLite and D1 when the runtime passes the bench store (decision 0038). */
+    private readonly requestLog: RequestLogStore = new MemoryRequestLog(),
+  ) {}
 
   async getSettings(): Promise<Settings> {
     return { ...this.settings };
@@ -138,46 +133,35 @@ export class MemoryAdminStore implements AdminStore {
   }
 
   async listRequests(input: { cursor: string | null; limit: number; status?: "ok" | "error" }): Promise<RequestPage> {
-    const filtered = this.requests.filter((request) => (input.status ? request.status === input.status : true));
-    const start = input.cursor ? filtered.findIndex((request) => request.id === input.cursor) + 1 : 0;
-    const items = filtered.slice(start, start + input.limit);
-    return {
-      items: structuredClone(items),
-      total: filtered.length,
-      nextCursor: start + input.limit < filtered.length ? (items.at(-1)?.id ?? null) : null,
-    };
+    return this.requestLog.listRequestLogs(input);
   }
 
   async getRequest(id: string): Promise<RequestLog | null> {
-    const request = this.requests.find((entry) => entry.id === id);
-    return request ? structuredClone(request) : null;
+    return this.requestLog.getRequestLog(id);
   }
 
   async clearRequests(): Promise<number> {
-    const count = this.requests.length;
-    this.requests.length = 0;
-    this.buckets.clear();
-    return count;
+    return this.requestLog.clearRequestLogs();
   }
 
   async recordRequest(request: RequestLog): Promise<void> {
-    this.requests.push(structuredClone(request));
-    const bucketStart = Math.floor(request.at / 3_600_000) * 3_600_000;
-    const bucket = this.buckets.get(bucketStart) ?? { requests: 0, errors: 0, latencySum: 0, costPico: 0 };
-    bucket.requests++;
-    if (request.status === "error") bucket.errors++;
-    bucket.latencySum += request.latencyMs;
-    bucket.costPico += picoFromUsd(request.costUsd);
-    this.buckets.set(bucketStart, bucket);
+    await this.requestLog.saveRequestLog(request);
+    // Retention: prune at most once an hour, never on a read path.
+    const now = this.clock.now();
+    if (this.settings.retentionDays !== null && now - this.lastPruneAt >= 3_600_000) {
+      this.lastPruneAt = now;
+      await this.requestLog.pruneRequestLogs(now - this.settings.retentionDays * 86_400_000);
+    }
   }
 
-  /** Reads only the pre-bucketed rollups: a dashboard card never scans the log. */
+  /** Reads SQL rollups (or the in-memory equivalent): a dashboard card never pages the log. */
   async stats(range: "1h" | "24h" | "7d", now: number): Promise<Stats> {
     const spanMs = range === "1h" ? 3_600_000 : range === "24h" ? 86_400_000 : 7 * 86_400_000;
     const bucketMs = range === "1h" ? 5 * 60_000 : 3_600_000;
     const buckets = Math.ceil(spanMs / bucketMs);
     // End on the bucket containing `now`, so a request just recorded is visible.
     const start = Math.floor(now / bucketMs) * bucketMs - (buckets - 1) * bucketMs;
+    const rollup = new Map((await this.requestLog.requestRollup(start, bucketMs)).map((bucket) => [bucket.start, bucket]));
 
     let requests = 0;
     let errors = 0;
@@ -189,7 +173,7 @@ export class MemoryAdminStore implements AdminStore {
 
     for (let i = 0; i < buckets; i++) {
       const t = start + i * bucketMs;
-      const bucket = this.buckets.get(t);
+      const bucket = rollup.get(t);
       requestSeries.push({ t, v: bucket?.requests ?? 0 });
       spendSeries.push({ t, v: (bucket?.costPico ?? 0) / 1_000_000_000_000 });
       latencySeries.push({ t, v: bucket && bucket.requests > 0 ? bucket.latencySum / bucket.requests : 0 });
@@ -212,11 +196,7 @@ export class MemoryAdminStore implements AdminStore {
   }
 
   async spendSince(sinceMs: number): Promise<number> {
-    let total = 0;
-    for (const [bucketStart, bucket] of this.buckets) {
-      if (bucketStart >= sinceMs) total += bucket.costPico;
-    }
-    return total;
+    return this.requestLog.requestSpendSince(sinceMs);
   }
 }
 

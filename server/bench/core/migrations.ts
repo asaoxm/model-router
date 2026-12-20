@@ -205,6 +205,25 @@ export const MIGRATIONS: readonly { id: string; statements: readonly string[] }[
       )`,
     ],
   },
+  {
+    id: "0007_request_log",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS request_log (
+        id TEXT PRIMARY KEY,
+        at INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        provider_id TEXT NOT NULL,
+        requested_model TEXT NOT NULL,
+        served_model TEXT NOT NULL,
+        latency_ms INTEGER NOT NULL,
+        prompt_tokens INTEGER NOT NULL,
+        completion_tokens INTEGER NOT NULL,
+        cost_pico INTEGER NOT NULL,
+        body TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_request_log_at ON request_log(at, id)`,
+    ],
+  },
   ...AUTH_MIGRATIONS,
 ];
 

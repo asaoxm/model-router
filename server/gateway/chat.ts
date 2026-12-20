@@ -14,7 +14,7 @@ import type { RoutingDeps } from "./catalog-api";
 import { toConsoleTrace } from "./catalog-api";
 import { planRoute } from "../router/plan";
 import type { RouteRequest } from "../router/stages";
-import { executePlan, type FetchLike } from "../router/executor";
+import { executePlan, type AttemptEvent, type FetchLike } from "../router/executor";
 import type { EndpointStat } from "../router/stats";
 import type { TaskType } from "../router/classify";
 import { inspectMessageContent } from "../router/assess";
@@ -133,18 +133,54 @@ export function createChatApi(deps: ChatDeps): Hono {
     if (stream) upstreamBody.stream = true;
     else delete upstreamBody.stream;
 
-    const outcome = await executePlan(
-      { plan, body: upstreamBody, stream, headers: inboundHeaders(c.req.raw.headers) },
-      {
-        fetch: deps.fetchImpl ?? fetch,
-        clock: deps.clock,
-        catalog,
-        keyFor: deps.keyFor,
-        ...(deps.routing.stats ? { stats: deps.routing.stats } : {}),
-        ...(deps.attemptTimeoutMs ? { attemptTimeoutMs: deps.attemptTimeoutMs } : {}),
-        ...(deps.totalDeadlineMs ? { totalDeadlineMs: deps.totalDeadlineMs } : {}),
-      },
-    );
+    const features: NonNullable<RequestLog["features"]> = {
+      taskType: plan.trace.features.taskType,
+      promptTokensEst: plan.trace.features.promptTokensEst,
+      hasImages: plan.trace.features.hasImages,
+      hasTools: plan.trace.features.hasTools,
+      hasJsonSchema: plan.trace.features.hasJsonSchema,
+      maxTokens: maxTokens ?? null,
+    };
+    const toLogAttempts = (attempts: readonly AttemptEvent[]) => attempts.map((attempt) => ({
+      providerId: attempt.providerId,
+      providerName: catalog.getProvider(attempt.providerId)?.name ?? attempt.providerId,
+      modelId: attempt.modelId,
+      outcome: attempt.outcome,
+      at: attempt.at,
+      latencyMs: attempt.latencyMs,
+      reason: attempt.reason,
+    }));
+
+    let outcome: Awaited<ReturnType<typeof executePlan>>;
+    try {
+      outcome = await executePlan(
+        { plan, body: upstreamBody, stream, headers: inboundHeaders(c.req.raw.headers) },
+        {
+          fetch: deps.fetchImpl ?? fetch,
+          clock: deps.clock,
+          catalog,
+          keyFor: deps.keyFor,
+          ...(deps.routing.stats ? { stats: deps.routing.stats } : {}),
+          ...(deps.attemptTimeoutMs ? { attemptTimeoutMs: deps.attemptTimeoutMs } : {}),
+          ...(deps.totalDeadlineMs ? { totalDeadlineMs: deps.totalDeadlineMs } : {}),
+        },
+      );
+    } catch (error) {
+      // Every upstream failed: keep a failed entry, so provider health sees it.
+      const attempts = (error as { attempts?: AttemptEvent[] }).attempts;
+      const failed = attempts?.filter((attempt) => attempt.outcome !== "skipped") ?? [];
+      const last = failed.at(-1);
+      if (last) {
+        await deps.admin.recordRequest({
+          id: newId("req"), at: deps.clock.now(), requestedModel: body.model, servedModel: last.modelId,
+          providerId: last.providerId, providerName: catalog.getProvider(last.providerId)?.name ?? last.providerId,
+          latencyMs: failed.reduce((sum, attempt) => sum + attempt.latencyMs, 0), promptTokens: 0, completionTokens: 0, costUsd: 0,
+          status: "error", retried: failed.length > 1, attempts: toLogAttempts(attempts ?? []),
+          trace: toConsoleTrace(plan, catalog), prompt: null, response: null, features,
+        }).catch(() => {});
+      }
+      throw error;
+    }
 
     const trace = toConsoleTrace(plan, catalog);
     const served = outcome.served;
@@ -165,20 +201,14 @@ export function createChatApi(deps: ChatDeps): Hono {
       costUsd,
       status: "ok",
       retried: outcome.attempts.filter((attempt) => attempt.outcome === "error").length > 0,
-      attempts: outcome.attempts.map((attempt) => ({
-        providerId: attempt.providerId,
-        providerName: catalog.getProvider(attempt.providerId)?.name ?? attempt.providerId,
-        modelId: attempt.modelId,
-        outcome: attempt.outcome,
-        at: attempt.at,
-        latencyMs: attempt.latencyMs,
-        reason: attempt.reason,
-      })),
+      attempts: toLogAttempts(outcome.attempts),
       trace,
       prompt: keep ? lastUserText(body.messages) : null,
       response: keep && outcome.kind !== "stream" ? replyText(outcome.body) : null,
+      features,
     };
-    void deps.admin.recordRequest(log).catch(() => {});
+    // Awaited: on Workers an unawaited D1 write can be cut off once the response is sent.
+    await deps.admin.recordRequest(log).catch(() => {});
 
     if (outcome.kind === "stream") {
       return new Response(outcome.stream, {

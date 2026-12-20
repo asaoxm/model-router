@@ -254,7 +254,7 @@ export function createApp(deps: AppDeps): Hono {
 
   const routing = deps.routing ?? { catalog: null, policy: defaultPolicy(), configuredProviders: new Set() };
 
-  const catalogApi = createCatalogApi({ routing, clock: deps.clock });
+  const catalogApi = createCatalogApi({ routing, clock: deps.clock, requestLog: deps.bench });
   app.route("/", catalogApi);
   app.route("/", createPromptOptimizationApi({
     optimize: deps.optimizePrompt,

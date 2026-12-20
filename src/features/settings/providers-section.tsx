@@ -32,7 +32,7 @@ function toneFor(provider: Provider) {
 
 function statusLabel(provider: Provider) {
   if (provider.status === "degraded") return "Degraded";
-  if (provider.status === "paused") return "Paused after errors";
+  if (provider.status === "paused") return "Failing";
   if (provider.keySet) return "Ready";
   return "No key";
 }
@@ -155,6 +155,9 @@ export function ProvidersSection() {
                       Copy
                     </Button>
                   </div>
+                ) : null}
+                {provider.health && provider.health.label !== "healthy" ? (
+                  <p className="mt-1 type-label-medium text-on-surface-variant">{provider.health.summary}</p>
                 ) : null}
                 {results[provider.id] ? (
                   <p className="mt-1 flex items-center gap-1 type-label-medium text-success">

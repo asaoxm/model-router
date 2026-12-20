@@ -31,6 +31,11 @@ export const providerSchema = z.object({
     .object({ trainsOnData: z.boolean().nullable(), retention: z.string(), zdr: z.boolean() })
     .nullable()
     .optional(),
+  /** From the last 24 hours of requests (decision 0038); null when there were none. */
+  health: z
+    .object({ label: z.enum(["healthy", "degraded", "failing", "quiet"]), summary: z.string() })
+    .nullable()
+    .optional(),
 });
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -679,6 +684,15 @@ export const requestSchema = z.object({
   trace: traceSchema.nullable(),
   prompt: z.string().nullable(),
   response: z.string().nullable(),
+  /** What routing saw, without prompt text: for health and the routing simulator (decision 0038). */
+  features: z.object({
+    taskType: z.string(),
+    promptTokensEst: z.number(),
+    hasImages: z.boolean(),
+    hasTools: z.boolean(),
+    hasJsonSchema: z.boolean(),
+    maxTokens: z.number().nullable(),
+  }).nullable().optional(),
 });
 export type RequestLog = z.infer<typeof requestSchema>;
 

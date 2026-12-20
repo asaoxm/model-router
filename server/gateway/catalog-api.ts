@@ -18,6 +18,7 @@ import { parseModelRef } from "../router/model-ref";
 import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseRequest, type RouteContext, type RouteRequest } from "../router/stages";
 import type { CatalogExport, Endpoint, Model, Provider, RoutingTrace, TraceCandidate } from "../../src/lib/api/schemas";
+import { providerHealth, type RequestLogStore } from "./request-log";
 
 export interface RoutingDeps {
   catalog: CatalogIndex | null;
@@ -40,7 +41,12 @@ export interface RoutingDeps {
 export interface CatalogApiDeps {
   routing: RoutingDeps;
   clock: Clock;
+  /** Recent request history, for provider health (decision 0038). */
+  requestLog?: Pick<RequestLogStore, "listRequestSamples">;
 }
+
+/** Health reads at most this many recent requests. */
+const HEALTH_SAMPLE_LIMIT = 2_000;
 
 const explainBody = z.object({
   model: z.string().min(1),
@@ -169,10 +175,23 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
     return c.json(toConsoleModel(model, catalog, deps.routing.configuredProviders));
   });
 
-  app.get("/admin/api/providers", (c) => {
+  app.get("/admin/api/providers", async (c) => {
     const catalog = deps.routing.catalog;
     if (!catalog) return c.json([]);
-    return c.json(toConsoleProviders(catalog, deps.routing.configuredProviders));
+    const providers = toConsoleProviders(catalog, deps.routing.configuredProviders);
+    if (!deps.requestLog) return c.json(providers);
+    const samples = await deps.requestLog.listRequestSamples(deps.clock.now() - 86_400_000, HEALTH_SAMPLE_LIMIT).catch(() => []);
+    const health = new Map(providerHealth(samples).map((row) => [row.providerId, row]));
+    return c.json(providers.map((provider) => {
+      const row = health.get(provider.id);
+      if (!row) return { ...provider, health: null };
+      // Real failures outrank the catalog's own status; a key-less provider stays "missing key".
+      const status = provider.status === "missing_key" ? provider.status
+        : row.label === "failing" ? "paused" as const
+        : row.label === "degraded" ? "degraded" as const
+        : provider.status;
+      return { ...provider, status, health: { label: row.label, summary: row.summary } };
+    }));
   });
 
   app.get("/admin/api/catalog/workflows", (c) => c.json(deps.routing.catalog?.workflows ?? []));

@@ -68,10 +68,11 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
 
   const config = loadConfig({ env: process.env as Record<string, string | undefined> });
   const clock = systemClock;
-  const admin = new MemoryAdminStore(clock);
   // Opening SQLite is async and Node-only, so the store is a narrow facade that
   // resolves before `ready`. Worker bundles never import `node:sqlite`.
   const bench = new LazyBenchStore(openBenchStore(config.runtime, env));
+  // Request history lives in the bench SQL store: durable on SQLite and D1.
+  const admin = new MemoryAdminStore(clock, bench);
   const versions: EngineVersions = {
     catalogVersion: "none",
     gatewayVersion: GATEWAY_VERSION,
@@ -753,6 +754,14 @@ class LazyBenchStore implements BenchStore {
   deleteDriftSchedule(id: string) { return this.store.deleteDriftSchedule(id); }
   saveDriftRun(run: Parameters<BenchStore["saveDriftRun"]>[0]) { return this.store.saveDriftRun(run); }
   listDriftRuns(scheduleId?: string) { return this.store.listDriftRuns(scheduleId); }
+  saveRequestLog(log: Parameters<BenchStore["saveRequestLog"]>[0]) { return this.store.saveRequestLog(log); }
+  listRequestLogs(input: Parameters<BenchStore["listRequestLogs"]>[0]) { return this.store.listRequestLogs(input); }
+  getRequestLog(id: string) { return this.store.getRequestLog(id); }
+  clearRequestLogs() { return this.store.clearRequestLogs(); }
+  pruneRequestLogs(before: number) { return this.store.pruneRequestLogs(before); }
+  requestRollup(since: number, bucketMs: number) { return this.store.requestRollup(since, bucketMs); }
+  requestSpendSince(since: number) { return this.store.requestSpendSince(since); }
+  listRequestSamples(since: number, limit: number) { return this.store.listRequestSamples(since, limit); }
 }
 
 async function seedBuiltinSuite(bench: BenchStore): Promise<void> {

@@ -62,6 +62,7 @@ const catalog = CatalogIndex.fromSnapshot(
 function api(
   fetchImpl: (input: string, init?: RequestInit) => Promise<Response>,
   stats = new MemoryEndpointStatsStore(),
+  admin = new MemoryAdminStore(fixedClock(1_000)),
 ) {
   const clock = fixedClock(1_000);
   return createChatApi({
@@ -72,7 +73,7 @@ function api(
       stats,
     },
     clock,
-    admin: new MemoryAdminStore(clock),
+    admin,
     keyFor: () => "test-key",
     fetchImpl,
   });
@@ -208,6 +209,22 @@ describe("POST /api/v1/chat/completions", () => {
     expect(response.status).toBe(502);
     const body = (await response.json()) as { error?: { code?: string } };
     expect(body.error?.code).toBe("upstream_error");
+  });
+
+  it("logs routing features without prompt text, and logs a failed request for provider health", async () => {
+    const admin = new MemoryAdminStore(fixedClock(1_000));
+    const ok = api(async () => new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "hi" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } }), undefined, admin);
+    await ok.request("/api/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
+    const down = api(async () => new Response("down", { status: 503 }), undefined, admin);
+    await down.request("/api/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
+
+    const { items } = await admin.listRequests({ cursor: null, limit: 10 });
+    expect(items.map((item) => item.status).sort()).toEqual(["error", "ok"]);
+    const failed = items.find((item) => item.status === "error")!;
+    expect(failed.providerId).toBe("p2");
+    expect(failed.attempts.length).toBe(2);
+    expect(failed.features).toMatchObject({ taskType: expect.any(String), hasImages: false, hasTools: false });
+    expect(JSON.stringify(items)).not.toContain("hello");
   });
 
   it("rejects a body without messages", async () => {

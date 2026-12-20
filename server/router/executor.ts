@@ -210,12 +210,16 @@ export async function executePlan(input: ExecuteInput, deps: ExecuteDeps): Promi
   const summary = attempts
     .map((entry) => `${entry.providerId}:${entry.endpointId} ${entry.status ?? entry.reason ?? "failed"}`)
     .join(", ");
-  throw new GatewayError(
-    "upstream_error",
-    attempts.length === 0
-      ? "No endpoint in the routing plan had credentials available."
-      : `Every upstream attempt failed (${summary}).`,
-    502,
+  // The attempts ride on the error so the gateway can log the failure (decision 0038).
+  throw Object.assign(
+    new GatewayError(
+      "upstream_error",
+      attempts.length === 0
+        ? "No endpoint in the routing plan had credentials available."
+        : `Every upstream attempt failed (${summary}).`,
+      502,
+    ),
+    { attempts },
   );
 }
 

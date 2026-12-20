@@ -110,6 +110,11 @@ export const PROVIDERS: Provider[] = PROVIDER_SEEDS.map((seed, index) => {
       retention: local ? "none" : "unknown",
       zdr: local,
     },
+    health: degraded
+      ? { label: "degraded", summary: "82% of 40 requests succeeded in the last 24 hours; median 910 ms." }
+      : paused
+        ? { label: "failing", summary: "31% of 16 requests succeeded in the last 24 hours; median 2400 ms." }
+        : null,
   };
 });
 

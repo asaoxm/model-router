@@ -2,6 +2,8 @@ import type { PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { WinnerRule } from "../winner-rules";
 import type { DriftRun, DriftSchedule } from "../drift";
+import type { RequestLog } from "../../../src/lib/api/schemas";
+import { MemoryRequestLog, type RequestLogStore } from "../../gateway/request-log";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./schemas";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
@@ -23,6 +25,7 @@ export class MemoryBenchStore implements BenchStore {
   private readonly winnerRules = new Map<string, WinnerRule>();
   private readonly driftSchedules = new Map<string, DriftSchedule>();
   private driftRuns: DriftRun[] = [];
+  private readonly requestLog = new MemoryRequestLog();
 
   async insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void> {
     if (this.suites.has(suite.id)) throw new Error(`Suite ${suite.id} already exists.`);
@@ -262,6 +265,15 @@ export class MemoryBenchStore implements BenchStore {
   async saveDriftRun(run: DriftRun): Promise<void> {
     if (!this.driftRuns.some((entry) => entry.scheduleId === run.scheduleId && entry.runId === run.runId)) this.driftRuns.push({ ...run });
   }
+
+  saveRequestLog(log: RequestLog) { return this.requestLog.saveRequestLog(log); }
+  listRequestLogs(input: Parameters<RequestLogStore["listRequestLogs"]>[0]) { return this.requestLog.listRequestLogs(input); }
+  getRequestLog(id: string) { return this.requestLog.getRequestLog(id); }
+  clearRequestLogs() { return this.requestLog.clearRequestLogs(); }
+  pruneRequestLogs(before: number) { return this.requestLog.pruneRequestLogs(before); }
+  requestRollup(since: number, bucketMs: number) { return this.requestLog.requestRollup(since, bucketMs); }
+  requestSpendSince(since: number) { return this.requestLog.requestSpendSince(since); }
+  listRequestSamples(since: number, limit: number) { return this.requestLog.listRequestSamples(since, limit); }
 
   async listDriftRuns(scheduleId?: string): Promise<DriftRun[]> {
     return this.driftRuns.filter((run) => !scheduleId || run.scheduleId === scheduleId)

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T20:45:40.332Z",
+  "generatedAt": "2026-12-20T08:26:35.331Z",
   "roots": [
     "src",
     "public"
@@ -152,7 +152,7 @@
     "src/features/settings/access-keys-section.tsx": "78168437ea45223dd610f85fbb793c4ffc9ce75d8f0d013b6e0d8a5c9459799c",
     "src/features/settings/appearance-section.tsx": "fa0104f3c62152450f1a7a50703b70faf9b25c1959a1e720da3e68cd21de8632",
     "src/features/settings/data-privacy-section.tsx": "a467c823544eaff2c2a35257e5a62303e2ec89367b3ab1f8004e80a3317c893e",
-    "src/features/settings/providers-section.tsx": "cd243052559bbf1a15bc2af2a3cfae4604383f5d2f8a5fc51d21995625986229",
+    "src/features/settings/providers-section.tsx": "fbe5284ad7de8b11f30ef2a5bd809571da9fefcd56079133d0ab2e5418a503fa",
     "src/features/settings/settings-section.tsx": "367279c5d901d5d3b632ad602360a366f5be10a0d8865400e3b9ac76aff9acfd",
     "src/features/settings/settings-shell.tsx": "c10772e94a5ee8d81db7068a9181ce7446ccb58e8cfd00ea771b3324a5a84399",
     "src/features/welcome/welcome-view.tsx": "afb34b5ba08c79ec7cbe8c0d81bf97d92e2e714383467a959f66759fcbeca718",
@@ -160,7 +160,7 @@
     "src/lib/api/chat.ts": "fc9a5c9afba7583dc6aa1ffd7650edc2253d9305fa46e93c4936918e6151c082",
     "src/lib/api/client.ts": "bb75f84a332f41584cfbdff4e7e8e5699053cb50694a7b89ba89820d2a5d8546",
     "src/lib/api/queries.ts": "47ddaa0768c5a33c75e50c924586a4a28fde00c1afcc4cee9989ed0f49a0f0bb",
-    "src/lib/api/schemas.ts": "01800f9fb7d52088935c4ab769d3b9bd396ebaa1c42603abdfecdad6d9bf2b27",
+    "src/lib/api/schemas.ts": "6ce02794773e2419ab8e56e8f7381088c7412044796d1b7120b93e2a3cf0a21a",
     "src/lib/auth/client-retry.test.ts": "39e7d13440183c6a6330dbd126ddaac4ec1906135797c9e734c3fab71aa75c17",
     "src/lib/auth/schemas.ts": "7b2547c4de3216c1a3e06380724e2750370835d0b9bc5a6885102924ea6f84e4",
     "src/lib/auth/session.test.ts": "ea201f8a0fbe6c10aae414de273a89cedd5f59491ecb7c53553e96604fc03edf",
@@ -179,7 +179,7 @@
     "src/lib/m3/tokens.ts": "ff69ac08bcb9c98c1bdb8031fab06aaed6d70127abc0d394cbcad8fb74fcfdec",
     "src/lib/mock/bench.ts": "28606f0888476984e72309beb690a35744464c2e4276a4530a5a44d1bae72389",
     "src/lib/mock/browser.ts": "ca00bac52faef7b658212921fa1169786bab2ac336bd86322456929aef69b026",
-    "src/lib/mock/data.ts": "2611ad0a0620a83a38ecca699d40ebcaeab8d016674375089fab65a7c85d6926",
+    "src/lib/mock/data.ts": "755721d592ef333c995375e1014b41229219cc4be2643ce1440039ef585daa0b",
     "src/lib/mock/handlers.ts": "a256f4fe06f2d02fbb4addafe93ea09c5d1afc8e08ae8df3a62e8f8ac6d440b5",
     "src/lib/routing/plan.test.ts": "a2a50b2cbcf7c1ffd41e97ab138a143a61cb351597288bcfe1354469a952b221",
     "src/lib/routing/plan.ts": "10b224c1b2e9c8a2057c1fa10525f78662c32df2daf26ab6f54be9c35174b514",

@@ -14,6 +14,9 @@ import type { LabelCandidate, PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { WinnerRule } from "../winner-rules";
 import type { DriftRun, DriftSchedule } from "../drift";
+import type { RequestLog, RequestPage } from "../../../src/lib/api/schemas";
+import { sampleFromLog, type RequestBucket, type RequestSample } from "../../gateway/request-log";
+import { picoFromUsd } from "../../core/money";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
 export type BenchSqlValue = string | number | null;
@@ -575,6 +578,79 @@ export class SqlBenchStore implements BenchStore {
     );
   }
 
+  async saveRequestLog(log: RequestLog): Promise<void> {
+    await this.db.run(
+      `INSERT INTO request_log (id, at, status, provider_id, requested_model, served_model, latency_ms, prompt_tokens, completion_tokens, cost_pico, body)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      [log.id, log.at, log.status, log.providerId, log.requestedModel, log.servedModel, Math.round(log.latencyMs),
+        log.promptTokens, log.completionTokens, picoFromUsd(log.costUsd), JSON.stringify(log)],
+    );
+  }
+
+  async listRequestLogs(input: { cursor: string | null; limit: number; status?: "ok" | "error" }): Promise<RequestPage> {
+    const where: string[] = [];
+    const params: BenchSqlValue[] = [];
+    if (input.status) {
+      where.push("status = ?");
+      params.push(input.status);
+    }
+    const total = Number((await this.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM request_log${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`, params))?.n ?? 0);
+    const cursor = parseRequestCursor(input.cursor);
+    if (cursor) {
+      where.push("(at < ? OR (at = ? AND id < ?))");
+      params.push(cursor.at, cursor.at, cursor.id);
+    }
+    const rows = await this.db.all<{ body: string; at: number; id: string }>(
+      `SELECT body, at, id FROM request_log${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC, id DESC LIMIT ?`,
+      [...params, input.limit + 1],
+    );
+    const page = rows.slice(0, input.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => JSON.parse(row.body) as RequestLog),
+      total,
+      nextCursor: rows.length > input.limit && last ? `${last.at}_${last.id}` : null,
+    };
+  }
+
+  async getRequestLog(id: string): Promise<RequestLog | null> {
+    const row = await this.db.get<{ body: string }>(`SELECT body FROM request_log WHERE id = ?`, [id]);
+    return row ? (JSON.parse(row.body) as RequestLog) : null;
+  }
+
+  async clearRequestLogs(): Promise<number> {
+    return this.db.run(`DELETE FROM request_log`);
+  }
+
+  async pruneRequestLogs(before: number): Promise<number> {
+    return this.db.run(`DELETE FROM request_log WHERE at < ?`, [before]);
+  }
+
+  async requestRollup(since: number, bucketMs: number): Promise<RequestBucket[]> {
+    const rows = await this.db.all<{ start: number; requests: number; errors: number; latency_sum: number; cost_pico: number }>(
+      `SELECT at - (at % ?) AS start, COUNT(*) AS requests, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errors,
+              SUM(latency_ms) AS latency_sum, SUM(cost_pico) AS cost_pico
+         FROM request_log WHERE at >= ? GROUP BY start ORDER BY start`,
+      [bucketMs, since],
+    );
+    return rows.map((row) => ({
+      start: Number(row.start), requests: Number(row.requests), errors: Number(row.errors),
+      latencySum: Number(row.latency_sum ?? 0), costPico: Number(row.cost_pico ?? 0),
+    }));
+  }
+
+  async requestSpendSince(since: number): Promise<number> {
+    return Number((await this.db.get<{ total: number | null }>(`SELECT SUM(cost_pico) AS total FROM request_log WHERE at >= ?`, [since]))?.total ?? 0);
+  }
+
+  async listRequestSamples(since: number, limit: number): Promise<RequestSample[]> {
+    const rows = await this.db.all<{ body: string; cost_pico: number }>(
+      `SELECT body, cost_pico FROM request_log WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?`,
+      [since, limit],
+    );
+    return rows.map((row) => sampleFromLog(JSON.parse(row.body) as RequestLog, Number(row.cost_pico)));
+  }
+
   async listDriftRuns(scheduleId?: string): Promise<DriftRun[]> {
     const rows = await this.db.all<{ schedule_id: string; run_id: string; started_at: number; budget_pico: number }>(
       scheduleId
@@ -716,4 +792,10 @@ function toItem(row: ItemRow): BenchItem {
     error: row.error,
     requestLogId: row.request_log_id,
   };
+}
+
+/** Cursor `<at>_<id>`; anything else starts at the newest entry. */
+function parseRequestCursor(cursor: string | null): { at: number; id: string } | null {
+  const match = cursor ? /^(\d+)_(.+)$/.exec(cursor) : null;
+  return match ? { at: Number(match[1]), id: match[2]! } : null;
 }
