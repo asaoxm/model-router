@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T08:46:51.039Z",
+  "generatedAt": "2026-12-20T08:49:25.402Z",
   "roots": [
     "src",
     "public"
@@ -148,12 +148,12 @@
     "src/features/routing/recommendation-result.tsx": "65b6e8710c7af8957f23e4e59600bd2341d2a15c023bc91bfa39c7cf1380a5a9",
     "src/features/routing/routing-view.tsx": "5b845f77aaff9410c20ec9fc4307804841c7e680d0fca4118162d3e35b5ec046",
     "src/features/routing/simulator.test.tsx": "803ad66a27dce747485400168d1633f296f565c178c2d508033dcd33f81acb6b",
-    "src/features/routing/simulator.tsx": "5dd51b39e54c44d014915ee03edde95b43ed914c40f8e63ea8d9abbd5405b772",
+    "src/features/routing/simulator.tsx": "11e212f5d77db3b7b799d6cb50b2491e12fa1d9d26b5cbf93b2afc220f784a5c",
     "src/features/routing/yaml-editor.tsx": "06249af369918693950709f96cf505094658ec3042a6be1f61942f7224fc366d",
     "src/features/routing/your-picks.test.tsx": "c4d7d30b52883486b1f9e56a8135c984fe2a1f27566666f3621fe43447b6a85d",
     "src/features/routing/your-picks.tsx": "20c1f469cb037efeb7747fdbd1bab405844f82edb13ecaff84908c3cda8f309e",
     "src/features/settings/about-section.tsx": "89e328e47d21bfa0e90ecffe87a7f30f7d7e69e1d3313d4fa810d925ca0e2567",
-    "src/features/settings/access-keys-section.tsx": "c8809a8466fea68646d2a06aeed1a86e45e08151e9dfee326d94d800772ab76e",
+    "src/features/settings/access-keys-section.tsx": "3d5f4cf8b5d01c2b593f0ba05f1cfaa7b25df773868c2605f3c4606a6a58358d",
     "src/features/settings/appearance-section.tsx": "fa0104f3c62152450f1a7a50703b70faf9b25c1959a1e720da3e68cd21de8632",
     "src/features/settings/data-privacy-section.tsx": "a467c823544eaff2c2a35257e5a62303e2ec89367b3ab1f8004e80a3317c893e",
     "src/features/settings/providers-section.tsx": "fbe5284ad7de8b11f30ef2a5bd809571da9fefcd56079133d0ab2e5418a503fa",

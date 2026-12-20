@@ -29,7 +29,7 @@ function PresetRow({ row, actual }: { row: Row; actual?: Row }) {
       <span className="type-label-medium text-on-surface-variant">
         {row.latencyMs === null ? "Latency not measured" : `About ${formatLatency(row.latencyMs)}`}
       </span>
-      <span className="min-w-0 flex-1 truncate text-right type-label-medium text-on-surface-variant">
+      <span className="min-w-0 basis-full truncate type-label-medium text-on-surface-variant sm:flex-1 sm:basis-auto sm:text-right">
         {top ? `Mostly ${top.modelId}` : "No route"}
         {row.unroutable > 0 ? ` · ${row.unroutable} couldn't route` : ""}
       </span>

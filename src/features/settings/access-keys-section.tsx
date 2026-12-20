@@ -229,13 +229,28 @@ export function AccessKeysSection() {
               onChange={(event) => setNote(event.target.value)}
               placeholder="Used by the API worker"
             />
-            <Select
-              label="Data rule"
-              value={privacy}
-              onValueChange={(value) => setPrivacy(value as KeyPrivacy)}
-              options={PRIVACY_OPTIONS}
-            />
-            <Select label="When an app asks for auto" value={route} onValueChange={setRoute} options={ROUTE_OPTIONS} />
+            <div>
+              <p className="mb-1.5 type-label-large text-on-surface-variant">Data rule</p>
+              <Select
+                id="key-privacy"
+                label="Data rule"
+                value={privacy}
+                onValueChange={(value) => setPrivacy(value as KeyPrivacy)}
+                options={PRIVACY_OPTIONS}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <p className="mb-1.5 type-label-large text-on-surface-variant">When an app asks for auto</p>
+              <Select
+                id="key-route"
+                label="When an app asks for auto"
+                value={route}
+                onValueChange={setRoute}
+                options={ROUTE_OPTIONS}
+                className="w-full"
+              />
+            </div>
             <p className="type-label-medium text-on-surface-variant">
               The data rule is a hard limit: requests from this key never reach other providers.
             </p>
