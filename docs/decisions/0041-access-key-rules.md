@@ -50,3 +50,16 @@ The create-key dialog has two selects. Their defaults change nothing:
 
 A key with rules shows one badge, for example "Zero retention only · Auto:
 Cheap, then checked". Rate limit and cap stay API-only for now.
+
+## Live check (2026-12-20, test deployment)
+
+- **No credential:** a chat call got 401.
+- **Admin credential:** `router/cascade` answered with a small Groq model and
+  the check passed (`x-router-cascade: passed`).
+- **Throwaway key:** it persisted in D1 and recorded its use. Its
+  zero-retention rule found no allowed provider (the test deployment's Groq
+  and Google keys are not zero-retention), and the error now says so. Once
+  revoked, the key got 401.
+- **History, health and simulator:** request history survived across
+  isolates, provider health showed "quiet", and the simulator replayed the
+  stored requests without calling a model.

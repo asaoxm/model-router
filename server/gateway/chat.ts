@@ -172,7 +172,13 @@ export function createChatApi(deps: ChatDeps): Hono {
       });
       return { start: cascadeStart({ complexity: assessment.complexity, hasImages, stream }), wantsJson: assessment.structuredOutput };
     })() : null;
-    const plan = planFor(cascade?.start.model ?? ruled.model);
+    const plan = (() => {
+      try {
+        return planFor(cascade?.start.model ?? ruled.model);
+      } catch (error) {
+        throw explainKeyRule(error, key);
+      }
+    })();
 
     const upstreamBody: Record<string, unknown> = { ...body };
     delete upstreamBody.models;
@@ -338,6 +344,14 @@ async function statsForCatalog(
 ): Promise<ReadonlyMap<string, EndpointStat>> {
   const ids = catalog.listModels().flatMap((model) => catalog.getEndpoints(model.id).map((endpoint) => endpoint.id));
   return store.list(ids);
+}
+
+/** When a key's data rule left nothing to route to, say so instead of a bare "no routable endpoint". */
+function explainKeyRule(error: unknown, key: AccessKey | null): unknown {
+  if (!(error instanceof GatewayError) || !key || error.status !== 404) return error;
+  const rule = key.privacy === "zdr" ? "zero-retention providers" : key.privacy === "local" ? "local models" : null;
+  if (!rule) return error;
+  return new GatewayError(error.code, `${error.message} This access key may use ${rule} only, and none of them can serve this request.`, error.status, error.param);
 }
 
 function inboundHeaders(headers: Headers): Record<string, string> {

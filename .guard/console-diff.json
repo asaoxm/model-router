@@ -1,14 +1,6 @@
 {
-  "baseline": "2026-12-20T08:41:23.454Z",
+  "baseline": "2026-12-20T08:49:25.402Z",
   "checked": 180,
-  "allowedChanges": [
-    "modified src/lib/api/queries.ts",
-    "modified src/lib/mock/handlers.ts"
-  ],
-  "violations": [
-    "added src/features/playground/ai-grade.test.tsx",
-    "added src/features/playground/ai-grade.tsx",
-    "modified src/features/playground/playground-view.tsx",
-    "modified src/lib/api/schemas.ts"
-  ]
+  "allowedChanges": [],
+  "violations": []
 }

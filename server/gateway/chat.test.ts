@@ -250,6 +250,21 @@ describe("POST /api/v1/chat/completions", () => {
     expect(logged!.requestedModel).toBe("auto");
   });
 
+  it("names the key's data rule when it leaves nothing to route to", async () => {
+    const admin = new MemoryAdminStore(fixedClock(1_000));
+    const { key } = await admin.createKey({ name: "local", privacy: "local" });
+    const app = createChatApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set(["p1", "p2"]) },
+      clock: fixedClock(1_000), admin, keyFor: () => "test-key", authorize: async () => key,
+      fetchImpl: async () => new Response("{}"),
+    });
+    const response = await app.request("/api/v1/chat/completions", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...request, provider: undefined }),
+    });
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(await response.json())).toContain("local models only");
+  });
+
   it("refuses a key that reached its monthly cap", async () => {
     const admin = new MemoryAdminStore(fixedClock(1_000));
     const { key } = await admin.createKey({ name: "capped", monthlyCapUsd: 0.000001 });
