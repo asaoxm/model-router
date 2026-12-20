@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T09:39:29.439Z",
+  "generatedAt": "2026-12-20T09:58:54.914Z",
   "roots": [
     "src",
     "public"
@@ -20,7 +20,7 @@
     "public/.well-known/security.txt": "c751fa88f894434bc67867dfa48ce5693fdcd5055d60fba46bf2bc6fe1871535",
     "public/favicon.svg": "d26f94fbf52f6ebc4b327433d71ce1550455d652cad932a564d6d56a495ab12f",
     "public/llms.txt": "bb14d87127510c3b9bc1064bba219b87ac0919005db020a71573d08354658179",
-    "public/mockServiceWorker.js": "d64ddbbd4670681d6d57428dd384d18d1d3ea20414f6aee4059da6f41408d7e2",
+    "public/mockServiceWorker.js": "fa012cb03043902fdd41b589812fe7ba2c33019c1461d69c557884fdfc778ddc",
     "public/security.txt": "c751fa88f894434bc67867dfa48ce5693fdcd5055d60fba46bf2bc6fe1871535",
     "src/app/admin/api/[[...path]]/route.ts": "e5eafe0ff161d69154f1a2bab5a8bcf311ac1b64129f3b6ad7fd3e769a5897dd",
     "src/app/api/v1/[[...path]]/route.ts": "e5eafe0ff161d69154f1a2bab5a8bcf311ac1b64129f3b6ad7fd3e769a5897dd",
