@@ -340,6 +340,7 @@ export interface MockState {
     lastUsedAt: number | null;
     privacy?: "any" | "zdr" | "local";
     defaultRoute?: string | null;
+    monthlyCapUsd?: number | null;
   }>;
   keySecrets: Record<string, string>;
   providerKeys: Record<string, string>;

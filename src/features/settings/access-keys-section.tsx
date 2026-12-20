@@ -42,6 +42,7 @@ function ruleSummary(key: AccessKey): string | null {
   const parts = [
     key.privacy === "zdr" ? "Zero retention only" : key.privacy === "local" ? "Local only" : null,
     key.defaultRoute ? `Auto: ${ROUTE_OPTIONS.find((option) => option.value === key.defaultRoute)?.label ?? key.defaultRoute}` : null,
+    key.monthlyCapUsd ? `Cap $${key.monthlyCapUsd}/month` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
@@ -60,6 +61,8 @@ export function AccessKeysSection() {
   const [note, setNote] = useState("");
   const [privacy, setPrivacy] = useState<KeyPrivacy>("any");
   const [route, setRoute] = useState("policy");
+  const [cap, setCap] = useState("");
+  const [capError, setCapError] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toRevoke, setToRevoke] = useState<AccessKey | null>(null);
@@ -70,6 +73,8 @@ export function AccessKeysSection() {
     setNote("");
     setPrivacy("any");
     setRoute("policy");
+    setCap("");
+    setCapError(null);
     setSecret(null);
     setError(null);
   };
@@ -184,12 +189,18 @@ export function AccessKeysSection() {
                     setError("Give the key a name.");
                     return;
                   }
+                  const capUsd = cap.trim() ? Number(cap) : null;
+                  if (capUsd !== null && !(Number.isFinite(capUsd) && capUsd > 0)) {
+                    setCapError("Enter the monthly cap in dollars, for example 5, or leave it empty.");
+                    return;
+                  }
                   create.mutate(
                     {
                       name: name.trim(),
                       note: note.trim() || undefined,
                       privacy,
                       defaultRoute: route === "policy" ? null : route,
+                      monthlyCapUsd: capUsd,
                     },
                     {
                       onSuccess: (result) => {
@@ -251,8 +262,19 @@ export function AccessKeysSection() {
                 className="w-full"
               />
             </div>
+            <TextField
+              label="Monthly spending cap in USD (optional)"
+              value={cap}
+              inputMode="decimal"
+              onChange={(event) => {
+                setCap(event.target.value);
+                setCapError(null);
+              }}
+              placeholder="No cap"
+              error={capError ?? undefined}
+            />
             <p className="type-label-medium text-on-surface-variant">
-              The data rule is a hard limit: requests from this key never reach other providers.
+              The data rule is a hard limit: requests from this key never reach other providers. At the cap, requests stop until the next month.
             </p>
           </div>
         )}

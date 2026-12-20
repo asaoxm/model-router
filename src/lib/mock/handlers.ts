@@ -743,7 +743,7 @@ export const handlers = [
   http.post("/admin/api/keys", async ({ request }) => {
     const auth = denied();
     if (auth) return auth;
-    const body = (await request.json()) as { name?: string; note?: string; privacy?: "any" | "zdr" | "local"; defaultRoute?: string | null };
+    const body = (await request.json()) as { name?: string; note?: string; privacy?: "any" | "zdr" | "local"; defaultRoute?: string | null; monthlyCapUsd?: number | null };
     if (!body.name?.trim()) return json({ error: "invalid", message: "Give the key a name." }, 400);
     await delay(250);
     const state = getState();
@@ -757,6 +757,7 @@ export const handlers = [
       lastUsedAt: null,
       privacy: body.privacy ?? "any",
       defaultRoute: body.defaultRoute ?? null,
+      monthlyCapUsd: body.monthlyCapUsd ?? null,
     };
     saveState({ ...state, keys: [key, ...state.keys], keySecrets: { ...state.keySecrets, [key.id]: secret } });
     return json({ key, secret });

@@ -779,7 +779,7 @@ export function useAccessKeys() {
 export function useCreateKey() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; note?: string; privacy?: KeyPrivacy; defaultRoute?: string | null }) =>
+    mutationFn: (input: { name: string; note?: string; privacy?: KeyPrivacy; defaultRoute?: string | null; monthlyCapUsd?: number | null }) =>
       apiSend("POST", "/keys", input, createdKeySchema),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.keys }),
   });

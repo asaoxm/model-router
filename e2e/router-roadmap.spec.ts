@@ -64,6 +64,10 @@ for (const mode of ["light", "dark"] as const) {
         await page.getByRole("button", { name: "Create key" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.getByLabel("Name").fill("Support bot 2");
+        await dialog.getByLabel("Monthly spending cap in USD (optional)").fill("abc");
+        await dialog.getByRole("button", { name: "Create key" }).click();
+        await expect(dialog.getByText("Enter the monthly cap in dollars")).toBeVisible();
+        await dialog.getByLabel("Monthly spending cap in USD (optional)").fill("5");
         await expect(dialog.getByText("The data rule is a hard limit")).toBeVisible();
         await page.screenshot({ path: shot("key-dialog") });
         if (scan) await noSeriousViolations(page, '[role="dialog"]');

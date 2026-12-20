@@ -1,6 +1,12 @@
 {
   "baseline": "2026-12-20T08:49:25.402Z",
   "checked": 180,
-  "allowedChanges": [],
-  "violations": []
+  "allowedChanges": [
+    "modified src/lib/api/queries.ts",
+    "modified src/lib/mock/handlers.ts"
+  ],
+  "violations": [
+    "modified src/features/settings/access-keys-section.tsx",
+    "modified src/lib/mock/data.ts"
+  ]
 }

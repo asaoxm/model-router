@@ -33,6 +33,8 @@
     "DEMO_MODE": "true",
     "ALLOW_DEMO_IN_PROD": "true",
     "DEMO_EMAIL": "demo@modelrouter.local",
-    "PASSWORD_ITERATIONS": "100000"
+    "PASSWORD_ITERATIONS": "100000",
+    // Workers AI models load when this and the CLOUDFLARE_WORKERS_AI_TOKEN secret are set (AXH account).
+    "CLOUDFLARE_ACCOUNT_ID": "8322b526b98e0586e5a7d8fd2aeb756c"
   }
 }

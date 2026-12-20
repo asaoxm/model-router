@@ -49,7 +49,8 @@ The create-key dialog has two selects. Their defaults change nothing:
   or Cheap, then checked.
 
 A key with rules shows one badge, for example "Zero retention only · Auto:
-Cheap, then checked". Rate limit and cap stay API-only for now.
+Cheap, then checked". An optional "Monthly spending cap in USD" field sets
+the cap (shown as "Cap $5/month"). The rate limit stays API-only.
 
 ## Live check (2026-12-20, test deployment)
 
