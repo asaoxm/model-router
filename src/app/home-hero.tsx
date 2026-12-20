@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useRef, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { FLAGSHIP_NAMES } from "./home-flagship";
+import { FLAGSHIP_MODELS, FLAGSHIP_NAMES } from "./home-flagship";
+import { ModelMark, logoForMaker } from "./home-model-logos";
 
 type EndpointType = "balanced" | "fast" | "cheap" | "capable";
 
@@ -68,7 +69,7 @@ export function HomeHero() {
   }, [active, burstId]);
 
   return (
-    <section className="hero" aria-labelledby="hero-title" data-hero-scene>
+    <section className="hero" aria-labelledby="hero-title" data-hero-scene data-backdrop="0">
       <div className="hero__bg" aria-hidden="true">
         <div className="hero__aurora" />
         <div className="hero__grid" data-grid />
@@ -355,12 +356,21 @@ export function HomeHero() {
 
       <div className="hero__marquee" aria-hidden="true">
         <div className="hero__marquee-track">
-          {[...FLAGSHIP_NAMES, ...FLAGSHIP_NAMES].map((name, index) => (
-            <span className="hero__marquee-item" key={`${name}-${index}`}>
-              <span className="hero__marquee-dot" />
-              {name}
-            </span>
-          ))}
+          {[...FLAGSHIP_MODELS, ...FLAGSHIP_MODELS].map((model, index) => {
+            const logo = logoForMaker(model.family);
+            return (
+              <span className="hero__marquee-item" key={`${model.name}-${index}`}>
+                {logo ? (
+                  <span className="hero__marquee-mark">
+                    <ModelMark logo={logo} />
+                  </span>
+                ) : (
+                  <span className="hero__marquee-dot" />
+                )}
+                {model.name}
+              </span>
+            );
+          })}
         </div>
       </div>
 

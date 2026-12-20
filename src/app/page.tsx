@@ -1,5 +1,6 @@
 import { HomePageShell } from "./home-page";
 import "./home.css";
+import "./home-orbit.css";
 
 export const metadata = {
   title: { absolute: "Adaptive ModelPilot" },

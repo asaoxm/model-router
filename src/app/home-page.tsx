@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { HomeHero } from "./home-hero";
+import { HomeBackdrop } from "./home-backdrop";
+import { HomeModelsScene } from "./home-models";
 import { HomeNav } from "./home-nav";
 import { HomeFooter } from "./home-footer";
 import { HomeBackToTop } from "./home-back-to-top";
@@ -52,13 +54,25 @@ export function HomePageShell() {
 
   return (
     <div className="homepage dark" data-homepage>
+      <HomeBackdrop />
       <HomeNav />
 
       <main>
         <HomeHero />
 
         <section
+          data-pin-scene
+          data-scroll-scene
+          data-backdrop="1"
+          className="models-pin"
+          aria-labelledby="models-title"
+        >
+          <HomeModelsScene />
+        </section>
+
+        <section
           data-scene-reveal="flagship"
+          data-backdrop="1"
           data-scroll-scene
           className="scene-wrap scene-wrap--flagship"
         >
@@ -67,6 +81,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="0"
+          data-backdrop="1"
           data-scroll-scene
           data-spot="orbit"
           className="scene-wrap"
@@ -76,6 +91,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="1"
+          data-backdrop="2"
           data-scroll-scene
           data-spot="sweep"
           className="scene-wrap"
@@ -85,6 +101,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="2"
+          data-backdrop="2"
           data-scroll-scene
           data-spot="rise"
           className="scene-wrap"
@@ -94,6 +111,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="3"
+          data-backdrop="0"
           data-scroll-scene
           data-spot="diagonal"
           className="scene-wrap"
@@ -103,6 +121,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="4"
+          data-backdrop="3"
           data-scroll-scene
           data-spot="sweep-rev"
           className="scene-wrap"
@@ -112,6 +131,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="5"
+          data-backdrop="3"
           data-scroll-scene
           data-spot="drop"
           className="scene-wrap"
@@ -121,6 +141,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="6"
+          data-backdrop="2"
           data-scroll-scene
           data-spot="rise"
           className="scene-wrap"
@@ -130,6 +151,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="7"
+          data-backdrop="2"
           data-scroll-scene
           data-spot="sweep"
           className="scene-wrap"
@@ -139,6 +161,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="8"
+          data-backdrop="3"
           data-scroll-scene
           data-spot="diagonal"
           className="scene-wrap"
@@ -148,6 +171,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="9"
+          data-backdrop="3"
           data-scroll-scene
           data-spot="drop"
           className="scene-wrap"
@@ -157,6 +181,7 @@ export function HomePageShell() {
 
         <section
           data-scene-reveal="10"
+          data-backdrop="4"
           data-scroll-scene
           data-spot="rise"
           className="scene-wrap"

@@ -169,6 +169,14 @@ export function useHomeScrollChoreography() {
       lastScrollY = scrollY;
       let needsAnotherFrame = false;
 
+      // Pins without a card runway only need their progress, on every width.
+      for (const pin of pins) {
+        if (pin.querySelector("[data-hscroll]")) continue;
+        const rect = pin.getBoundingClientRect();
+        const range = Math.max(1, rect.height - vh);
+        pin.style.setProperty("--pin-p", clamp01(-rect.top / range / 0.9).toFixed(4));
+      }
+
       if (isCompact) {
         for (const track of tracks) {
           track.style.removeProperty("--track-x");
@@ -211,10 +219,7 @@ export function useHomeScrollChoreography() {
           // Complete the entire right-to-left runway glide by 90% section progress.
           const forwardP = clamp01(rawScrollP / 0.9);
 
-          if (!track) {
-            pin.style.setProperty("--pin-p", forwardP.toFixed(4));
-            continue;
-          }
+          if (!track) continue;
 
           const state = trackState.get(track);
           const view = track.closest<HTMLElement>("[data-hscroll-view]") ?? track.parentElement;

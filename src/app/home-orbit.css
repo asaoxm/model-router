@@ -1,0 +1,545 @@
+/* Homepage: WebGL backdrop and the pinned model-orbit scene.
+ *
+ * Colors come from the homepage tokens in home.css. The one exception is
+ * --brand, a logo's own brand colour, which tints a mark only while it is in
+ * focus (see home-model-logos.tsx).
+ */
+
+/* --------------------------------------------------------------- backdrop */
+
+.home-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1400ms var(--ease-standard);
+}
+
+.home-backdrop[data-ready] {
+  opacity: 0.9;
+}
+
+.home-backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Keep text readable: the field is strongest at the edges of the reading
+ * column and softer behind it. */
+.home-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    ellipse 46% 60% at 50% 50%,
+    color-mix(in srgb, var(--home-bg) 55%, transparent),
+    transparent 75%
+  );
+}
+
+.homepage main,
+.homepage .marketing-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------ models pin */
+
+.models-pin {
+  /* 0..1 while the section scrolls into view, then 0..1 while pinned. */
+  --enter: clamp(0, calc((var(--scene-p, 1) - 0.03) / 0.19), 1);
+  --p: var(--pin-p, 0);
+  --sweep: clamp(0, calc((var(--p) - 0.1) / 0.62), 1);
+  --merge: clamp(0, calc((var(--p) - 0.76) / 0.2), 1);
+  --phase: calc(clamp(0, calc(var(--sweep) * 4), 1) + var(--merge));
+
+  position: relative;
+  height: 300vh;
+  border-top: 1px solid var(--home-line);
+}
+
+.models-pin__sticky {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: var(--home-space-7);
+  width: min(1200px, 100% - (2 * var(--home-gutter)));
+  height: 100vh;
+  height: 100svh;
+  margin-inline: auto;
+  padding-top: 4rem;
+}
+
+.models-pin__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--home-space-4);
+}
+
+.models-pin__title {
+  margin: 0;
+  font-size: var(--home-h2);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.models-pin__title em {
+  font-style: normal;
+  background-image: linear-gradient(100deg, var(--energy-0), var(--energy-1) 65%, var(--energy-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.models-pin__lede {
+  margin: 0;
+  max-width: 34rem;
+  color: var(--home-muted);
+  font-size: var(--home-lede);
+  line-height: 1.6;
+}
+
+.models-pin__steps {
+  display: grid;
+  gap: var(--home-space-2);
+  margin: var(--home-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.models-pin__step {
+  --on: clamp(0, calc(1 - max(var(--phase) - var(--step), var(--step) - var(--phase)) * 1.4), 1);
+
+  display: flex;
+  gap: var(--home-space-3);
+  align-items: baseline;
+  padding: var(--home-space-2) var(--home-space-3);
+  border-left: 2px solid color-mix(in srgb, var(--energy-0) calc(var(--on) * 100%), var(--home-line));
+  color: color-mix(in srgb, var(--home-text) calc(var(--on) * 100%), var(--home-muted));
+  font-size: var(--home-body);
+  line-height: 1.5;
+  transition:
+    color 200ms linear,
+    border-color 200ms linear;
+}
+
+.models-pin__step-index {
+  flex: none;
+  color: var(--energy-0);
+  font-family: var(--font-mono);
+  font-size: var(--home-mono);
+}
+
+.models-pin__note {
+  position: absolute;
+  bottom: var(--home-space-4);
+  left: 0;
+  right: 0;
+  margin: 0;
+  color: var(--home-muted);
+  font-size: var(--home-micro);
+  text-align: center;
+  opacity: 0.8;
+}
+
+/* ----------------------------------------------------------------- orbit */
+
+.models-orbit {
+  --r: min(13.5rem, 19vw);
+  --tilt: 62deg;
+  --chip: 3.5rem;
+  --winner-pull: 0.42;
+
+  position: relative;
+  width: min(100%, 36rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  perspective: 1200px;
+}
+
+.models-orbit__tilt,
+.models-orbit__spin,
+.models-orbit__plane {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.models-orbit__tilt {
+  transform: rotateX(var(--tilt));
+}
+
+/* The rings are a flat layer behind the orbit, not part of its 3D scene: chips
+   that crossed the ring plane were split and half hidden. */
+.models-orbit__rings {
+  position: absolute;
+  inset: 0;
+  transform: rotateX(var(--tilt));
+  pointer-events: none;
+}
+
+.models-orbit__plane {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: rotateZ(calc(var(--p) * -200deg));
+}
+
+.models-orbit__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.models-orbit__ring--outer {
+  width: calc(2 * var(--r));
+  border: 1px solid color-mix(in srgb, var(--energy-0) 30%, var(--home-line));
+  opacity: calc(var(--enter) * (1 - var(--merge)));
+  scale: calc(1 - var(--merge) * 0.8);
+}
+
+/* A spark that travels the outer ring. */
+.models-orbit__ring--outer::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--energy-0);
+  box-shadow: 0 0 16px 4px color-mix(in srgb, var(--energy-0) 60%, transparent);
+}
+
+.models-orbit__ring--inner {
+  width: calc(1.25 * var(--r));
+  border: 1px dashed color-mix(in srgb, var(--home-text) 14%, transparent);
+  opacity: calc(var(--enter) * (1 - var(--merge)));
+  scale: calc(1 - var(--merge) * 0.6);
+}
+
+.models-orbit__slot {
+  --angle: calc(var(--i) / var(--n) * 1turn);
+  --in: clamp(0, calc((var(--enter) - var(--i) * 0.055) / 0.5), 1);
+  --radius: calc(var(--r) * (1 + (1 - var(--in)) * 1.5) * (1 - var(--merge) * 0.94));
+
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateZ(var(--angle)) translateX(var(--radius)) rotateZ(calc(-1 * var(--angle)));
+}
+
+/* The model that fits this request stays, beside the core. */
+.models-orbit__slot[data-winner] {
+  --radius: calc(var(--r) * (1 + (1 - var(--in)) * 1.5) * (1 - var(--merge) * var(--winner-pull)));
+}
+
+.models-orbit__slot[data-winner] .models-orbit__logo {
+  --focus: max(
+    calc(clamp(0, calc(1 - max(var(--d), -1 * var(--d)) * 1.1), 1) * (1 - var(--merge))),
+    var(--merge)
+  );
+
+  --fade: var(--in);
+  --shown: round(down, var(--in), 1);
+
+  transform: rotateZ(calc(var(--p) * 200deg)) rotateX(calc(-1 * var(--tilt)))
+    translateZ(calc(var(--focus) * var(--r)))
+    scale(calc((0.5 + 0.5 * var(--in)) * (1 + 0.05 * var(--focus))));
+}
+
+.models-orbit__counter {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.models-orbit__logo {
+  --d: calc(var(--sweep) * var(--n) - var(--i) - 0.5);
+  --focus: calc(clamp(0, calc(1 - max(var(--d), -1 * var(--d)) * 1.1), 1) * (1 - var(--merge)));
+  --tone: var(--brand, var(--home-text));
+  /* Marks fade with the scroll. Text never sits half-faded: it shows once the
+     logo has landed and goes when the merge starts, keeping AA contrast. */
+  --fade: calc(var(--in) * (1 - var(--merge) * 0.92));
+  --shown: calc(round(down, var(--in), 1) * (1 - round(up, var(--merge), 1)));
+  --lit: clamp(0, round(down, calc(var(--focus) * 2), 1), 1);
+
+  position: absolute;
+  top: calc(var(--chip) / -2);
+  left: -3.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--home-space-2);
+  width: 7.5rem;
+  transform-origin: 50% calc(var(--chip) / 2);
+  transform: rotateZ(calc(var(--p) * 200deg)) rotateX(calc(-1 * var(--tilt)))
+    translateZ(calc(var(--focus) * var(--r)))
+    scale(calc((0.5 + 0.5 * var(--in)) * (1 + 0.05 * var(--focus)) * (1 - 0.55 * var(--merge))));
+}
+
+.models-orbit__chip {
+  display: grid;
+  place-items: center;
+  width: var(--chip);
+  height: var(--chip);
+  border: 1px solid color-mix(in srgb, var(--tone) calc(var(--focus) * 70%), var(--home-line));
+  border-radius: 50%;
+  opacity: var(--fade);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-high) 82%, transparent);
+  color: color-mix(in srgb, var(--tone) calc(var(--focus) * 100%), var(--home-text));
+  box-shadow:
+    0 0 calc(var(--focus) * 34px) calc(var(--focus) * 4px) color-mix(in srgb, var(--tone) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--home-text) 10%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.models-orbit__mark {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.models-orbit__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: color-mix(in srgb, var(--home-text) calc(var(--focus) * 100%), var(--home-muted));
+  font-size: var(--home-small);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  /* The label in focus sits on a soft pill, so it reads over a chip or the particles. */
+  padding: 0 var(--home-space-2);
+  border-radius: var(--home-pill);
+  background-color: color-mix(in srgb, var(--home-bg) calc(var(--lit) * 78%), transparent);
+  opacity: var(--shown);
+  transition:
+    opacity 160ms var(--ease-standard),
+    background-color 160ms var(--ease-standard);
+}
+
+.models-orbit__maker {
+  color: var(--home-muted);
+  font-size: var(--home-micro);
+  font-weight: 400;
+  opacity: var(--lit);
+  transition: opacity 160ms var(--ease-standard);
+}
+
+.models-orbit__core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin: -2.75rem;
+  border: 1px solid color-mix(in srgb, var(--energy-0) 55%, var(--home-line));
+  border-radius: 50%;
+  background-image: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in srgb, var(--energy-0) 30%, var(--md-sys-color-surface-container-high)),
+    var(--md-sys-color-surface-container-low) 72%
+  );
+  box-shadow: 0 0 calc(28px + var(--merge) * 70px) calc(var(--merge) * 12px)
+    color-mix(in srgb, var(--energy-0) calc(30% + var(--merge) * 35%), transparent);
+  transform: rotateX(calc(-1 * var(--tilt))) scale(calc(1 + var(--merge) * 0.35));
+}
+
+.models-orbit__core-mark {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.models-orbit__core-pulse {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--energy-0);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .homepage:not([data-motion="reduced"]) .models-orbit__spin {
+    animation: models-orbit-spin 90s linear infinite;
+  }
+
+  .homepage:not([data-motion="reduced"]) .models-orbit__counter {
+    animation: models-orbit-spin 90s linear infinite reverse;
+  }
+
+  .homepage:not([data-motion="reduced"]) .models-orbit__ring--outer {
+    animation: models-orbit-spin 12s linear infinite;
+  }
+
+  .homepage:not([data-motion="reduced"]) .models-orbit__core-pulse {
+    animation: models-orbit-pulse 2.6s var(--ease-standard) infinite;
+  }
+
+  .homepage:not([data-motion="reduced"]) .models-orbit__chip {
+    animation: models-orbit-bob 5s ease-in-out infinite;
+    animation-delay: calc(var(--i) * -0.6s);
+  }
+}
+
+@keyframes models-orbit-spin {
+  to {
+    rotate: z 1turn;
+  }
+}
+
+@keyframes models-orbit-pulse {
+  0% {
+    opacity: 0.7;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+
+@keyframes models-orbit-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+/* ---------------------------------------------------------------- phones */
+
+@media (max-width: 900px) {
+  .models-pin {
+    height: 260vh;
+  }
+
+  .models-pin__sticky {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: var(--home-space-4);
+    padding-top: 5rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .models-pin__steps {
+    display: none;
+  }
+
+  .models-pin__note {
+    right: 6rem;
+    left: 0;
+    text-align: left;
+  }
+
+  .models-orbit {
+    --r: min(8.25rem, 33vw);
+    --chip: 2.9rem;
+    --winner-pull: 0.12;
+
+    width: min(100%, 24rem);
+    align-self: center;
+  }
+
+  .models-orbit__mark {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .models-orbit__label {
+    opacity: calc(var(--shown) * var(--lit));
+  }
+
+  .models-orbit__core {
+    width: 4.25rem;
+    height: 4.25rem;
+    margin: -2.125rem;
+  }
+
+  .models-orbit__core-mark {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .models-pin__lede {
+    font-size: var(--home-body);
+  }
+}
+
+/* ------------------------------------------------- reduced motion, static */
+
+@media (prefers-reduced-motion: reduce) {
+  .models-pin {
+    height: auto;
+  }
+
+  .models-pin__sticky {
+    position: relative;
+    height: auto;
+    min-height: 0;
+    padding-block: clamp(4.5rem, 9vw, 7.5rem) 4rem;
+  }
+
+  .models-pin__steps {
+    display: grid;
+  }
+
+  .models-pin__step {
+    --on: 1;
+  }
+
+  .models-orbit__logo {
+    --focus: 0;
+  }
+
+}
+
+.homepage[data-motion="reduced"] .models-pin {
+  height: auto;
+}
+
+.homepage[data-motion="reduced"] .models-pin__sticky {
+  position: relative;
+  height: auto;
+  padding-block: clamp(4.5rem, 9vw, 7.5rem) 4rem;
+}
+
+.homepage[data-motion="reduced"] .models-pin__step {
+  --on: 1;
+}
+
+.homepage[data-motion="reduced"] .models-orbit__logo {
+  --focus: 0;
+}
+
+/* Hero marquee: model marks instead of dots. */
+.hero__marquee-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--home-text);
+}
+
+/* Let the closing galaxy glow through the final call to action. */
+.homepage .cta-scene {
+  background-color: color-mix(in srgb, var(--home-panel) 62%, transparent);
+  backdrop-filter: blur(3px);
+}
