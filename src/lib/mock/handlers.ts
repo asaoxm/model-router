@@ -12,7 +12,7 @@ import {
 } from "./data";
 import type { BenchRun, BenchRunConfig, DriftState, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
-  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema,
+  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema, simulationResultSchema,
   type PreferenceLabel, type PromptOptimizationInput,
 } from "@/lib/api/schemas";
 import { runPromptTest } from "../../../server/prompts/prompt-test";
@@ -988,6 +988,24 @@ export const handlers = [
     return json(mockWinner(run, new URL(request.url).searchParams.get("candidate") ?? ""));
   }),
 
+  http.post("/admin/api/routing/simulate", () =>
+    json(simulationResultSchema.parse({
+      days: 7,
+      requests: 184,
+      simulated: 184,
+      actual: { id: "actual", label: "What happened", costUsd: 0.412, routable: 184, unroutable: 0, latencyMs: 1840, latencyCoverage: 1, topModels: [{ modelId: "anthropic/claude-sonnet-4.5", share: 0.62 }] },
+      presets: [
+        { id: "cheapest", label: "Cheapest", costUsd: 0.031, routable: 181, unroutable: 3, latencyMs: 2210, latencyCoverage: 1, topModels: [{ modelId: "google/gemini-2.5-flash-lite", share: 0.71 }] },
+        { id: "fastest", label: "Fastest", costUsd: 0.088, routable: 181, unroutable: 3, latencyMs: 620, latencyCoverage: 1, topModels: [{ modelId: "groq/llama-3.1-8b-instant", share: 0.58 }] },
+        { id: "smart", label: "Smart static", costUsd: 0.274, routable: 184, unroutable: 0, latencyMs: 1530, latencyCoverage: 1, topModels: [{ modelId: "openai/gpt-5-mini", share: 0.44 }] },
+        { id: "large", label: "Large models", costUsd: 0.905, routable: 184, unroutable: 0, latencyMs: 2960, latencyCoverage: 1, topModels: [{ modelId: "anthropic/claude-opus-4.1", share: 0.81 }] },
+      ],
+      notes: [
+        "Estimates use each request's recorded token counts and today's catalog prices. No model was called.",
+        "Prompt text is not stored, so presets that read the prompt's wording (Smart static) are approximate.",
+      ],
+    })),
+  ),
   http.get("/admin/api/routing/winner-rules", () => json({ rules: demoWinnerRules })),
 
   http.get("/admin/api/bench/drift", () => json({

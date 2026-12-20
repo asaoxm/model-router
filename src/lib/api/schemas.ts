@@ -696,6 +696,27 @@ export const requestSchema = z.object({
 });
 export type RequestLog = z.infer<typeof requestSchema>;
 
+/** One row of the routing simulator (decision 0040). */
+const simulationRowSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  costUsd: z.number(),
+  routable: z.number(),
+  unroutable: z.number(),
+  latencyMs: z.number().nullable(),
+  latencyCoverage: z.number(),
+  topModels: z.array(z.object({ modelId: z.string(), share: z.number() })),
+});
+export const simulationResultSchema = z.object({
+  days: z.number(),
+  requests: z.number(),
+  simulated: z.number(),
+  actual: simulationRowSchema,
+  presets: z.array(simulationRowSchema),
+  notes: z.array(z.string()),
+});
+export type SimulationResult = z.infer<typeof simulationResultSchema>;
+
 export const requestPageSchema = z.object({
   items: z.array(requestSchema),
   total: z.number(),

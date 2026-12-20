@@ -20,6 +20,7 @@ import {
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
 import { YourPicks } from "./your-picks";
+import { RoutingSimulator } from "./simulator";
 import { RoutingTraceView } from "@/components/routing-trace";
 import {
   EMPTY_MODEL_FILTERS,
@@ -531,6 +532,8 @@ export function RoutingView() {
           </Card>
         </>
       )}
+
+      <RoutingSimulator />
 
       <YourPicks />
 

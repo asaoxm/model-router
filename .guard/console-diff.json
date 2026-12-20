@@ -1,8 +1,14 @@
 {
-  "baseline": "2026-12-20T08:26:35.331Z",
-  "checked": 176,
-  "allowedChanges": [],
+  "baseline": "2026-12-20T08:30:13.000Z",
+  "checked": 178,
+  "allowedChanges": [
+    "modified src/features/routing/routing-view.tsx",
+    "modified src/lib/api/queries.ts",
+    "modified src/lib/mock/handlers.ts"
+  ],
   "violations": [
-    "modified src/features/playground/model-picker.tsx"
+    "added src/features/routing/simulator.test.tsx",
+    "added src/features/routing/simulator.tsx",
+    "modified src/lib/api/schemas.ts"
   ]
 }

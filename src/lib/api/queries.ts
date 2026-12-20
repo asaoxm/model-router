@@ -53,6 +53,7 @@ import {
   type Settings,
   winnerEligibilitySchema,
   winnerRuleSchema,
+  simulationResultSchema,
   type WinnerRuleInput,
   driftStateSchema,
   type DriftScheduleInput,
@@ -893,6 +894,13 @@ export function useDeleteWinnerRule() {
   return useMutation({
     mutationFn: (id: string) => apiSend("DELETE", `/routing/winner-rules/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
     onSuccess: () => client.invalidateQueries({ queryKey: ["routing", "winner-rules"] }),
+  });
+}
+
+/** Replays recent requests under each routing preset; calls no model (decision 0040). */
+export function useSimulateRouting() {
+  return useMutation({
+    mutationFn: (days: number) => apiSend("POST", "/routing/simulate", { days }, simulationResultSchema),
   });
 }
 

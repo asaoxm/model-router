@@ -18,6 +18,7 @@ import { createCatalogApi, type RoutingDeps } from "./catalog-api";
 import { createChatApi } from "./chat";
 import { createLabelsApi } from "./labels-api";
 import { createWinnerRulesApi } from "./winner-rules-api";
+import { createSimulateApi } from "./simulate-api";
 import { createDriftApi } from "./drift-api";
 import type { DriftRunner } from "../bench/drift-runner";
 import { createPromptTestApi, type PromptTestApiDeps } from "./prompt-test-api";
@@ -280,6 +281,7 @@ export function createApp(deps: AppDeps): Hono {
   }));
 
   app.route("/", createWinnerRulesApi({ store: deps.bench, routing, clock: deps.clock }));
+  app.route("/", createSimulateApi({ routing, requestLog: deps.bench, clock: deps.clock }));
   app.route("/", createDriftApi({
     store: deps.bench,
     clock: deps.clock,

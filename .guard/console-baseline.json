@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T08:30:13.000Z",
+  "generatedAt": "2026-12-20T08:34:01.235Z",
   "roots": [
     "src",
     "public"
@@ -144,7 +144,9 @@
     "src/features/playground/prompt-test.tsx": "ee43b9f03321b6f97f4d9f4bddb33983307ab5d70cd1c311035e92c06f3825f1",
     "src/features/playground/word-diff.ts": "fe16580b7e9ad615f832212ae71e47e63746c0bb5666013e31640b4ffbfe3156",
     "src/features/routing/recommendation-result.tsx": "65b6e8710c7af8957f23e4e59600bd2341d2a15c023bc91bfa39c7cf1380a5a9",
-    "src/features/routing/routing-view.tsx": "a9ada3f41b32bc921e020883bf1505092b7ba18abdd80391542f51074061549b",
+    "src/features/routing/routing-view.tsx": "5b845f77aaff9410c20ec9fc4307804841c7e680d0fca4118162d3e35b5ec046",
+    "src/features/routing/simulator.test.tsx": "803ad66a27dce747485400168d1633f296f565c178c2d508033dcd33f81acb6b",
+    "src/features/routing/simulator.tsx": "5dd51b39e54c44d014915ee03edde95b43ed914c40f8e63ea8d9abbd5405b772",
     "src/features/routing/yaml-editor.tsx": "06249af369918693950709f96cf505094658ec3042a6be1f61942f7224fc366d",
     "src/features/routing/your-picks.test.tsx": "c4d7d30b52883486b1f9e56a8135c984fe2a1f27566666f3621fe43447b6a85d",
     "src/features/routing/your-picks.tsx": "20c1f469cb037efeb7747fdbd1bab405844f82edb13ecaff84908c3cda8f309e",
@@ -159,8 +161,8 @@
     "src/lib/api/chat.test.ts": "0e294606cdeb8295224b45f8e09682b85c820e1a507a7cf6c63981b545960f8d",
     "src/lib/api/chat.ts": "fc9a5c9afba7583dc6aa1ffd7650edc2253d9305fa46e93c4936918e6151c082",
     "src/lib/api/client.ts": "bb75f84a332f41584cfbdff4e7e8e5699053cb50694a7b89ba89820d2a5d8546",
-    "src/lib/api/queries.ts": "47ddaa0768c5a33c75e50c924586a4a28fde00c1afcc4cee9989ed0f49a0f0bb",
-    "src/lib/api/schemas.ts": "6ce02794773e2419ab8e56e8f7381088c7412044796d1b7120b93e2a3cf0a21a",
+    "src/lib/api/queries.ts": "6c12296b8aa4f1dea3fd83c34ef7fe0ab1ed7d5251c531257f69a9048fb09bcb",
+    "src/lib/api/schemas.ts": "7859cd4df2edeb80f2dfc0c962378b02a083226dbbfa4a70e4f9208020904a01",
     "src/lib/auth/client-retry.test.ts": "39e7d13440183c6a6330dbd126ddaac4ec1906135797c9e734c3fab71aa75c17",
     "src/lib/auth/schemas.ts": "7b2547c4de3216c1a3e06380724e2750370835d0b9bc5a6885102924ea6f84e4",
     "src/lib/auth/session.test.ts": "ea201f8a0fbe6c10aae414de273a89cedd5f59491ecb7c53553e96604fc03edf",
@@ -180,7 +182,7 @@
     "src/lib/mock/bench.ts": "28606f0888476984e72309beb690a35744464c2e4276a4530a5a44d1bae72389",
     "src/lib/mock/browser.ts": "ca00bac52faef7b658212921fa1169786bab2ac336bd86322456929aef69b026",
     "src/lib/mock/data.ts": "755721d592ef333c995375e1014b41229219cc4be2643ce1440039ef585daa0b",
-    "src/lib/mock/handlers.ts": "a256f4fe06f2d02fbb4addafe93ea09c5d1afc8e08ae8df3a62e8f8ac6d440b5",
+    "src/lib/mock/handlers.ts": "c0321b694ae54aad4c6dca651ce9334592904ae5544809aa8579ce8f32637eeb",
     "src/lib/routing/plan.test.ts": "a2a50b2cbcf7c1ffd41e97ab138a143a61cb351597288bcfe1354469a952b221",
     "src/lib/routing/plan.ts": "10b224c1b2e9c8a2057c1fa10525f78662c32df2daf26ab6f54be9c35174b514",
     "src/lib/site-visibility.ts": "dc78607aa6257797117891be1c5c945cfcea811b0e86ce394f4d35d1a0848c8e",
