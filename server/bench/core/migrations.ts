@@ -219,9 +219,24 @@ export const MIGRATIONS: readonly { id: string; statements: readonly string[] }[
         prompt_tokens INTEGER NOT NULL,
         completion_tokens INTEGER NOT NULL,
         cost_pico INTEGER NOT NULL,
+        key_id TEXT,
         body TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_request_log_at ON request_log(at, id)`,
+      `CREATE INDEX IF NOT EXISTS idx_request_log_key ON request_log(key_id, at)`,
+    ],
+  },
+  {
+    id: "0008_access_keys",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS access_keys (
+        id TEXT PRIMARY KEY,
+        hash TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER,
+        revoked_at INTEGER,
+        body TEXT NOT NULL
+      )`,
     ],
   },
   ...AUTH_MIGRATIONS,

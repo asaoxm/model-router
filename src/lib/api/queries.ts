@@ -54,6 +54,7 @@ import {
   winnerEligibilitySchema,
   winnerRuleSchema,
   simulationResultSchema,
+  type KeyPrivacy,
   type WinnerRuleInput,
   driftStateSchema,
   type DriftScheduleInput,
@@ -776,7 +777,8 @@ export function useAccessKeys() {
 export function useCreateKey() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; note?: string }) => apiSend("POST", "/keys", input, createdKeySchema),
+    mutationFn: (input: { name: string; note?: string; privacy?: KeyPrivacy; defaultRoute?: string | null }) =>
+      apiSend("POST", "/keys", input, createdKeySchema),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.keys }),
   });
 }

@@ -2,7 +2,7 @@ import type { PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { WinnerRule } from "../winner-rules";
 import type { DriftRun, DriftSchedule } from "../drift";
-import type { RequestLogStore } from "../../gateway/request-log";
+import type { AdminData } from "../../gateway/key-store";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState, RunManifest } from "./schemas";
 
 export interface ItemFilter {
@@ -41,7 +41,7 @@ export interface ItemResult {
 }
 
 /** Bench storage port. SQLite, D1 and memory implement this same surface. */
-export interface BenchStore extends RequestLogStore {
+export interface BenchStore extends AdminData {
   insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void>;
   getSuite(id: string): Promise<BenchSuite | null>;
   listSuites(): Promise<BenchSuite[]>;

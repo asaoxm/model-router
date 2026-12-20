@@ -26,7 +26,7 @@ already exists. Already built, so not repeated here:
 | A | Durable request history (SQLite and D1) and provider health | 0038 | Done |
 | B | Quality-checked escalation on live requests | 0039 | Done |
 | C | Routing simulator on past requests | 0040 | Done |
-| D | Per-key rules: privacy and routing preset | 0041 | Planned |
+| D | Access keys checked and durable, with privacy and routing rules | 0041 | Done |
 | E | Best of 3 with an AI grader in the Playground | 0042 | Planned |
 
 ### A. Durable request history and provider health

@@ -1,7 +1,19 @@
-import type { AccessKey, CreatedKey, Policy, PolicyVersion, RequestLog, RequestPage, Settings, Stats } from "../../src/lib/api/schemas";
+import type { AccessKey, CreatedKey, KeyPrivacy, Policy, PolicyVersion, RequestLog, RequestPage, Settings, Stats } from "../../src/lib/api/schemas";
 import type { Clock } from "../core/clock";
 import { newId } from "../core/clock";
-import { MemoryRequestLog, type RequestLogStore } from "./request-log";
+import { MemoryAdminData, type AdminData } from "./key-store";
+
+/** Every access key secret starts with this; the API tells keys from admin tokens by it. */
+export const ACCESS_KEY_PREFIX = "sk-mr-";
+
+export interface KeyInput {
+  name: string;
+  note?: string;
+  rateLimitPerMin?: number | null;
+  monthlyCapUsd?: number | null;
+  privacy?: KeyPrivacy;
+  defaultRoute?: string | null;
+}
 
 /**
  * Admin storage port (settings, access keys, policy versions, request log and
@@ -13,9 +25,12 @@ export interface AdminStore {
   saveSettings(patch: Partial<Settings>): Promise<Settings>;
 
   listKeys(): Promise<AccessKey[]>;
-  createKey(input: { name: string; note?: string; rateLimitPerMin?: number | null; monthlyCapUsd?: number | null }): Promise<CreatedKey>;
+  createKey(input: KeyInput): Promise<CreatedKey>;
   revokeKey(id: string): Promise<boolean>;
   findKeyByHash(hash: string): Promise<AccessKey | null>;
+  /** Records use at most once a minute, to keep writes off the hot path. */
+  touchKey(key: AccessKey): Promise<void>;
+  keySpendSince(keyId: string, sinceMs: number): Promise<number>;
 
   getPolicy(): Promise<Policy>;
   savePolicy(policy: Policy, note?: string): Promise<Policy>;
@@ -52,16 +67,14 @@ export const DEFAULT_POLICY: Policy = {
 };
 export class MemoryAdminStore implements AdminStore {
   private settings: Settings = { ...DEFAULT_SETTINGS };
-  private readonly keys: AccessKey[] = [];
-  private readonly hashes = new Map<string, string>();
   private policy: Policy = { ...DEFAULT_POLICY };
   private readonly versions: PolicyVersion[] = [];
   private lastPruneAt = 0;
 
   constructor(
     private readonly clock: Clock,
-    /** Durable on SQLite and D1 when the runtime passes the bench store (decision 0038). */
-    private readonly requestLog: RequestLogStore = new MemoryRequestLog(),
+    /** Request history and access keys: durable on SQLite and D1 when the runtime passes the bench store (0038, 0041). */
+    private readonly requestLog: AdminData = new MemoryAdminData(),
   ) {}
 
   async getSettings(): Promise<Settings> {
@@ -74,11 +87,11 @@ export class MemoryAdminStore implements AdminStore {
   }
 
   async listKeys(): Promise<AccessKey[]> {
-    return this.keys.filter((key) => !key.revokedAt).map((key) => ({ ...key }));
+    return this.requestLog.listAccessKeys();
   }
 
-  async createKey(input: { name: string; note?: string; rateLimitPerMin?: number | null; monthlyCapUsd?: number | null }): Promise<CreatedKey> {
-    const secret = `sk-mr-${randomHex(24)}`;
+  async createKey(input: KeyInput): Promise<CreatedKey> {
+    const secret = `${ACCESS_KEY_PREFIX}${randomHex(24)}`;
     const hash = await sha256Hex(secret);
     const key: AccessKey = {
       id: newId("key"),
@@ -90,24 +103,30 @@ export class MemoryAdminStore implements AdminStore {
       rateLimitPerMin: input.rateLimitPerMin ?? null,
       monthlyCapUsd: input.monthlyCapUsd ?? null,
       revokedAt: null,
+      privacy: input.privacy ?? "any",
+      defaultRoute: input.defaultRoute ?? null,
     };
-    this.keys.push(key);
-    this.hashes.set(hash, key.id);
+    await this.requestLog.insertAccessKey(key, hash);
     // The plaintext secret is returned once and never stored.
     return { key: { ...key }, secret };
   }
 
   async revokeKey(id: string): Promise<boolean> {
-    const key = this.keys.find((entry) => entry.id === id);
-    if (!key || key.revokedAt) return false;
-    key.revokedAt = this.clock.now();
-    return true;
+    return this.requestLog.revokeAccessKey(id, this.clock.now());
   }
 
   async findKeyByHash(hash: string): Promise<AccessKey | null> {
-    const id = this.hashes.get(hash);
-    const key = this.keys.find((entry) => entry.id === id);
-    return key && !key.revokedAt ? { ...key } : null;
+    return this.requestLog.findAccessKeyByHash(hash);
+  }
+
+  async touchKey(key: AccessKey): Promise<void> {
+    const now = this.clock.now();
+    if (key.lastUsedAt !== null && now - key.lastUsedAt < 60_000) return;
+    await this.requestLog.touchAccessKey(key.id, now);
+  }
+
+  async keySpendSince(keyId: string, sinceMs: number): Promise<number> {
+    return this.requestLog.keySpendSince(keyId, sinceMs);
   }
 
   async getPolicy(): Promise<Policy> {

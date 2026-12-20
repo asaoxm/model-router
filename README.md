@@ -174,13 +174,24 @@ pass-through, first-payload-only failover, and an in-stream error chunk after co
 Google OpenAI-compatible and Anthropic adapters are wired. Successful requests update passive endpoint
 statistics (TTFB, throughput, error rate), which `sort: latency|throughput`, `:nitro` and `:exacto` then
 use; a cold install has no measurements and ranks missing stats last. Non-streaming usage is exact;
-streaming records a prompt-side estimate and no fabricated completion count. In-memory stores remain in
-place until the SQLite/D1 adapters land.
+streaming records a prompt-side estimate and no fabricated completion count.
 
-Admin and benchmark state is in-memory in this build. The SQL migrations for SQLite and D1 are
-checked in at `server/bench/core/migrations.ts`; the storage adapters are the next step. See
-`docs/decisions/0001-backend-foundation.md` and `docs/decisions/0002-catalog-and-static-routing.md`
-for the audit, decisions, and remaining gaps (persistent storage and probes are still open).
+**Calling the API.** Create an access key in Settings → Access keys and send it as a bearer token:
+
+```bash
+curl http://localhost:3000/api/v1/chat/completions \
+  -H "Authorization: Bearer $MODELROUTER_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"router/cascade","messages":[{"role":"user","content":"Say hi"}]}'
+```
+
+On your own computer the console's sign-in also works. Remote callers, including through a tunnel and on
+Workers, need a key. A key can be limited to zero-retention providers or to local models, and can pick the
+route used when an app asks for `auto` ([decision 0041](docs/decisions/0041-access-key-rules.md)).
+
+Request history, access keys and benchmarks are stored in SQLite locally and in D1 on Workers
+(`server/bench/core/migrations.ts`). Benchmarks are in [decisions 0001](docs/decisions/0001-backend-foundation.md)
+and [0002](docs/decisions/0002-catalog-and-static-routing.md); request history and provider health are in
+[0038](docs/decisions/0038-durable-request-history.md).
 
 ## Export the model catalog
 

@@ -14,7 +14,7 @@ import type { LabelCandidate, PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { WinnerRule } from "../winner-rules";
 import type { DriftRun, DriftSchedule } from "../drift";
-import type { RequestLog, RequestPage } from "../../../src/lib/api/schemas";
+import type { AccessKey, RequestLog, RequestPage } from "../../../src/lib/api/schemas";
 import { sampleFromLog, type RequestBucket, type RequestSample } from "../../gateway/request-log";
 import { picoFromUsd } from "../../core/money";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
@@ -580,10 +580,10 @@ export class SqlBenchStore implements BenchStore {
 
   async saveRequestLog(log: RequestLog): Promise<void> {
     await this.db.run(
-      `INSERT INTO request_log (id, at, status, provider_id, requested_model, served_model, latency_ms, prompt_tokens, completion_tokens, cost_pico, body)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      `INSERT INTO request_log (id, at, status, provider_id, requested_model, served_model, latency_ms, prompt_tokens, completion_tokens, cost_pico, key_id, body)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
       [log.id, log.at, log.status, log.providerId, log.requestedModel, log.servedModel, Math.round(log.latencyMs),
-        log.promptTokens, log.completionTokens, picoFromUsd(log.costUsd), JSON.stringify(log)],
+        log.promptTokens, log.completionTokens, picoFromUsd(log.costUsd), log.keyId ?? null, JSON.stringify(log)],
     );
   }
 
@@ -637,6 +637,35 @@ export class SqlBenchStore implements BenchStore {
       start: Number(row.start), requests: Number(row.requests), errors: Number(row.errors),
       latencySum: Number(row.latency_sum ?? 0), costPico: Number(row.cost_pico ?? 0),
     }));
+  }
+
+  async keySpendSince(keyId: string, since: number): Promise<number> {
+    return Number((await this.db.get<{ total: number | null }>(`SELECT SUM(cost_pico) AS total FROM request_log WHERE key_id = ? AND at >= ?`, [keyId, since]))?.total ?? 0);
+  }
+
+  async insertAccessKey(key: AccessKey, hash: string): Promise<void> {
+    await this.db.run(
+      `INSERT INTO access_keys (id, hash, created_at, last_used_at, revoked_at, body) VALUES (?, ?, ?, ?, ?, ?)`,
+      [key.id, hash, key.createdAt, key.lastUsedAt, key.revokedAt ?? null, JSON.stringify(key)],
+    );
+  }
+
+  async listAccessKeys(): Promise<AccessKey[]> {
+    const rows = await this.db.all<AccessKeyRow>(`SELECT body, last_used_at, revoked_at FROM access_keys WHERE revoked_at IS NULL ORDER BY created_at, id`);
+    return rows.map(keyFromRow);
+  }
+
+  async revokeAccessKey(id: string, at: number): Promise<boolean> {
+    return (await this.db.run(`UPDATE access_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, [at, id])) > 0;
+  }
+
+  async findAccessKeyByHash(hash: string): Promise<AccessKey | null> {
+    const row = await this.db.get<AccessKeyRow>(`SELECT body, last_used_at, revoked_at FROM access_keys WHERE hash = ? AND revoked_at IS NULL`, [hash]);
+    return row ? keyFromRow(row) : null;
+  }
+
+  async touchAccessKey(id: string, at: number): Promise<void> {
+    await this.db.run(`UPDATE access_keys SET last_used_at = ? WHERE id = ?`, [at, id]);
   }
 
   async requestSpendSince(since: number): Promise<number> {
@@ -792,6 +821,17 @@ function toItem(row: ItemRow): BenchItem {
     error: row.error,
     requestLogId: row.request_log_id,
   };
+}
+
+interface AccessKeyRow {
+  body: string;
+  last_used_at: number | null;
+  revoked_at: number | null;
+}
+
+/** Usage columns change after insert; the JSON body holds the rest. */
+function keyFromRow(row: AccessKeyRow): AccessKey {
+  return { ...(JSON.parse(row.body) as AccessKey), lastUsedAt: row.last_used_at === null ? null : Number(row.last_used_at), revokedAt: row.revoked_at === null ? null : Number(row.revoked_at) };
 }
 
 /** Cursor `<at>_<id>`; anything else starts at the newest entry. */

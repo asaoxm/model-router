@@ -338,6 +338,8 @@ export interface MockState {
     prefix: string;
     createdAt: number;
     lastUsedAt: number | null;
+    privacy?: "any" | "zdr" | "local";
+    defaultRoute?: string | null;
   }>;
   keySecrets: Record<string, string>;
   providerKeys: Record<string, string>;
@@ -369,9 +371,19 @@ function seedState(): MockState {
         id: "key-1",
         name: "Desktop app",
         note: "Local client",
-        prefix: "mr_live_8f2c",
+        prefix: "sk-mr-8f2c1a",
         createdAt: now - 12 * DAY,
         lastUsedAt: now - 40 * 60_000,
+      },
+      {
+        id: "key-2",
+        name: "Support bot",
+        note: null,
+        prefix: "sk-mr-41d0e7",
+        createdAt: now - 3 * DAY,
+        lastUsedAt: now - 5 * 60_000,
+        privacy: "zdr",
+        defaultRoute: "router/cascade",
       },
     ],
     keySecrets: {},

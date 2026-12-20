@@ -684,6 +684,8 @@ export const requestSchema = z.object({
   trace: traceSchema.nullable(),
   prompt: z.string().nullable(),
   response: z.string().nullable(),
+  /** The access key that made the request; null for the console and open local mode (decision 0041). */
+  keyId: z.string().nullable().optional(),
   /** What routing saw, without prompt text: for health and the routing simulator (decision 0038). */
   features: z.object({
     taskType: z.string(),
@@ -724,6 +726,9 @@ export const requestPageSchema = z.object({
 });
 export type RequestPage = z.infer<typeof requestPageSchema>;
 
+export const keyPrivacySchema = z.enum(["any", "zdr", "local"]);
+export type KeyPrivacy = z.infer<typeof keyPrivacySchema>;
+
 export const accessKeySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -731,10 +736,14 @@ export const accessKeySchema = z.object({
   prefix: z.string(),
   createdAt: z.number(),
   lastUsedAt: z.number().nullable(),
-  /** Optional guardrails from the gateway. The console ignores them for now. */
+  /** Guardrails the gateway enforces for this key (decision 0041). */
   rateLimitPerMin: z.number().nullable().optional(),
   monthlyCapUsd: z.number().nullable().optional(),
   revokedAt: z.number().nullable().optional(),
+  /** Hard data rule: any provider, zero-retention providers only, or local models only. */
+  privacy: keyPrivacySchema.optional(),
+  /** Used when a request asks for "auto"; null keeps the routing policy. */
+  defaultRoute: z.string().nullable().optional(),
 });
 export type AccessKey = z.infer<typeof accessKeySchema>;
 

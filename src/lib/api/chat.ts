@@ -1,4 +1,5 @@
 import { API_BASE, USE_MOCKS } from "./client";
+import { getAccessToken } from "@/lib/auth/token-store";
 import type { ChatMessage } from "./schemas";
 
 /** Catalog ids of models discovered from the loopback Ollama daemon. */
@@ -56,9 +57,17 @@ export async function streamChat({
     ...(providerId ? { provider: { only: [providerId], allow_fallbacks: false } } : {}),
   };
 
+  // The chat API needs an access key or the console's own sign-in (decision 0041).
+  const token = getAccessToken();
   const response = await fetch(`${API_BASE}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      "x-mr-csrf": "1",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    credentials: "same-origin",
     body: JSON.stringify(payload),
     signal,
   });

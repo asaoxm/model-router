@@ -743,11 +743,11 @@ export const handlers = [
   http.post("/admin/api/keys", async ({ request }) => {
     const auth = denied();
     if (auth) return auth;
-    const body = (await request.json()) as { name?: string; note?: string };
+    const body = (await request.json()) as { name?: string; note?: string; privacy?: "any" | "zdr" | "local"; defaultRoute?: string | null };
     if (!body.name?.trim()) return json({ error: "invalid", message: "Give the key a name." }, 400);
     await delay(250);
     const state = getState();
-    const secret = `mr_live_${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
+    const secret = `sk-mr-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
     const key = {
       id: `key-${Date.now()}`,
       name: body.name.trim(),
@@ -755,6 +755,8 @@ export const handlers = [
       prefix: secret.slice(0, 12),
       createdAt: Date.now(),
       lastUsedAt: null,
+      privacy: body.privacy ?? "any",
+      defaultRoute: body.defaultRoute ?? null,
     };
     saveState({ ...state, keys: [key, ...state.keys], keySecrets: { ...state.keySecrets, [key.id]: secret } });
     return json({ key, secret });

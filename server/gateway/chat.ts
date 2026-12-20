@@ -20,7 +20,9 @@ import type { EndpointStat } from "../router/stats";
 import type { TaskType } from "../router/classify";
 import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseGeminiMedia } from "../adapters/gemini-media";
-import type { RequestLog } from "../../src/lib/api/schemas";
+import type { AccessKey, RequestLog } from "../../src/lib/api/schemas";
+import { applyKeyRules } from "./key-rules";
+import { TokenBucketRateLimiter, checkMonthlyCap, rateLimitError, spendCapError } from "./limits";
 
 const TASKS: readonly TaskType[] = ["code", "math", "reasoning", "knowledge", "summarization", "general"];
 
@@ -63,17 +65,46 @@ export interface ChatDeps {
   totalDeadlineMs?: number;
   /** LOG_PROMPTS; with the console's "store prompts" setting, the log keeps content. */
   logPrompts?: boolean;
+  /**
+   * Who is calling: an access key, null for an admin or open local mode, or a
+   * thrown 401 (decision 0041). Without it the route is open, as in tests.
+   */
+  authorize?(c: Context): Promise<AccessKey | null>;
 }
 
 /** POST /api/v1/chat/completions and the /v1 alias. */
 export function createChatApi(deps: ChatDeps): Hono {
   const app = new Hono();
+  // One bucket per key and limit; best effort on Workers, where isolates are short-lived.
+  const keyLimiters = new Map<string, TokenBucketRateLimiter>();
+
+  /** Rate limit, monthly cap and touch for an access key. */
+  const admitKey = async (key: AccessKey) => {
+    if (key.rateLimitPerMin) {
+      const id = `${key.id}:${key.rateLimitPerMin}`;
+      const limiter = keyLimiters.get(id) ?? new TokenBucketRateLimiter(key.rateLimitPerMin, () => deps.clock.now());
+      keyLimiters.set(id, limiter);
+      const decision = await limiter.consume(key.id);
+      if (!decision.allowed) throw rateLimitError(decision);
+    }
+    if (key.monthlyCapUsd) {
+      const now = deps.clock.now();
+      const date = new Date(now);
+      const spent = await deps.admin.keySpendSince(key.id, Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+      const check = checkMonthlyCap(spent, key.monthlyCapUsd, now);
+      if (!check.allowed) throw spendCapError(check);
+    }
+    await deps.admin.touchKey(key).catch(() => {});
+  };
 
   const handler = async (c: Context) => {
     const catalog = deps.routing.catalog;
     if (!catalog) {
       throw new GatewayError("not_configured", "The catalog is not loaded yet. Run `npm run catalog:sync`.", 503);
     }
+
+    const key = deps.authorize ? await deps.authorize(c) : null;
+    if (key) await admitKey(key);
 
     const raw = await c.req.json().catch(() => null);
     const parsed = chatBodySchema.safeParse(raw ?? {});
@@ -96,10 +127,15 @@ export function createChatApi(deps: ChatDeps): Hono {
     const inlineGeminiMedia = inputModalities.some((modal) => modal === "video" || modal === "pdf")
       && Boolean(parseGeminiMedia(body.messages));
 
+    const ruled = applyKeyRules(
+      { model: body.model, ...(body.provider ? { provider: body.provider } : {}) },
+      key,
+      catalog.listProviders().filter((provider) => provider.kind === "local").map((provider) => provider.id),
+    );
     const request: RouteRequest = {
-      model: body.model,
+      model: ruled.model,
       ...(body.models ? { models: body.models } : {}),
-      ...(body.provider ? { provider: body.provider } : {}),
+      ...(ruled.provider ? { provider: ruled.provider } : {}),
       ...(maxTokens ? { max_tokens: maxTokens } : {}),
       messages,
       ...(body.route ? { route: body.route } : {}),
@@ -127,7 +163,7 @@ export function createChatApi(deps: ChatDeps): Hono {
     });
 
     // router/cascade (decision 0039): pick the first tier from the request's complexity.
-    const cascade = body.model === CASCADE_MODEL ? (() => {
+    const cascade = ruled.model === CASCADE_MODEL ? (() => {
       const routed = parseRequest({ ...request, model: CASCADE_CHEAP }, deps.routing.policy);
       const assessment = assessRequest(messages, routed.features, {
         modalities: inputModalities,
@@ -136,7 +172,7 @@ export function createChatApi(deps: ChatDeps): Hono {
       });
       return { start: cascadeStart({ complexity: assessment.complexity, hasImages, stream }), wantsJson: assessment.structuredOutput };
     })() : null;
-    const plan = planFor(cascade?.start.model ?? body.model);
+    const plan = planFor(cascade?.start.model ?? ruled.model);
 
     const upstreamBody: Record<string, unknown> = { ...body };
     delete upstreamBody.models;
@@ -189,7 +225,7 @@ export function createChatApi(deps: ChatDeps): Hono {
             providerId: last.providerId, providerName: catalog.getProvider(last.providerId)?.name ?? last.providerId,
             latencyMs: failed.reduce((sum, attempt) => sum + attempt.latencyMs, 0), promptTokens: 0, completionTokens: 0, costUsd: 0,
             status: "error", retried: failed.length > 1, attempts: toLogAttempts(attempts ?? []),
-            trace: toConsoleTrace(target, catalog), prompt: null, response: null, features,
+            trace: toConsoleTrace(target, catalog), prompt: null, response: null, features, keyId: key?.id ?? null,
           }).catch(() => {});
         }
         throw error;
@@ -254,6 +290,7 @@ export function createChatApi(deps: ChatDeps): Hono {
       prompt: keep ? lastUserText(body.messages) : null,
       response: keep && outcome.kind !== "stream" ? replyText(outcome.body) : null,
       features,
+      keyId: key?.id ?? null,
     };
     // Awaited: on Workers an unawaited D1 write can be cut off once the response is sent.
     await deps.admin.recordRequest(log).catch(() => {});

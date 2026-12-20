@@ -40,6 +40,8 @@ export interface RequestLogStore {
   /** Totals per bucket of `bucketMs`, for buckets starting at or after `since`. */
   requestRollup(since: number, bucketMs: number): Promise<RequestBucket[]>;
   requestSpendSince(since: number): Promise<number>;
+  /** Logged spend of one access key since `since`, in pico-USD. */
+  keySpendSince(keyId: string, since: number): Promise<number>;
   /** Newest first, at most `limit`. */
   listRequestSamples(since: number, limit: number): Promise<RequestSample[]>;
 }
@@ -110,6 +112,10 @@ export class MemoryRequestLog implements RequestLogStore {
       buckets.set(start, bucket);
     }
     return [...buckets.values()].sort((a, b) => a.start - b.start);
+  }
+
+  async keySpendSince(keyId: string, since: number): Promise<number> {
+    return this.logs.filter((log) => log.keyId === keyId && log.at >= since).reduce((sum, log) => sum + picoFromUsd(log.costUsd), 0);
   }
 
   async requestSpendSince(since: number): Promise<number> {

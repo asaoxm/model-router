@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import {
+  Select,
+  Badge,
   Button,
   Card,
   CodeBlock,
@@ -20,7 +22,29 @@ import {
   useSettings,
   useUpdateSettings,
 } from "@/lib/api/queries";
-import type { AccessKey } from "@/lib/api/schemas";
+import type { AccessKey, KeyPrivacy } from "@/lib/api/schemas";
+
+const PRIVACY_OPTIONS: Array<{ value: KeyPrivacy; label: string }> = [
+  { value: "any", label: "Any provider" },
+  { value: "zdr", label: "Zero-retention providers only" },
+  { value: "local", label: "Local models only" },
+];
+
+const ROUTE_OPTIONS = [
+  { value: "policy", label: "Your routing policy" },
+  { value: "router/cheapest", label: "Cheapest" },
+  { value: "router/smart", label: "Smart static" },
+  { value: "router/cascade", label: "Cheap, then checked" },
+];
+
+/** Short text for a key's rules; null when it has none. */
+function ruleSummary(key: AccessKey): string | null {
+  const parts = [
+    key.privacy === "zdr" ? "Zero retention only" : key.privacy === "local" ? "Local only" : null,
+    key.defaultRoute ? `Auto: ${ROUTE_OPTIONS.find((option) => option.value === key.defaultRoute)?.label ?? key.defaultRoute}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
 import { formatDate, formatRelativeTime } from "@/lib/utils/format";
 
 export function AccessKeysSection() {
@@ -34,6 +58,8 @@ export function AccessKeysSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const [privacy, setPrivacy] = useState<KeyPrivacy>("any");
+  const [route, setRoute] = useState("policy");
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toRevoke, setToRevoke] = useState<AccessKey | null>(null);
@@ -42,6 +68,8 @@ export function AccessKeysSection() {
     setCreateOpen(false);
     setName("");
     setNote("");
+    setPrivacy("any");
+    setRoute("policy");
     setSecret(null);
     setError(null);
   };
@@ -107,6 +135,7 @@ export function AccessKeysSection() {
                     {key.note ? ` · ${key.note}` : ""}
                   </p>
                 </div>
+                {ruleSummary(key) ? <Badge tone="neutral">{ruleSummary(key)}</Badge> : null}
                 <span className="ml-auto text-right type-label-medium text-on-surface-variant">
                   {key.lastUsedAt ? `Used ${formatRelativeTime(key.lastUsedAt)}` : "Never used"}
                 </span>
@@ -156,7 +185,12 @@ export function AccessKeysSection() {
                     return;
                   }
                   create.mutate(
-                    { name: name.trim(), note: note.trim() || undefined },
+                    {
+                      name: name.trim(),
+                      note: note.trim() || undefined,
+                      privacy,
+                      defaultRoute: route === "policy" ? null : route,
+                    },
                     {
                       onSuccess: (result) => {
                         setSecret(result.secret);
@@ -195,6 +229,16 @@ export function AccessKeysSection() {
               onChange={(event) => setNote(event.target.value)}
               placeholder="Used by the API worker"
             />
+            <Select
+              label="Data rule"
+              value={privacy}
+              onValueChange={(value) => setPrivacy(value as KeyPrivacy)}
+              options={PRIVACY_OPTIONS}
+            />
+            <Select label="When an app asks for auto" value={route} onValueChange={setRoute} options={ROUTE_OPTIONS} />
+            <p className="type-label-medium text-on-surface-variant">
+              The data rule is a hard limit: requests from this key never reach other providers.
+            </p>
           </div>
         )}
       </Dialog>

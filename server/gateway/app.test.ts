@@ -258,15 +258,27 @@ describe("stats rollups", () => {
 describe("OpenRouter generation lookup", () => {
   it("requires an id and 404s for an unknown one", async () => {
     const { app } = harness();
-    expect((await app.request("/api/v1/generation")).status).toBe(400);
-    expect((await app.request("/api/v1/generation?id=nope")).status).toBe(404);
+    expect((await app.request("/api/v1/generation", { headers: auth })).status).toBe(400);
+    expect((await app.request("/api/v1/generation?id=nope", { headers: auth })).status).toBe(404);
+  });
+
+  it("accepts an access key or an admin credential, and nothing else", async () => {
+    const { app, admin } = harness();
+    const { secret, key } = await admin.createKey({ name: "ci" });
+    expect((await app.request("/api/v1/generation?id=nope")).status).toBe(401);
+    expect((await app.request("/api/v1/generation?id=nope", { headers: { Authorization: "Bearer sk-mr-not-a-key" } })).status).toBe(401);
+    expect((await app.request("/api/v1/generation?id=nope", { headers: { Authorization: `Bearer ${secret}` } })).status).toBe(404);
+    await admin.revokeKey(key.id);
+    const revoked = await app.request("/api/v1/generation?id=nope", { headers: { Authorization: `Bearer ${secret}` } });
+    expect(revoked.status).toBe(401);
+    expect(JSON.stringify(await revoked.json())).toContain("invalid or revoked");
   });
 
   it("returns the recorded request in the documented shape", async () => {
     const { app, admin, clock } = harness();
     await admin.recordRequest(requestLog("req-1", clock.now(), 240, 0.25, "ok"));
 
-    const response = await app.request("/api/v1/generation?id=req-1");
+    const response = await app.request("/api/v1/generation?id=req-1", { headers: auth });
     expect(response.status).toBe(200);
     const { data } = (await response.json()) as {
       data: { id: string; model: string; provider_name: string; tokens_prompt: number; total_cost: number; finish_reason: string };

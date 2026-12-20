@@ -227,6 +227,47 @@ describe("POST /api/v1/chat/completions", () => {
     expect(JSON.stringify(items)).not.toContain("hello");
   });
 
+  it("enforces an access key's rate limit, monthly cap and default route, and logs the key", async () => {
+    const admin = new MemoryAdminStore(fixedClock(1_000));
+    const { key } = await admin.createKey({ name: "app", rateLimitPerMin: 2, monthlyCapUsd: 1, defaultRoute: "acme/one" });
+    const app = createChatApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set(["p1", "p2"]) },
+      clock: fixedClock(1_000), admin, keyFor: () => "test-key",
+      authorize: async () => key,
+      fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "hi" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } }),
+    });
+    const send = () => app.request("/api/v1/chat/completions", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...request, model: "auto" }),
+    });
+    const first = await send();
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-router-model")).toBe("acme/one");
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(429);
+
+    const [logged] = (await admin.listRequests({ cursor: null, limit: 1 })).items;
+    expect(logged!.keyId).toBe(key.id);
+    expect(logged!.requestedModel).toBe("auto");
+  });
+
+  it("refuses a key that reached its monthly cap", async () => {
+    const admin = new MemoryAdminStore(fixedClock(1_000));
+    const { key } = await admin.createKey({ name: "capped", monthlyCapUsd: 0.000001 });
+    await admin.recordRequest({
+      id: "old", at: 500, requestedModel: "acme/one", servedModel: "acme/one", providerId: "p1", providerName: "p1", latencyMs: 1,
+      promptTokens: 1, completionTokens: 1, costUsd: 0.000002, status: "ok", retried: false, attempts: [], trace: null,
+      prompt: null, response: null, keyId: key.id,
+    });
+    const app = createChatApi({
+      routing: { catalog, policy: defaultPolicy(), configuredProviders: new Set(["p1", "p2"]) },
+      clock: fixedClock(1_000), admin, keyFor: () => "test-key", authorize: async () => key,
+      fetchImpl: async () => new Response("{}"),
+    });
+    const response = await app.request("/api/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
+    expect(response.status).toBe(402);
+    expect(JSON.stringify(await response.json())).toContain("monthly spending cap");
+  });
+
   it("rejects a body without messages", async () => {
     const app = api(async () => new Response("{}"));
     const response = await app.request("/api/v1/chat/completions", {

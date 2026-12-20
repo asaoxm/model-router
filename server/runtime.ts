@@ -762,6 +762,12 @@ class LazyBenchStore implements BenchStore {
   requestRollup(since: number, bucketMs: number) { return this.store.requestRollup(since, bucketMs); }
   requestSpendSince(since: number) { return this.store.requestSpendSince(since); }
   listRequestSamples(since: number, limit: number) { return this.store.listRequestSamples(since, limit); }
+  keySpendSince(keyId: string, since: number) { return this.store.keySpendSince(keyId, since); }
+  insertAccessKey(key: Parameters<BenchStore["insertAccessKey"]>[0], hash: string) { return this.store.insertAccessKey(key, hash); }
+  listAccessKeys() { return this.store.listAccessKeys(); }
+  revokeAccessKey(id: string, at: number) { return this.store.revokeAccessKey(id, at); }
+  findAccessKeyByHash(hash: string) { return this.store.findAccessKeyByHash(hash); }
+  touchAccessKey(id: string, at: number) { return this.store.touchAccessKey(id, at); }
 }
 
 async function seedBuiltinSuite(bench: BenchStore): Promise<void> {

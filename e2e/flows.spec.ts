@@ -171,7 +171,7 @@ test("access keys are created and shown once", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Create key" }).click();
 
   await expect(page.getByText("Copy this key now")).toBeVisible();
-  await expect(page.getByRole("dialog").locator("code")).toContainText("mr_live_");
+  await expect(page.getByRole("dialog").locator("code")).toContainText("sk-mr-");
 });
 
 test("first run completes in three steps", async ({ page }) => {

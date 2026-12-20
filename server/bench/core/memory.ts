@@ -2,8 +2,9 @@ import type { PreferenceLabel } from "../../labels/labels";
 import type { PromptVersion } from "../../../src/lib/api/schemas";
 import type { WinnerRule } from "../winner-rules";
 import type { DriftRun, DriftSchedule } from "../drift";
-import type { RequestLog } from "../../../src/lib/api/schemas";
-import { MemoryRequestLog, type RequestLogStore } from "../../gateway/request-log";
+import type { AccessKey, RequestLog } from "../../../src/lib/api/schemas";
+import type { RequestLogStore } from "../../gateway/request-log";
+import { MemoryAdminData } from "../../gateway/key-store";
 import type { BenchItem, BenchRun, BenchSuite, BenchTask, ItemState } from "./schemas";
 import type { BenchJudgment, BenchStore, ClaimOptions, ItemFilter, ItemResult } from "./storage";
 
@@ -25,7 +26,7 @@ export class MemoryBenchStore implements BenchStore {
   private readonly winnerRules = new Map<string, WinnerRule>();
   private readonly driftSchedules = new Map<string, DriftSchedule>();
   private driftRuns: DriftRun[] = [];
-  private readonly requestLog = new MemoryRequestLog();
+  private readonly requestLog = new MemoryAdminData();
 
   async insertSuite(suite: BenchSuite, tasks: readonly BenchTask[]): Promise<void> {
     if (this.suites.has(suite.id)) throw new Error(`Suite ${suite.id} already exists.`);
@@ -273,6 +274,12 @@ export class MemoryBenchStore implements BenchStore {
   pruneRequestLogs(before: number) { return this.requestLog.pruneRequestLogs(before); }
   requestRollup(since: number, bucketMs: number) { return this.requestLog.requestRollup(since, bucketMs); }
   requestSpendSince(since: number) { return this.requestLog.requestSpendSince(since); }
+  keySpendSince(keyId: string, since: number) { return this.requestLog.keySpendSince(keyId, since); }
+  insertAccessKey(key: AccessKey, hash: string) { return this.requestLog.insertAccessKey(key, hash); }
+  listAccessKeys() { return this.requestLog.listAccessKeys(); }
+  revokeAccessKey(id: string, at: number) { return this.requestLog.revokeAccessKey(id, at); }
+  findAccessKeyByHash(hash: string) { return this.requestLog.findAccessKeyByHash(hash); }
+  touchAccessKey(id: string, at: number) { return this.requestLog.touchAccessKey(id, at); }
   listRequestSamples(since: number, limit: number) { return this.requestLog.listRequestSamples(since, limit); }
 
   async listDriftRuns(scheduleId?: string): Promise<DriftRun[]> {

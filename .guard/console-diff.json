@@ -1,14 +1,14 @@
 {
-  "baseline": "2026-12-20T08:30:13.000Z",
+  "baseline": "2026-12-20T08:34:01.235Z",
   "checked": 178,
   "allowedChanges": [
-    "modified src/features/routing/routing-view.tsx",
     "modified src/lib/api/queries.ts",
     "modified src/lib/mock/handlers.ts"
   ],
   "violations": [
-    "added src/features/routing/simulator.test.tsx",
-    "added src/features/routing/simulator.tsx",
-    "modified src/lib/api/schemas.ts"
+    "modified src/features/settings/access-keys-section.tsx",
+    "modified src/lib/api/chat.ts",
+    "modified src/lib/api/schemas.ts",
+    "modified src/lib/mock/data.ts"
   ]
 }

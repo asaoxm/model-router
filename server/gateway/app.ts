@@ -9,7 +9,7 @@ import type { Config } from "../config/config";
 import type { BenchStore } from "../bench/core/storage";
 import type { BenchEngine, EngineVersions } from "../bench/engine/engine";
 import type { PriceLookup, TokenPricing } from "../core/money";
-import type { AdminStore } from "./admin-store";
+import { ACCESS_KEY_PREFIX, sha256Hex, type AdminStore } from "./admin-store";
 import { createAuthRoutes, type AuthDeps } from "../auth/routes";
 import { AuthError } from "../auth/tokens";
 import { createBenchApi, type BenchApiDeps } from "./bench-api";
@@ -26,7 +26,7 @@ import type { BenchExecutor } from "../bench/engine/engine";
 import { defaultPolicy } from "../router/policy";
 import type { PromptEditorCatalog, PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import { createPromptOptimizationApi } from "./prompt-optimization-api";
-import { policySchema, settingsSchema, smartRoutingSchema, type GatewayStatus, type RequestLog } from "../../src/lib/api/schemas";
+import { keyPrivacySchema, policySchema, settingsSchema, smartRoutingSchema, type AccessKey, type GatewayStatus, type RequestLog } from "../../src/lib/api/schemas";
 
 export interface CatalogStatus {
   version: string;
@@ -100,6 +100,7 @@ export function createApp(deps: AppDeps): Hono {
    * the `X-Generation-Id` returned by the chat route.
    */
   app.get("/api/v1/generation", async (c) => {
+    await authorizeApiCall(deps, c);
     const id = c.req.query("id")?.trim();
     if (!id) throw GatewayError.badRequest("An id query parameter is required.", "id");
     const request = await deps.admin.getRequest(id);
@@ -177,6 +178,8 @@ export function createApp(deps: AppDeps): Hono {
         note: z.string().max(500).optional(),
         rateLimitPerMin: z.number().int().min(1).max(100_000).nullable().optional(),
         monthlyCapUsd: z.number().positive().nullable().optional(),
+        privacy: keyPrivacySchema.optional(),
+        defaultRoute: z.string().min(1).max(120).nullable().optional(),
       }),
     );
     // The secret is returned in this response and never stored or logged.
@@ -186,6 +189,8 @@ export function createApp(deps: AppDeps): Hono {
         ...(body.note ? { note: body.note } : {}),
         rateLimitPerMin: body.rateLimitPerMin ?? null,
         monthlyCapUsd: body.monthlyCapUsd ?? null,
+        privacy: body.privacy ?? "any",
+        defaultRoute: body.defaultRoute ?? null,
       }),
       201,
     );
@@ -305,6 +310,7 @@ export function createApp(deps: AppDeps): Hono {
       admin: deps.admin,
       keyFor: deps.providerKeyFor ?? (() => null),
       logPrompts: deps.config.logging.prompts,
+      authorize: (c) => authorizeApiCall(deps, c),
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
     }),
   );
@@ -344,6 +350,23 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   return app;
+}
+
+/**
+ * The OpenAI-compatible API (decision 0041): an access key (`sk-mr-…`) or any
+ * credential the admin API accepts. Remote callers, such as through a tunnel,
+ * need a key.
+ */
+async function authorizeApiCall(deps: AppDeps, c: Context): Promise<AccessKey | null> {
+  const authorization = c.req.header("authorization");
+  const bearer = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length).trim() : null;
+  if (bearer?.startsWith(ACCESS_KEY_PREFIX)) {
+    const key = await deps.admin.findKeyByHash(await sha256Hex(bearer));
+    if (!key) throw GatewayError.unauthorized("This access key is invalid or revoked.");
+    return key;
+  }
+  await requireAdmin(deps, c);
+  return null;
 }
 
 async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
