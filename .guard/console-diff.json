@@ -2,5 +2,7 @@
   "baseline": "2026-12-20T08:26:35.331Z",
   "checked": 176,
   "allowedChanges": [],
-  "violations": []
+  "violations": [
+    "modified src/features/playground/model-picker.tsx"
+  ]
 }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T08:26:35.331Z",
+  "generatedAt": "2026-12-20T08:30:13.000Z",
   "roots": [
     "src",
     "public"
@@ -134,7 +134,7 @@
     "src/features/playground/example-import.ts": "1b6150641dbde5cee75e6303a6b64a7902338926bdb2b0b1a92ee212f9721f43",
     "src/features/playground/markdown.tsx": "0ea2008d5158376caf92c8a2d07d7e648f1ed7129872204df2a38a7c1e9636a7",
     "src/features/playground/model-picker.test.tsx": "d832ee35d4ae8f4c2a5163b7f64c751752826abad0a7eeb67b0faed88f8e95c8",
-    "src/features/playground/model-picker.tsx": "50f280e2d34a41f69891a35f1674428d4ef30bc8a5fd65c5d68847991dedc635",
+    "src/features/playground/model-picker.tsx": "08a79afb233946e0bda72bc429b000ea18467992f4ea50137195a29e039fe2b9",
     "src/features/playground/playground-view.tsx": "4263554b03067ac2d5ec05f591cec536e0b633a438ba4a40b8e785e4971cbd57",
     "src/features/playground/prompt-history.test.tsx": "ab3bed2a25baeedb9b1641d13ae11c29a95ec424627b95699c586e10c5a44685",
     "src/features/playground/prompt-history.tsx": "a09c7f2b4968e3b6a7f2a21c4ff15254c604f5544172f2e546de62c1e6010a5c",

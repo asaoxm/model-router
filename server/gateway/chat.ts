@@ -12,12 +12,13 @@ import type { AdminStore } from "./admin-store";
 import { providerPreferencesSchema } from "../router/pipeline";
 import type { RoutingDeps } from "./catalog-api";
 import { toConsoleTrace } from "./catalog-api";
-import { planRoute } from "../router/plan";
-import type { RouteRequest } from "../router/stages";
+import { planRoute, type RoutingPlan } from "../router/plan";
+import { parseRequest, type RouteRequest } from "../router/stages";
+import { CASCADE_MODEL, CASCADE_STRONG, CASCADE_CHEAP, cascadeStart, checkAnswer } from "../router/cascade";
 import { executePlan, type AttemptEvent, type FetchLike } from "../router/executor";
 import type { EndpointStat } from "../router/stats";
 import type { TaskType } from "../router/classify";
-import { inspectMessageContent } from "../router/assess";
+import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseGeminiMedia } from "../adapters/gemini-media";
 import type { RequestLog } from "../../src/lib/api/schemas";
 
@@ -112,7 +113,7 @@ export function createChatApi(deps: ChatDeps): Hono {
     };
 
     const stats = deps.routing.stats ? await statsForCatalog(catalog, deps.routing.stats) : undefined;
-    const plan = planRoute(request, {
+    const planFor = (model: string): RoutingPlan => planRoute({ ...request, model }, {
       catalog,
       policy: deps.routing.policy,
       configuredProviders: deps.routing.configuredProviders,
@@ -124,6 +125,18 @@ export function createChatApi(deps: ChatDeps): Hono {
       seed: Number.parseInt(hashString(JSON.stringify(body)), 16) || 1,
       now: deps.clock.now(),
     });
+
+    // router/cascade (decision 0039): pick the first tier from the request's complexity.
+    const cascade = body.model === CASCADE_MODEL ? (() => {
+      const routed = parseRequest({ ...request, model: CASCADE_CHEAP }, deps.routing.policy);
+      const assessment = assessRequest(messages, routed.features, {
+        modalities: inputModalities,
+        ...(maxTokens !== undefined ? { maxTokens } : {}),
+        ...(taskOverride ? { override: taskOverride } : {}),
+      });
+      return { start: cascadeStart({ complexity: assessment.complexity, hasImages, stream }), wantsJson: assessment.structuredOutput };
+    })() : null;
+    const plan = planFor(cascade?.start.model ?? body.model);
 
     const upstreamBody: Record<string, unknown> = { ...body };
     delete upstreamBody.models;
@@ -151,42 +164,77 @@ export function createChatApi(deps: ChatDeps): Hono {
       reason: attempt.reason,
     }));
 
-    let outcome: Awaited<ReturnType<typeof executePlan>>;
-    try {
-      outcome = await executePlan(
-        { plan, body: upstreamBody, stream, headers: inboundHeaders(c.req.raw.headers) },
-        {
-          fetch: deps.fetchImpl ?? fetch,
-          clock: deps.clock,
-          catalog,
-          keyFor: deps.keyFor,
-          ...(deps.routing.stats ? { stats: deps.routing.stats } : {}),
-          ...(deps.attemptTimeoutMs ? { attemptTimeoutMs: deps.attemptTimeoutMs } : {}),
-          ...(deps.totalDeadlineMs ? { totalDeadlineMs: deps.totalDeadlineMs } : {}),
-        },
-      );
-    } catch (error) {
-      // Every upstream failed: keep a failed entry, so provider health sees it.
-      const attempts = (error as { attempts?: AttemptEvent[] }).attempts;
-      const failed = attempts?.filter((attempt) => attempt.outcome !== "skipped") ?? [];
-      const last = failed.at(-1);
-      if (last) {
-        await deps.admin.recordRequest({
-          id: newId("req"), at: deps.clock.now(), requestedModel: body.model, servedModel: last.modelId,
-          providerId: last.providerId, providerName: catalog.getProvider(last.providerId)?.name ?? last.providerId,
-          latencyMs: failed.reduce((sum, attempt) => sum + attempt.latencyMs, 0), promptTokens: 0, completionTokens: 0, costUsd: 0,
-          status: "error", retried: failed.length > 1, attempts: toLogAttempts(attempts ?? []),
-          trace: toConsoleTrace(plan, catalog), prompt: null, response: null, features,
-        }).catch(() => {});
+    const execute = async (target: RoutingPlan) => {
+      try {
+        return await executePlan(
+          { plan: target, body: upstreamBody, stream, headers: inboundHeaders(c.req.raw.headers) },
+          {
+            fetch: deps.fetchImpl ?? fetch,
+            clock: deps.clock,
+            catalog,
+            keyFor: deps.keyFor,
+            ...(deps.routing.stats ? { stats: deps.routing.stats } : {}),
+            ...(deps.attemptTimeoutMs ? { attemptTimeoutMs: deps.attemptTimeoutMs } : {}),
+            ...(deps.totalDeadlineMs ? { totalDeadlineMs: deps.totalDeadlineMs } : {}),
+          },
+        );
+      } catch (error) {
+        // Every upstream failed: keep a failed entry, so provider health sees it.
+        const attempts = (error as { attempts?: AttemptEvent[] }).attempts;
+        const failed = attempts?.filter((attempt) => attempt.outcome !== "skipped") ?? [];
+        const last = failed.at(-1);
+        if (last) {
+          await deps.admin.recordRequest({
+            id: newId("req"), at: deps.clock.now(), requestedModel: body.model, servedModel: last.modelId,
+            providerId: last.providerId, providerName: catalog.getProvider(last.providerId)?.name ?? last.providerId,
+            latencyMs: failed.reduce((sum, attempt) => sum + attempt.latencyMs, 0), promptTokens: 0, completionTokens: 0, costUsd: 0,
+            status: "error", retried: failed.length > 1, attempts: toLogAttempts(attempts ?? []),
+            trace: toConsoleTrace(target, catalog), prompt: null, response: null, features,
+          }).catch(() => {});
+        }
+        throw error;
       }
-      throw error;
+    };
+
+    let outcome = await execute(plan);
+    let servedPlan = plan;
+    let earlierCostPico = 0;
+    let earlierUsage = { promptTokens: 0, completionTokens: 0 };
+    let earlierAttempts: AttemptEvent[] = [];
+    const cascadeNotes: string[] = cascade ? [cascade.start.note] : [];
+    let cascadeHeader: string | null = cascade
+      ? cascade.start.model === CASCADE_STRONG ? "skipped" : cascade.start.check ? "passed" : "unchecked"
+      : null;
+    if (cascade?.start.check && outcome.kind === "json") {
+      const verdict = checkAnswer(outcome.body, { wantsJson: cascade.wantsJson });
+      if (verdict.ok) {
+        cascadeNotes.push("The answer passed the quality check.");
+      } else {
+        const strongPlan = planFor(CASCADE_STRONG);
+        try {
+          const strong = await execute(strongPlan);
+          earlierCostPico = costPico(outcome.usage, outcome.served.pricing);
+          earlierUsage = { promptTokens: outcome.usage.promptTokens, completionTokens: outcome.usage.completionTokens };
+          earlierAttempts = outcome.attempts;
+          outcome = strong;
+          servedPlan = strongPlan;
+          cascadeHeader = `escalated; reason=${verdict.reason}`;
+          cascadeNotes.push(`${verdict.message} Asked a large model once.`);
+        } catch {
+          cascadeHeader = `escalation_failed; reason=${verdict.reason}`;
+          cascadeNotes.push(`${verdict.message} The large model failed, so the small model's answer is returned.`);
+        }
+      }
     }
 
-    const trace = toConsoleTrace(plan, catalog);
+    const baseTrace = toConsoleTrace(servedPlan, catalog);
+    const trace = cascadeNotes.length ? { ...baseTrace, signals: [...baseTrace.signals, ...cascadeNotes] } : baseTrace;
     const served = outcome.served;
     const provider = catalog.getProvider(served.providerId);
-    const costUsd = usdFromPico(costPico(outcome.usage, served.pricing));
-    const latencyMs = outcome.attempts.reduce((sum, attempt) => sum + attempt.latencyMs, 0);
+    // An escalated cascade pays for both answers.
+    const costUsd = usdFromPico(costPico(outcome.usage, served.pricing) + earlierCostPico);
+    const allAttempts = [...earlierAttempts, ...outcome.attempts];
+    const latencyMs = allAttempts.reduce((sum, attempt) => sum + attempt.latencyMs, 0);
     const keep = deps.logPrompts ? keepsContent(true, await deps.admin.getSettings()) : false;
     const log: RequestLog = {
       id: newId("req"),
@@ -196,12 +244,12 @@ export function createChatApi(deps: ChatDeps): Hono {
       providerId: served.providerId,
       providerName: provider?.name ?? served.providerId,
       latencyMs,
-      promptTokens: outcome.usage.promptTokens,
-      completionTokens: outcome.usage.completionTokens,
+      promptTokens: outcome.usage.promptTokens + earlierUsage.promptTokens,
+      completionTokens: outcome.usage.completionTokens + earlierUsage.completionTokens,
       costUsd,
       status: "ok",
-      retried: outcome.attempts.filter((attempt) => attempt.outcome === "error").length > 0,
-      attempts: toLogAttempts(outcome.attempts),
+      retried: allAttempts.filter((attempt) => attempt.outcome === "error").length > 0 || earlierAttempts.length > 0,
+      attempts: toLogAttempts(allAttempts),
       trace,
       prompt: keep ? lastUserText(body.messages) : null,
       response: keep && outcome.kind !== "stream" ? replyText(outcome.body) : null,
@@ -221,6 +269,7 @@ export function createChatApi(deps: ChatDeps): Hono {
           "x-router-model": served.modelId,
           // OpenRouter returns this on every endpoint; `/generation?id=` resolves it.
           "x-generation-id": log.id,
+          ...(cascadeHeader ? { "x-router-cascade": cascadeHeader } : {}),
         },
       });
     }
@@ -228,7 +277,12 @@ export function createChatApi(deps: ChatDeps): Hono {
     return c.json(
       { ...outcome.body, provider: served.providerId },
       200,
-      { "x-modelrouter-provider": served.providerId, "x-router-model": served.modelId, "x-generation-id": log.id },
+      {
+        "x-modelrouter-provider": served.providerId,
+        "x-router-model": served.modelId,
+        "x-generation-id": log.id,
+        ...(cascadeHeader ? { "x-router-cascade": cascadeHeader } : {}),
+      },
     );
   };
 

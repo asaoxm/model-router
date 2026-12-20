@@ -24,7 +24,7 @@ already exists. Already built, so not repeated here:
 | Phase | What | Decision | Status |
 |---|---|---|---|
 | A | Durable request history (SQLite and D1) and provider health | 0038 | Done |
-| B | Quality-checked escalation on live requests | 0039 | Planned |
+| B | Quality-checked escalation on live requests | 0039 | Done |
 | C | Routing simulator on past requests | 0040 | Planned |
 | D | Per-key rules: privacy and routing preset | 0041 | Planned |
 | E | Best of 3 with an AI grader in the Playground | 0042 | Planned |

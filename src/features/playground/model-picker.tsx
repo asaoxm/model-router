@@ -24,6 +24,7 @@ const TIER_LABEL = { small: "Small", medium: "Medium", large: "Large" } as const
 const SMART_ROUTES = [
   { value: "auto", label: "Auto (rules)", hint: "Your routing policy" },
   { value: "router/smart", label: "Smart static", hint: "Task and evidence fit" },
+  { value: "router/cascade", label: "Cheap, then checked", hint: "Small model; a large one if the answer fails a check" },
   { value: "cheapest", label: "Cheapest", hint: "Lowest price" },
   { value: "fastest", label: "Fastest", hint: "Lowest latency" },
   { value: "router/small", label: "Tiny", hint: "Small models" },
