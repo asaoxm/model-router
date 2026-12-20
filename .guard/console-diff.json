@@ -1,14 +1,14 @@
 {
-  "baseline": "2026-12-20T08:34:01.235Z",
-  "checked": 178,
+  "baseline": "2026-12-20T08:41:23.454Z",
+  "checked": 180,
   "allowedChanges": [
     "modified src/lib/api/queries.ts",
     "modified src/lib/mock/handlers.ts"
   ],
   "violations": [
-    "modified src/features/settings/access-keys-section.tsx",
-    "modified src/lib/api/chat.ts",
-    "modified src/lib/api/schemas.ts",
-    "modified src/lib/mock/data.ts"
+    "added src/features/playground/ai-grade.test.tsx",
+    "added src/features/playground/ai-grade.tsx",
+    "modified src/features/playground/playground-view.tsx",
+    "modified src/lib/api/schemas.ts"
   ]
 }

@@ -12,7 +12,7 @@ import {
 } from "./data";
 import type { BenchRun, BenchRunConfig, DriftState, Model, Policy, RequestLog, RoutingTrace } from "@/lib/api/schemas";
 import {
-  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema, simulationResultSchema,
+  benchSuiteSchema, benchTaskSchema, cascadeReportSchema, labelSummarySchema, preferenceLabelSchema, promptOptimizationInputSchema, promptSuggestInputSchema, promptSuggestResultSchema, promptTestLimitsSchema, LOCAL_PROMPT_TEST_LIMITS, promptHistorySchema, promptVersionsInputSchema, promptCarryOverInputSchema, promptCarryOverResultSchema, type PromptVersion, promptTestInputSchema, promptTestResultSchema, promptOptimizationSchema, smartRoutingSchema, simulationResultSchema, bestOfGradeInputSchema, bestOfGradeResultSchema,
   type PreferenceLabel, type PromptOptimizationInput,
 } from "@/lib/api/schemas";
 import { runPromptTest } from "../../../server/prompts/prompt-test";
@@ -990,6 +990,19 @@ export const handlers = [
     return json(mockWinner(run, new URL(request.url).searchParams.get("candidate") ?? ""));
   }),
 
+  http.post("/admin/api/playground/grade", async ({ request }) => {
+    const input = bestOfGradeInputSchema.parse(await request.json());
+    await delay(400);
+    // The demo grader prefers the longest answer: a stand-in, not a real judgment.
+    const best = [...input.answers].sort((a, b) => b.content.length - a.content.length)[0]!;
+    return json(bestOfGradeResultSchema.parse({
+      winnerId: best.id,
+      rationale: "It answers the request most completely.",
+      graderModel: "demo/grader",
+      costUsd: 0.00004,
+      budgetUsd: 0.02,
+    }));
+  }),
   http.post("/admin/api/routing/simulate", () =>
     json(simulationResultSchema.parse({
       days: 7,

@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils/cn";
 import { COMPARE_TOP_LIMIT, pickShortlist } from "./compare-top";
 import { Markdown } from "./markdown";
 import { ModelPicker, modelLabel } from "./model-picker";
+import { AiGrade } from "./ai-grade";
 import { PromptOptimizer } from "./prompt-optimizer";
 import { PromptHistorySheet } from "./prompt-history";
 import { PromptTestSheet } from "./prompt-test";
@@ -572,6 +573,7 @@ export function PlaygroundView() {
                   );
                 })}
               </div>
+              {state.compare ? <TurnGrade turn={turn} columns={gridColumns} onUse={(columnId) => setWinner(turn.id, columnId)} /> : null}
             </div>
           ))
         )}
@@ -730,6 +732,20 @@ export function PlaygroundView() {
       <WhySheet reply={whyFor} onClose={() => setWhyFor(null)} />
     </div>
   );
+}
+
+/** "Ask an AI grader" under a compared turn once two or more answers are done. */
+function TurnGrade({ turn, columns, onUse }: { turn: Turn; columns: Column[]; onUse: (columnId: string) => void }) {
+  const replies = Object.values(turn.replies);
+  if (replies.some((reply) => reply.status === "streaming")) return null;
+  const candidates = columns.flatMap((column) => {
+    const reply = turn.replies[column.id];
+    return reply?.status === "done" && reply.content
+      ? [{ columnId: column.id, modelId: reply.model ?? column.model, label: modelLabel(reply.model ?? column.model), content: reply.content }]
+      : [];
+  });
+  if (candidates.length < 2) return null;
+  return <AiGrade prompt={turn.prompt} candidates={candidates} picked={turn.winner} onUse={onUse} />;
 }
 
 function ReplyCard({

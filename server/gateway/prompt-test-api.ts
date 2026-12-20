@@ -12,6 +12,33 @@ import { suggestPromptVersions } from "../prompts/prompt-suggest";
 import { minimumBudgetPico, runPromptTest, type PromptTestEndpoint } from "../prompts/prompt-test";
 import type { PromptEditorCatalog, PromptOptimizer, PromptRepairer } from "../router/prompt-optimize";
 import type { RoutingDeps } from "./catalog-api";
+import { bestOfGradeInputSchema } from "../../src/lib/api/schemas";
+import { BEST_OF_BUDGET_USD, runBestOf } from "../prompts/best-of";
+import { planRoute } from "../router/plan";
+
+/**
+ * A grader for best-of-N that is none of the compared models (AGENTS.md):
+ * the first such model a large-model plan, then a smart plan, would use.
+ */
+export function chooseGrader(routing: RoutingDeps, prompt: string, exclude: ReadonlySet<string>, now: number): { modelId: string; providerId: string } | null {
+  const catalog = routing.catalog;
+  if (!catalog) return null;
+  for (const model of ["router/large", "router/smart"]) {
+    try {
+      const plan = planRoute({ model, messages: [{ role: "user", content: prompt }] }, {
+        catalog, policy: routing.policy, configuredProviders: routing.configuredProviders,
+        ...(routing.localProvidersDown ? { localProvidersDown: routing.localProvidersDown } : {}),
+        ...(routing.research ? { research: routing.research } : {}),
+        seed: 1, now,
+      });
+      const pick = plan.attempts.find((attempt) => !exclude.has(attempt.modelId));
+      if (pick) return { modelId: pick.modelId, providerId: pick.providerId };
+    } catch {
+      // No route for this preset; try the next one.
+    }
+  }
+  return null;
+}
 
 export interface PromptTestApiDeps {
   routing: RoutingDeps;
@@ -165,6 +192,28 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
         }
       },
     }));
+  });
+
+  /** Best of 2–4 Playground answers by an AI grader (decision 0042). */
+  app.post("/admin/api/playground/grade", async (c) => {
+    const parsed = bestOfGradeInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw GatewayError.badRequest(issue?.message ?? "Invalid request.", issue?.path.join("."));
+    }
+    if (!deps.executor) throw new GatewayError("not_configured", "Grading needs the gateway executor.", 503);
+    const input = parsed.data;
+    const exclude = new Set(input.answers.map((answer) => answer.modelId));
+    const grader = chooseGrader(deps.routing, input.prompt, exclude, (deps.now ?? Date.now)());
+    if (!grader) {
+      throw new GatewayError("not_configured", "No AI grader is available that isn't one of the compared models. Add a provider key for another model.", 409);
+    }
+    try {
+      const result = await runBestOf({ prompt: input.prompt, answers: input.answers, grader }, deps.executor);
+      return c.json({ ...result, costUsd: usdFromPico(result.costPico), budgetUsd: BEST_OF_BUDGET_USD });
+    } catch (error) {
+      throw new GatewayError("upstream_error", (error as Error).message, 502);
+    }
   });
 
   return app;

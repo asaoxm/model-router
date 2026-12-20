@@ -698,6 +698,21 @@ export const requestSchema = z.object({
 });
 export type RequestLog = z.infer<typeof requestSchema>;
 
+/** Best of 2–4 Playground answers by an AI grader that is none of them (decision 0042). */
+export const bestOfGradeInputSchema = z.object({
+  prompt: z.string().min(1).max(30_000),
+  answers: z.array(z.object({ id: z.string().min(1).max(80), modelId: z.string().min(1), content: z.string().min(1).max(60_000) })).min(2).max(4),
+});
+export type BestOfGradeInput = z.infer<typeof bestOfGradeInputSchema>;
+export const bestOfGradeResultSchema = z.object({
+  winnerId: z.string().nullable(),
+  rationale: z.string(),
+  graderModel: z.string(),
+  costUsd: z.number(),
+  budgetUsd: z.number(),
+});
+export type BestOfGradeResult = z.infer<typeof bestOfGradeResultSchema>;
+
 /** One row of the routing simulator (decision 0040). */
 const simulationRowSchema = z.object({
   id: z.string(),

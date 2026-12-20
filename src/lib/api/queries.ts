@@ -54,6 +54,8 @@ import {
   winnerEligibilitySchema,
   winnerRuleSchema,
   simulationResultSchema,
+  bestOfGradeResultSchema,
+  type BestOfGradeInput,
   type KeyPrivacy,
   type WinnerRuleInput,
   driftStateSchema,
@@ -896,6 +898,13 @@ export function useDeleteWinnerRule() {
   return useMutation({
     mutationFn: (id: string) => apiSend("DELETE", `/routing/winner-rules/${encodeId(id)}`, undefined, z.object({ ok: z.boolean() })),
     onSuccess: () => client.invalidateQueries({ queryKey: ["routing", "winner-rules"] }),
+  });
+}
+
+/** Best of the compared answers by an AI grader that is none of them (decision 0042). */
+export function useGradeAnswers() {
+  return useMutation({
+    mutationFn: (input: BestOfGradeInput) => apiSend("POST", "/playground/grade", input, bestOfGradeResultSchema),
   });
 }
 

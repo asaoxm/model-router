@@ -27,7 +27,7 @@ already exists. Already built, so not repeated here:
 | B | Quality-checked escalation on live requests | 0039 | Done |
 | C | Routing simulator on past requests | 0040 | Done |
 | D | Access keys checked and durable, with privacy and routing rules | 0041 | Done |
-| E | Best of 3 with an AI grader in the Playground | 0042 | Planned |
+| E | Best of 3 with an AI grader in the Playground | 0042 | Done |
 
 ### A. Durable request history and provider health
 
