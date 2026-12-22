@@ -8,11 +8,17 @@
  * Tunable policies are chosen on the 144 train prompts only and reported on the
  * 72 held-out prompts. Raw answers stay in the ignored training/data/exports directory.
  *
+ * The same frozen policies are then scored on a separate 528-prompt test set
+ * (training/towers/test-set-data.ts), for a verdict 72 prompts cannot give.
+ *
+ *   tsx training/towers/agreement.ts freeze            # build the test set from the cached sources
+ *   tsx training/towers/agreement.ts embedding-input   # pipe to pilot-encode.py > test-set embeddings.json
  *   OLLAMA_ORIGIN=http://127.0.0.1:11435 OLLAMA_MODELS=/path/to/models \
- *     tsx training/towers/agreement.ts answer|compare
+ *     tsx training/towers/agreement.ts answer [study|test] [control|work]
+ *   tsx training/towers/agreement.ts compare [control|work]
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { pairedBootstrapCI } from "../../server/bench/stats/bootstrap";
 import { mcnemarExact } from "../../server/bench/stats/mcnemar";
@@ -20,6 +26,8 @@ import { LOCAL_STUDY_DIRECTORY, readLocalStudy, type LocalStudyTask } from "./lo
 import { PANEL_TAGS } from "./panel-policies";
 import { normalizeSpan, PUBLIC_DEVELOPMENT_DIRECTORY, readPublicDevelopment, scorePublicDevelopment } from "./public-development";
 import { studyCheckpointPicks, studyScores } from "./study-router";
+import { freezeTestSet, readTestSet, TEST_SET_DIRECTORY } from "./test-set-data";
+import { profileTowerRequest } from "./features";
 
 const mode = process.argv[2] ?? "";
 const OUT = "training/data/exports/routerlm-agreement";
@@ -28,6 +36,30 @@ const ORIGIN = process.env.OLLAMA_ORIGIN ?? "http://127.0.0.1:11434";
 const MODELS_DIR = process.env.OLLAMA_MODELS;
 const SEED = 20261129;
 const OPTIONS = { temperature: 0, num_ctx: 1_024, num_predict: 160, seed: SEED };
+/**
+ * The maths re-run: GSM8K prompts get room to work the problem. "control" repeats the
+ * original prompt and settings on today's runtime; "work" asks for steps and a final
+ * "Answer:" line, with a larger context and token budget. Only GSM8K prompts run in these arms.
+ */
+const MATHS_ARMS = {
+  control: { dir: "maths-control/", options: OPTIONS },
+  work: { dir: "maths-work/", options: { ...OPTIONS, num_ctx: 2_048, num_predict: 1_024 } },
+} as const;
+type MathsArm = keyof typeof MATHS_ARMS;
+const NUMBER_ONLY = "\nReply with just the final number, without units or explanation.";
+const WORK_IT_OUT = "\nWork through the problem step by step. End with a final line of the form \"Answer: <number>\", giving just the number without units.";
+function mathsPrompt(task: LocalStudyTask, arm: MathsArm): string {
+  if (arm === "control") return task.prompt;
+  if (!task.prompt.endsWith(NUMBER_ONLY)) throw new Error(`Unexpected GSM8K prompt ending for ${task.id}.`);
+  return task.prompt.slice(0, -NUMBER_ONLY.length) + WORK_IT_OUT;
+}
+/** The number on the last "Answer:" line, else the last number in the reply. Commas are dropped. */
+function finalNumber(text: string): string {
+  const number = /-?\d[\d,]*(?:\.\d+)?/gu;
+  const answers = [...text.matchAll(/answer\s*[:：]\s*[*$\\(\s]*(-?\d[\d,]*(?:\.\d+)?)/giu)].map((match) => match[1]!);
+  const picked = answers.at(-1) ?? [...text.matchAll(number)].map(([match]) => match).at(-1) ?? "";
+  return picked.replaceAll(",", "").replace(/\.$/u, "");
+}
 const BASELINE = "qwen3.5:4b-q4_K_M";
 /** Parameter count in billions: the cost proxy and the escalation order. */
 const PARAMS_B: Record<string, number> = {
@@ -53,6 +85,13 @@ if (TAGS.join() !== PANEL_TAGS.join()) throw new Error("The study roster differs
 if (TAGS.some((tag) => PARAMS_B[tag] === undefined)) throw new Error("Every model needs a parameter count.");
 const BY_SIZE = [...TAGS].sort((a, b) => PARAMS_B[a]! - PARAMS_B[b]!);
 
+async function readTestTasks(): Promise<LocalStudyTask[]> {
+  const text = await readFile(join(TEST_SET_DIRECTORY, "dataset.json"), "utf8");
+  return readTestSet(text, previous, studyManifest).tasks;
+}
+const SETS = { study: "", test: "test/" } as const;
+type SetName = keyof typeof SETS;
+
 async function ollama(path: "/api/tags" | "/api/version" | "/api/chat" | "/api/generate", body?: unknown): Promise<unknown> {
   const response = await fetch(ORIGIN + path, {
     redirect: "error", signal: AbortSignal.timeout(300_000),
@@ -62,9 +101,9 @@ async function ollama(path: "/api/tags" | "/api/version" | "/api/chat" | "/api/g
   return response.json();
 }
 
-async function save(file: string, data: unknown) {
-  await mkdir(OUT, { recursive: true });
-  const path = join(OUT, file);
+async function save(file: string, data: unknown, directory = OUT) {
+  const path = join(directory, file);
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(path + ".part", JSON.stringify(data, null, 2) + "\n");
   await rename(path + ".part", path);
 }
@@ -102,33 +141,40 @@ async function buildIdentity() {
 type Answer = {
   taskId: string; text: string; score: 0 | 1; elapsedMs: number; computeMs: number;
   tokens: number; logprobs: number[];
+  /** Maths work arm: the number taken from the reply, which is what gets scored. */
+  final?: string;
 };
 type Shard = { model: string; servedDigest: string; answers: Answer[] };
 
-async function answerAll() {
+async function answerAll(set: SetName, arm?: MathsArm) {
   const identity = await buildIdentity();
-  await save("identity.json", identity);
+  const prefix = SETS[set] + (arm ? MATHS_ARMS[arm].dir : "");
+  await save(`${prefix}identity.json`, identity);
+  const setTasks = (set === "study" ? tasks : await readTestTasks()).filter((task) => !arm || task.source === "gsm8k");
+  const options = arm ? MATHS_ARMS[arm].options : OPTIONS;
   const replySchema = z.object({
     model: z.string(), done: z.literal(true), message: z.object({ content: z.string() }),
     logprobs: z.array(z.object({ logprob: z.number() })).nullish(),
     total_duration: z.number(), load_duration: z.number().optional(), eval_count: z.number().optional(),
   });
   for (const [index, model] of TAGS.entries()) {
-    const file = `answers-${index}.json`;
+    const file = `${prefix}answers-${index}.json`;
     const servedDigest = identity.builds[index]!.servedDigest;
     const shard = await load<Shard>(OUT, file, { model, servedDigest, answers: [] });
     if (shard.model !== model || shard.servedDigest !== servedDigest) throw new Error(`Shard ${file} belongs to another build.`);
     const seen = new Set(shard.answers.map(({ taskId }) => taskId));
-    for (const task of tasks) {
+    for (const task of setTasks) {
       if (seen.has(task.id)) continue;
       const started = performance.now();
       const reply = replySchema.parse(await ollama("/api/chat", {
-        model, messages: [{ role: "user", content: task.prompt }], think: false, stream: false, keep_alive: "3m",
-        logprobs: true, options: OPTIONS,
+        model, messages: [{ role: "user", content: arm ? mathsPrompt(task, arm) : task.prompt }], think: false, stream: false,
+        keep_alive: "3m", logprobs: true, options,
       }));
       if (reply.model !== model) throw new Error("Ollama served a different model.");
+      const final = arm === "work" ? finalNumber(reply.message.content) : undefined;
       shard.answers.push({
-        taskId: task.id, text: reply.message.content, score: scorePublicDevelopment(task, reply.message.content),
+        taskId: task.id, text: reply.message.content, score: scorePublicDevelopment(task, final ?? reply.message.content),
+        ...final === undefined ? {} : { final },
         elapsedMs: performance.now() - started, computeMs: (reply.total_duration - (reply.load_duration ?? 0)) / 1e6,
         tokens: reply.eval_count ?? 0, logprobs: (reply.logprobs ?? []).map(({ logprob }) => logprob),
       });
@@ -160,18 +206,22 @@ type Cell = { key: string | null; score: 0 | 1; confidence: number; computeMs: n
 type Decision = { answer: string; called: string[] };
 type Policy = { name: string; family: string; selectedOn: "fixed" | "train"; note: string; decide: (id: string) => Decision };
 
-async function compare() {
+async function compare(arm?: MathsArm) {
   const identity = await load<unknown>(OUT, "identity.json", null);
+  const testIdentity = await load<unknown>(OUT, "test/identity.json", null);
+  const testTasks = await readTestTasks();
   const cells = new Map<string, Cell>();
+  const byId = new Map([...tasks, ...testTasks].map((task) => [task.id, task]));
   for (const [index, model] of TAGS.entries()) {
     const shard = await load<Shard>(OUT, `answers-${index}.json`, { model, servedDigest: "", answers: [] });
-    for (const row of shard.answers) {
-      const task = tasks.find(({ id }) => id === row.taskId)!;
+    const testShard = await load<Shard>(OUT, `test/answers-${index}.json`, { model, servedDigest: "", answers: [] });
+    for (const row of [...shard.answers, ...testShard.answers]) {
+      const task = byId.get(row.taskId)!;
       const confidence = row.logprobs.length ? row.logprobs.reduce((sum, value) => sum + value, 0) / row.logprobs.length : -Infinity;
       cells.set(`${row.taskId}/${model}`, { key: answerKey(task, row.text), score: row.score, confidence, computeMs: row.computeMs });
     }
   }
-  if (cells.size !== tasks.length * TAGS.length) throw new Error("Run the answer step to completion first.");
+  if (cells.size !== (tasks.length + testTasks.length) * TAGS.length) throw new Error("Run both answer steps to completion first.");
   const cell = (id: string, model: string) => cells.get(`${id}/${model}`)!;
 
   // Same runtime, same builds, logprobs on: the scores should match the rewrite pilot's control arm.
@@ -186,7 +236,33 @@ async function compare() {
   }
   const study = await studyScores(tasks, TAGS);
   const studyAgree = tasks.reduce((sum, { id }) => sum + TAGS.filter((m) => study.get(`${id}/${m}`) === cell(id, m).score).length, 0);
+  // A maths arm replaces every GSM8K cell, in the study and the test set, with that arm's answer.
+  let mathsCheck: { cells: number; sameScore: number; sameText: number } | null = null;
+  if (arm) {
+    mathsCheck = { cells: 0, sameScore: 0, sameText: 0 };
+    const gsm8k = [...byId.values()].filter(({ source }) => source === "gsm8k").length;
+    for (const [index, model] of TAGS.entries()) {
+      const base = new Map([...(await load<Shard>(OUT, `answers-${index}.json`, { model, servedDigest: "", answers: [] })).answers,
+        ...(await load<Shard>(OUT, `test/answers-${index}.json`, { model, servedDigest: "", answers: [] })).answers].map((row) => [row.taskId, row]));
+      const rows = [
+        ...(await load<Shard>(OUT, `${MATHS_ARMS[arm].dir}answers-${index}.json`, { model, servedDigest: "", answers: [] })).answers,
+        ...(await load<Shard>(OUT, `test/${MATHS_ARMS[arm].dir}answers-${index}.json`, { model, servedDigest: "", answers: [] })).answers,
+      ];
+      if (rows.length !== gsm8k) throw new Error(`Run the ${arm} arm to completion first.`);
+      for (const row of rows) {
+        const task = byId.get(row.taskId)!;
+        const confidence = row.logprobs.length ? row.logprobs.reduce((sum, value) => sum + value, 0) / row.logprobs.length : -Infinity;
+        cells.set(`${row.taskId}/${model}`, { key: answerKey(task, row.final ?? row.text), score: row.score, confidence, computeMs: row.computeMs });
+        mathsCheck.cells++;
+        if (base.get(row.taskId)!.score === row.score) mathsCheck.sameScore++;
+        if (base.get(row.taskId)!.text === row.text) mathsCheck.sameText++;
+      }
+    }
+  }
+
   const picks = await studyCheckpointPicks(tasks, studyOutcomes.models, OPTIONS.num_predict);
+  const testEmbeddings = JSON.parse(await readFile(join(TEST_SET_DIRECTORY, "embeddings.json"), "utf8")) as Record<string, number[]>;
+  for (const [id, pick] of await studyCheckpointPicks(testTasks, studyOutcomes.models, OPTIONS.num_predict, testEmbeddings)) picks.set(id, pick);
 
   const train = tasks.filter(({ split }) => split === "train");
   const heldOut = tasks.filter(({ split }) => split === "development");
@@ -333,18 +409,31 @@ async function compare() {
       ci95Points: [Math.round(1000 * ci.interval.low) / 10, Math.round(1000 * ci.interval.high) / 10],
     };
   };
+  const passes = (result: ReturnType<typeof measure>, baseline: ReturnType<typeof measure>) =>
+    paired(result, baseline).deltaPoints >= 4 || (result.correct >= baseline.correct && result.largeCalls < result.prompts / 2);
+  const strip = ({ decisions: _decisions, ...summary }: ReturnType<typeof measure>) => summary;
+  const baselineTest = measure(fixed(BASELINE), testTasks);
+  const routerTest = measure(routerPolicy, testTasks);
+  const testBySource = (source: string) => testTasks.filter((task) => task.source === source);
   const results = policies.map((policy) => {
     const held = measure(policy, heldOut);
-    const vsBaseline = paired(held, baselineHeld);
-    const go = vsBaseline.deltaPoints >= 4 ||
-      (held.correct >= baselineHeld.correct && held.largeCalls < held.prompts / 2);
-    const { decisions: _held, ...heldSummary } = held;
-    const { decisions: _train, ...trainSummary } = measure(policy, train);
+    const test = measure(policy, testTasks);
     return {
       name: policy.name, family: policy.family, selectedOn: policy.selectedOn, note: policy.note,
-      heldOut: heldSummary, train: trainSummary, vsFixed4B: vsBaseline, vsRouter: paired(held, routerHeld), go,
+      heldOut: strip(held), train: strip(measure(policy, train)),
+      vsFixed4B: paired(held, baselineHeld), vsRouter: paired(held, routerHeld), go: passes(held, baselineHeld),
+      test: strip(test), testVsFixed4B: paired(test, baselineTest), testVsRouter: paired(test, routerTest), testGo: passes(test, baselineTest),
+      testBySource: Object.fromEntries(["gsm8k", "banking77", "squad"].map((source) => {
+        const subset = testBySource(source);
+        const result = measure(policy, subset);
+        return [source, { correct: result.correct, prompts: result.prompts, largeCalls: result.largeCalls, vsFixed4B: paired(result, measure(fixed(BASELINE), subset)) }];
+      })),
     };
   });
+  /** Cost against accuracy on the test set: policies no other policy beats on both mean parameters run and accuracy. */
+  const frontier = results.filter((a) => !results.some((b) =>
+    b.test.meanParamsB <= a.test.meanParamsB && b.test.correct >= a.test.correct &&
+    (b.test.meanParamsB < a.test.meanParamsB || b.test.correct > a.test.correct))).map(({ name }) => name);
 
   // How often the first two-way agreement in size order is right, by how far up the chain it came.
   const agreementPrecision = BY_SIZE.map((m) => {
@@ -354,23 +443,56 @@ async function compare() {
   });
 
   const report = {
-    version: "routerlm-agreement-v1", seed: SEED, decode: OPTIONS, identity, datasetSha256: studyManifest.datasetSha256,
+    version: "routerlm-agreement-v2", mathsArm: arm ?? null, mathsCheck, seed: SEED, decode: OPTIONS, identity, datasetSha256: studyManifest.datasetSha256,
     paramsB: PARAMS_B, largeAtOrAboveB: LARGE_B, trainRank: RANK,
     consistency: { controlCells, controlAgree, studyCells: tasks.length * TAGS.length, studyAgree },
     withLogprobs: TAGS.map((m) => ({ model: m, answersWithLogprobs: tasks.filter(({ id }) => cell(id, m).confidence > -Infinity).length })),
-    oracle: { heldOut: heldOut.filter(({ id }) => TAGS.some((m) => cell(id, m).score === 1)).length },
+    oracle: {
+      heldOut: heldOut.filter(({ id }) => TAGS.some((m) => cell(id, m).score === 1)).length,
+      test: testTasks.filter(({ id }) => TAGS.some((m) => cell(id, m).score === 1)).length,
+    },
+    testSet: { identity: testIdentity, prompts: testTasks.length, withLogprobs: TAGS.map((m) => testTasks.filter(({ id }) => cell(id, m).confidence > -Infinity).length) },
+    testAgreementPrecision: BY_SIZE.map((m) => {
+      const rows = testTasks.map(({ id }) => ({ id, ...escalate(id, BY_SIZE, 2) })).filter(({ called }) => called.at(-1) === m);
+      return { stoppedAt: m, prompts: rows.length, correct: rows.filter(({ id, answer }) => cell(id, answer).score === 1).length };
+    }),
+    frontier,
     goRule: "Beats fixed Qwen3.5 4B by 4 points or more on held-out, or matches it while running a 3.8B-or-larger model on fewer than half the prompts.",
     agreementPrecision, results,
   };
-  await save("report.json", report);
-  console.log(JSON.stringify(results.map(({ name, heldOut: h, vsFixed4B: v, go }) => ({
-    name, correct: h.correct, baselineCalls: h.baselineCalls, largeCalls: h.largeCalls, meanCalls: +h.meanCalls.toFixed(2),
-    delta: +v.deltaPoints.toFixed(1), p: +v.mcnemarP.toFixed(3), ci: v.ci95Points, go,
-  })), null, 1));
+  await save(arm ? `report-maths-${arm}.json` : "report.json", report);
+  console.log(JSON.stringify(results.map(({ name, heldOut: h, vsFixed4B: v, go, test: t, testVsFixed4B: tv, testGo }) => ({
+    name, held: h.correct, heldDelta: +v.deltaPoints.toFixed(1), go,
+    test: t.correct, testDelta: +tv.deltaPoints.toFixed(1), p: +tv.mcnemarP.toFixed(4), ci: tv.ci95Points,
+    baselineCalls: t.baselineCalls, largeCalls: t.largeCalls, paramsB: +t.meanParamsB.toFixed(2), testGo,
+  }))));
 }
 
 switch (mode) {
-  case "answer": await answerAll(); break;
-  case "compare": await compare(); break;
-  default: throw new Error("Expected answer or compare.");
+  case "freeze": {
+    const manifest = await freezeTestSet(previous, studyManifest);
+    await save("dataset.json", manifest, TEST_SET_DIRECTORY);
+    console.log(JSON.stringify({ prompts: manifest.tasks.length, datasetSha256: manifest.datasetSha256 }));
+    break;
+  }
+  case "embedding-input":
+    // The study encoder's input: the request profile's head and tail text, as pilot.ts writes it.
+    console.log(JSON.stringify((await readTestTasks()).map((task) => {
+      const { headText, tailText } = profileTowerRequest({ messages: [{ role: "user", content: task.prompt }], max_tokens: OPTIONS.num_predict });
+      return { id: task.id, text: [headText, tailText].filter(Boolean).join("\n") };
+    })));
+    break;
+  case "answer": {
+    const arm = process.argv[4];
+    if (arm !== undefined && arm !== "control" && arm !== "work") throw new Error("Expected the arm control or work.");
+    await answerAll(process.argv[3] === "test" ? "test" : "study", arm);
+    break;
+  }
+  case "compare": {
+    const arm = process.argv[3];
+    if (arm !== undefined && arm !== "control" && arm !== "work") throw new Error("Expected the arm control or work.");
+    await compare(arm);
+    break;
+  }
+  default: throw new Error("Expected freeze, embedding-input, answer or compare.");
 }

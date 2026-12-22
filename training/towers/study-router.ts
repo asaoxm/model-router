@@ -15,6 +15,8 @@ export interface StudyModel {
 /** The 2026-11-30 study's E5 head: first choice per task, ranked from the saved original-prompt embeddings. */
 export async function studyCheckpointPicks(
   tasks: readonly LocalStudyTask[], models: readonly StudyModel[], maxTokens: number,
+  /** Embeddings for prompts outside the study, from the same pinned encoder. */
+  embeddings?: Record<string, number[]>,
 ): Promise<Map<string, string>> {
   const [checkpointText, reportText, embeddingText] = await Promise.all([
     readFile(join(LOCAL_STUDY_DIRECTORY, "checkpoint.json"), "utf8"),
@@ -25,7 +27,7 @@ export async function studyCheckpointPicks(
   const report = JSON.parse(reportText) as { checkpointSha256: string; embeddingsSha256: string };
   if (sha256(JSON.stringify(checkpoint, null, 2) + "\n") !== report.checkpointSha256) throw new Error("The study checkpoint changed.");
   if (sha256(embeddingText) !== report.embeddingsSha256) throw new Error("The study embeddings changed.");
-  const embedded = JSON.parse(embeddingText) as Record<string, number[]>;
+  const embedded = embeddings ?? JSON.parse(embeddingText) as Record<string, number[]>;
   const tags = models.map(({ name }) => name);
   const profiles = models.map(({ details, capabilities }) => profileTowerModel({
     contextLength: details.context_length ?? 0, openWeights: true,

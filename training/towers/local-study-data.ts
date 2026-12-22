@@ -26,7 +26,7 @@ const ARTIFACTS = {
 type Artifact = keyof typeof ARTIFACTS;
 const shaSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const publisherSplit = z.enum(["train", "test", "validation"]);
-type PublisherSplit = z.infer<typeof publisherSplit>;
+export type PublisherSplit = z.infer<typeof publisherSplit>;
 const taskSchema = publicDevelopmentTaskSchema.extend({
   split: z.enum(["train", "development"]), publisherSplit, cluster: shaSchema,
 });
@@ -44,18 +44,18 @@ const manifestSchema = z.object({
   excludedDatasetSha256: shaSchema, tasks: z.array(taskSchema), sources: z.array(sourceSchema).length(PUBLIC_SOURCES.length),
 });
 type LocalStudyManifest = z.infer<typeof manifestSchema>;
-const heldOutSplit = (key: PublicSource["key"]): PublisherSplit => key === "squad" ? "validation" : "test";
-const artifactFor = (key: PublicSource["key"], split: PublisherSplit): Artifact => {
+export const heldOutSplit = (key: PublicSource["key"]): PublisherSplit => key === "squad" ? "validation" : "test";
+export const artifactFor = (key: PublicSource["key"], split: PublisherSplit): Artifact => {
   if (key === "squad") return split === "train" ? "squad-train" : "squad-validation";
   return split === "train" ? `${key}-train` : `${key}-test`;
 };
 
-function artifactInfo(artifact: Artifact) {
+export function artifactInfo(artifact: Artifact) {
   const [repo, revision, path, sourceRows, expectedSha] = ARTIFACTS[artifact];
   return { url: `https://raw.githubusercontent.com/${repo}/${revision}/${path}`, revision, sourceRows, sha256: expectedSha };
 }
 
-async function artifactBytes(artifact: Artifact): Promise<Buffer> {
+export async function artifactBytes(artifact: Artifact): Promise<Buffer> {
   const path = join(CACHE, artifact);
   const info = artifactInfo(artifact);
   let bytes: Buffer;
@@ -74,7 +74,7 @@ async function artifactBytes(artifact: Artifact): Promise<Buffer> {
   return bytes;
 }
 
-function sourceFamily(task: Pick<PublicDevelopmentTask, "source" | "family" | "prompt" | "scorer">) {
+export function sourceFamily(task: Pick<PublicDevelopmentTask, "source" | "family" | "prompt" | "scorer">) {
   if (task.source !== "banking77" || task.scorer.kind !== "exact") return task.family;
   const option = `${task.scorer.expected}. `;
   const label = task.prompt.split("\n").find((line) => line.startsWith(option))?.slice(option.length);
@@ -124,7 +124,7 @@ const squadSchema = z.object({ version: z.literal("1.1"), data: z.array(z.object
   })),
 })) });
 
-function publisherRows(key: PublicSource["key"], text: string, categories: readonly string[]): Record<string, unknown>[] {
+export function publisherRows(key: PublicSource["key"], text: string, categories: readonly string[]): Record<string, unknown>[] {
   if (key === "gsm8k") {
     return text.trim().split(/\r?\n/).map((row) => {
       const result = z.object({ question: z.string(), answer: z.string() }).parse(JSON.parse(row));
