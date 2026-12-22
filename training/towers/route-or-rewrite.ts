@@ -16,12 +16,9 @@ import { z } from "zod";
 import { createOllamaPromptOptimizer } from "../../server/adapters/ollama-optimizer";
 import { mcnemarExact } from "../../server/bench/stats/mcnemar";
 import { promptOptimizationInputSchema } from "../../src/lib/api/schemas";
-import { sha256 } from "../data/curation";
-import { profileTowerModel, profileTowerRequest } from "./features";
-import { runTowerHead } from "./head";
-import { residualForModel, type PilotCheckpoint } from "./pilot-fit";
 import { LOCAL_STUDY_DIRECTORY, readLocalStudy, type LocalStudyTask } from "./local-study-data";
 import { PANEL_TAGS } from "./panel-policies";
+import { studyCheckpointPicks, studyScores } from "./study-router";
 import { PUBLIC_DEVELOPMENT_DIRECTORY, readPublicDevelopment, scorePublicDevelopment } from "./public-development";
 
 const mode = process.argv[2] ?? "";
@@ -164,47 +161,8 @@ async function answerAll() {
   }
 }
 
-async function studyScores(): Promise<Map<string, 0 | 1>> {
-  const scores = new Map<string, 0 | 1>();
-  for (const [index, model] of TAGS.entries()) {
-    const shard = JSON.parse(await readFile(join(LOCAL_STUDY_DIRECTORY, `scores-${index}.json`), "utf8")) as
-      { observations: { taskId: string; modelId: string; score: 0 | 1 }[] };
-    for (const row of shard.observations) if (row.modelId === model) scores.set(`${row.taskId}/${model}`, row.score);
-  }
-  if (scores.size !== tasks.length * TAGS.length) throw new Error("The study score shards are incomplete.");
-  return scores;
-}
-
-/** The study's new E5 head, ranking from the saved original-prompt embeddings. */
-async function checkpointPicks(): Promise<Map<string, string>> {
-  const [checkpointText, reportText, embeddingText] = await Promise.all([
-    readFile(join(LOCAL_STUDY_DIRECTORY, "checkpoint.json"), "utf8"),
-    readFile(join(LOCAL_STUDY_DIRECTORY, "report.json"), "utf8"),
-    readFile(join(LOCAL_STUDY_DIRECTORY, "embeddings.json"), "utf8"),
-  ]);
-  const checkpoint = JSON.parse(checkpointText) as { fit: PilotCheckpoint };
-  const report = JSON.parse(reportText) as { checkpointSha256: string; embeddingsSha256: string };
-  if (sha256(JSON.stringify(checkpoint, null, 2) + "\n") !== report.checkpointSha256) throw new Error("The study checkpoint changed.");
-  if (sha256(embeddingText) !== report.embeddingsSha256) throw new Error("The study embeddings changed.");
-  const embedded = JSON.parse(embeddingText) as Record<string, number[]>;
-  const profiles = studyOutcomes.models.map(({ details, capabilities }) => profileTowerModel({
-    contextLength: details.context_length ?? 0, openWeights: true,
-    modalities: { input: capabilities?.includes("vision") ? ["text", "image"] : ["text"], output: ["text"] },
-  }, [{ status: "active", supportedParameters: capabilities?.includes("tools") ? ["tools"] : [] }]));
-  const picks = new Map<string, string>();
-  for (const task of tasks) {
-    const query = [...embedded[task.id]!, ...profileTowerRequest({ messages: [{ role: "user", content: task.prompt }], max_tokens: OPTIONS.num_predict }).features];
-    const logit = runTowerHead({
-      query: TAGS.map(() => query), model: profiles, residual: TAGS.map((tag) => residualForModel(checkpoint.fit, tag)),
-    }, checkpoint.fit.weights).logit;
-    picks.set(task.id, TAGS.map((modelId, index) => ({ modelId, logit: logit[index]! }))
-      .sort((a, b) => b.logit - a.logit || a.modelId.localeCompare(b.modelId))[0]!.modelId);
-  }
-  return picks;
-}
-
 async function compare() {
-  const study = await studyScores();
+  const study = await studyScores(tasks, TAGS);
   const rewrites = new Map((await load<Rewrite[]>("rewrites.json", [])).map((row) => [row.id, row]));
   const identity = await load<Awaited<ReturnType<typeof buildIdentity>> | null>("identity.json", null);
   const now = new Map<string, 0 | 1>();
@@ -213,7 +171,7 @@ async function compare() {
     for (const row of shard.answers) now.set(`${row.taskId}/${model}/${row.arm}`, row.score);
   }
   if (now.size !== tasks.length * TAGS.length * 2) throw new Error("Run the answer step to completion first.");
-  const picks = await checkpointPicks();
+  const picks = await studyCheckpointPicks(tasks, studyOutcomes.models, OPTIONS.num_predict);
   const score = (arm: "study" | "control" | "rewrite", id: string, model: string) =>
     arm === "study" ? study.get(`${id}/${model}`)! : now.get(`${id}/${model}/${arm}`)!;
   // Tie-break for "the best model": the train-split ranking of the study scores, as the fixed baseline uses.
