@@ -14,6 +14,8 @@ Research model IDs join on exact ID or an unambiguous developer namespace alias.
 
 Epoch AI's selected benchmark and training facts come from [Capabilities & benchmarking](https://epoch.ai/benchmarks/use-this-data) and [Data on AI Models](https://epoch.ai/data/ai-models-documentation) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The model inventory also uses [Models.dev](https://github.com/anomalyco/models.dev) under the MIT license and the provider sources listed in the imported records.
 
+Since 2026-12-22, Smart ranks by predicted value when `catalog/research/router-value.v1.json` is loaded. See [value routing](value-routing.md). The scoring rules described below are the fallback without that file.
+
 ## Explaining a request
 
 `POST /admin/api/routing/recommend` accepts a prompt and attachment types, or chat messages with content parts. It returns a task assessment and up to three distinct models per available, overall, or native API group. The routing preview works without provider credentials. Posted content and attachment types may affect recommendations, but the preview does not fetch or interpret attachment contents. Exact media costs and attachment token counts need provider-specific data.

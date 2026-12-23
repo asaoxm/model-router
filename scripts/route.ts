@@ -17,6 +17,7 @@ import { loadCatalogIndex } from "../server/catalog/load";
 import type { CatalogIndex } from "../server/catalog/index";
 import { ProfileIndex } from "../server/research/index";
 import { parseRouterModel, createRanker } from "../server/router/learned/ranker";
+import { createValueRouter, parseValueArtifact } from "../server/router/value/rank";
 import { planComparison } from "../server/router/plan";
 import { defaultPolicy, loadPolicy, type PolicyConfig } from "../server/router/policy";
 import { summarizeComparison } from "../server/router/explain";
@@ -64,6 +65,8 @@ async function main(): Promise<void> {
   const researchPath = resolve(process.cwd(), "catalog/research/index.json");
   const research = existsSync(researchPath) ? ProfileIndex.parse(readFileSync(researchPath, "utf8")) : undefined;
   const modelPath = resolve(process.cwd(), "catalog/research/router-model.json");
+  const valuePath = process.env.ROUTER_VALUE_PATH ?? "catalog/research/router-value.v1.json";
+  const value = existsSync(valuePath) ? createValueRouter(parseValueArtifact(readFileSync(valuePath, "utf8"))) : undefined;
   const ranker = existsSync(modelPath) ? createRanker(parseRouterModel(readFileSync(modelPath, "utf8"))) : undefined;
 
   // Three availability states: keyed, local up, local down.
@@ -88,6 +91,7 @@ async function main(): Promise<void> {
     configuredProviders,
     ...(research ? { research } : {}),
     ...(ranker ? { ranker } : {}),
+    ...(value ? { value } : {}),
     ...(localDown.size ? { localProvidersDown: localDown } : {}),
     ...(stats.size ? { stats } : {}),
     seed,

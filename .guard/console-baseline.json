@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T16:20:12.744Z",
+  "generatedAt": "2026-12-23T02:38:49.213Z",
   "roots": [
     "src",
     "public"
@@ -163,7 +163,7 @@
     "src/features/settings/access-keys-section.tsx": "51a5a412b44e79149c0259bcfbf771206c84739e72744c66cbfdf466371cff3c",
     "src/features/settings/appearance-section.tsx": "fa0104f3c62152450f1a7a50703b70faf9b25c1959a1e720da3e68cd21de8632",
     "src/features/settings/data-privacy-section.tsx": "a467c823544eaff2c2a35257e5a62303e2ec89367b3ab1f8004e80a3317c893e",
-    "src/features/settings/providers-section.tsx": "fbe5284ad7de8b11f30ef2a5bd809571da9fefcd56079133d0ab2e5418a503fa",
+    "src/features/settings/providers-section.tsx": "162245eaf46d0f474dd93fb27bacb99c628db59cca64753c98c49623e0907f20",
     "src/features/settings/settings-section.tsx": "367279c5d901d5d3b632ad602360a366f5be10a0d8865400e3b9ac76aff9acfd",
     "src/features/settings/settings-shell.tsx": "c10772e94a5ee8d81db7068a9181ce7446ccb58e8cfd00ea771b3324a5a84399",
     "src/features/welcome/welcome-view.tsx": "afb34b5ba08c79ec7cbe8c0d81bf97d92e2e714383467a959f66759fcbeca718",
@@ -190,7 +190,7 @@
     "src/lib/m3/tokens.ts": "ff69ac08bcb9c98c1bdb8031fab06aaed6d70127abc0d394cbcad8fb74fcfdec",
     "src/lib/mock/bench.ts": "28606f0888476984e72309beb690a35744464c2e4276a4530a5a44d1bae72389",
     "src/lib/mock/browser.ts": "ca00bac52faef7b658212921fa1169786bab2ac336bd86322456929aef69b026",
-    "src/lib/mock/data.ts": "9d136ed8e3cbb24e0cd9a20c7a3e8f70688e613b70b13c03a71f81a3efc1f26a",
+    "src/lib/mock/data.ts": "59cf5a96510c3d99f4895f43a9b00f649448f05b63cae0395df8d91748facc35",
     "src/lib/mock/handlers.ts": "e2d5054241bb82f6bedd8aa7de72b1116700346ae01635045719c774338c7c67",
     "src/lib/routing/plan.test.ts": "a2a50b2cbcf7c1ffd41e97ab138a143a61cb351597288bcfe1354469a952b221",
     "src/lib/routing/plan.ts": "10b224c1b2e9c8a2057c1fa10525f78662c32df2daf26ab6f54be9c35174b514",

@@ -32,6 +32,7 @@ export function withLocalOllama(snapshot: CatalogSnapshot, tags: readonly Ollama
     const name = tag.name.trim();
     if (!name) continue;
     const id = `ollama/${slug(name)}`;
+    const paramsB = billions(tag.details?.parameter_size);
     const model: CatalogModel = {
       id,
       author: "ollama",
@@ -40,6 +41,7 @@ export function withLocalOllama(snapshot: CatalogSnapshot, tags: readonly Ollama
       contextLength: 32_768,
       sizeClass: sizeClass(tag.details?.parameter_size),
       openWeights: true,
+      ...(paramsB ? { paramsB } : {}),
       aliases: [name],
       modalities: { input: ["text"], output: ["text"] },
     };
@@ -95,6 +97,12 @@ export async function discoverLocalOllama(fetchImpl: typeof fetch = fetch): Prom
 
 function slug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "model";
+}
+
+/** Ollama reports `4.2B` or `873.44M`. */
+function billions(parameterSize: string | undefined): number | undefined {
+  const match = /^(\d+(?:\.\d+)?)\s*([bm])$/i.exec(parameterSize?.trim() ?? "");
+  return match ? Number(match[1]) / (match[2]!.toLowerCase() === "m" ? 1000 : 1) : undefined;
 }
 
 function sizeClass(parameterSize: string | undefined): "tiny" | "small" | "medium" | "large" | "frontier" {

@@ -4,6 +4,7 @@ export const WORKER_CATALOG_ASSETS = {
   overlay: "modelrouter-data/routing-research.json",
   research: "modelrouter-data/research-index.json",
   ranker: "modelrouter-data/router-model.json",
+  value: "modelrouter-data/router-value.json",
 } as const;
 
 export interface WorkerAssets {

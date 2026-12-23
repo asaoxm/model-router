@@ -227,7 +227,7 @@ Notes:
 - The console calls same-origin `/api/v1/*` and `/admin/api/*`. Route those to the gateway from the Worker (or set `NEXT_PUBLIC_API_BASE`) and turn mocks off for the deployed build.
 - With mocks on, the deploy is a fully usable demo — no gateway required.
 - Put `/admin/*` behind Cloudflare Access, or rely on the built-in `ADMIN_TOKEN` session screen. The mock `/login` accepts any token of 4+ characters.
-- Provider keys are write-only: the console only ever sees a masked tail. On Workers, Settings > Providers shows the `wrangler secret put PROVIDER_KEY_<ID>` command instead of a form.
+- Provider keys are write-only: the console only ever sees a masked tail. On Workers, Settings > Providers shows each provider's `wrangler secret put` command, such as `GROQ_API_KEY`, instead of a form.
 
 ## Architecture
 

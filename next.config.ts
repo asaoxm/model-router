@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
       "./catalog/research/index.json",
       "./catalog/research/routing-catalog.json",
       "./catalog/research/router-model.json",
+      "./catalog/research/router-value.v1.json",
     ],
   },
   // Playwright and curl use 127.0.0.1; allow the dev server to serve HMR there.

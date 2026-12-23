@@ -10,6 +10,7 @@ import type { PreferenceIndex } from "../labels/labels";
 import type { PolicyConfig } from "../router/policy";
 import type { ProfileIndex } from "../research/index";
 import type { RouterRanker } from "../router/learned/ranker";
+import type { ValueRouter } from "../router/value/rank";
 import type { EndpointStatsStore } from "../router/stats";
 import { dataPolicyRejection, lifecycleRejection } from "../router/gates";
 import { planRoute, providerPreferencesSchema } from "../router/pipeline";
@@ -30,6 +31,8 @@ export interface RoutingDeps {
   research?: ProfileIndex | null;
   /** Trained ranker; when present, `learned` ordering is available. */
   ranker?: RouterRanker | null;
+  /** Chance and cost predictions; when present, Smart ranks by expected value. */
+  value?: ValueRouter | null;
   /** Passive endpoint measurements; without them latency/throughput sorts rank missing last. */
   stats?: EndpointStatsStore | null;
   /** Compare top 3 picks by task, rebuilt after each label write. See decision 0024. */
@@ -245,6 +248,7 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
       catalog, policy: deps.routing.policy, configuredProviders: deps.routing.configuredProviders,
       ...(deps.routing.research ? { research: deps.routing.research } : {}),
       ...(deps.routing.preferences ? { preferences: deps.routing.preferences } : {}),
+      ...(deps.routing.value ? { value: deps.routing.value } : {}),
       ...(stats ? { stats } : {}),
       seed: 1, now: deps.clock.now(),
     };
@@ -294,6 +298,7 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
       ...(deps.routing.research ? { research: deps.routing.research } : {}),
       ...(deps.routing.preferences ? { preferences: deps.routing.preferences } : {}),
       ...(deps.routing.ranker ? { ranker: deps.routing.ranker } : {}),
+      ...(deps.routing.value ? { value: deps.routing.value } : {}),
       ...(stats ? { stats } : {}),
       seed: Number.parseInt(hashString(JSON.stringify(body)), 16) || 1,
       now: deps.clock.now(),

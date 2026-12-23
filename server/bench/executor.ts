@@ -76,6 +76,7 @@ export function createGatewayBenchExecutor(deps: GatewayBenchExecutorDeps): Benc
           ...(deps.routing.localProvidersDown ? { localProvidersDown: deps.routing.localProvidersDown } : {}),
           ...(deps.routing.research ? { research: deps.routing.research } : {}),
           ...(deps.routing.ranker ? { ranker: deps.routing.ranker } : {}),
+          ...(deps.routing.value ? { value: deps.routing.value } : {}),
           seed: Number.parseInt(hashString(`${input.benchItemId}:${model}`), 16) || 1,
           now: deps.clock.now(),
         });

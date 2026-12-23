@@ -79,7 +79,7 @@ export function ProvidersSection() {
         <h2 className="type-title-large text-on-surface">Providers</h2>
         <p className="mt-1 type-body-medium text-on-surface-variant">
           {worker
-            ? "On Workers, keys live in Worker secrets. Set them with wrangler and redeploy."
+            ? "On Workers, provider keys live in Worker secrets, not in the database. Access keys are separate: the database keeps only their hashes."
             : "Keys are stored on this computer and never shown again."}
         </p>
       </div>
@@ -91,8 +91,8 @@ export function ProvidersSection() {
             <p className="type-title-medium">Workers</p>
           </div>
           <p className="mt-1 type-body-medium">
-            Run <code className="rounded bg-scrim/10 px-1 font-mono">wrangler secret put PROVIDER_KEY_&lt;ID&gt;</code> and
-            deploy again. The console shows status only.
+            Run the command shown under a provider and paste its key when asked. It takes effect without another
+            deploy. The console shows status only.
           </p>
         </div>
       ) : null}
@@ -265,7 +265,7 @@ export function ProvidersSection() {
         <Card variant="outlined">
           <h3 className="type-title-medium text-on-surface">Example secret</h3>
           <div className="mt-2">
-            <CodeBlock code="wrangler secret put PROVIDER_KEY_OPENAI" language="bash" />
+            <CodeBlock code="wrangler secret put OPENAI_API_KEY" language="bash" />
           </div>
         </Card>
       ) : null}

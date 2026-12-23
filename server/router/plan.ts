@@ -173,7 +173,10 @@ export function planRoute(request: RouteRequest, ctx: RouteContext): RoutingPlan
   }
 
   const smartRanking = sort === "smart" && assessment
-    ? rankSmartCandidates(filtered.kept, ctx, assessment, parsed.features.promptTokensEst, parsed.provider.order, request.inlineGeminiMedia)
+    ? rankSmartCandidates(filtered.kept, ctx, assessment, parsed.features.promptTokensEst, parsed.provider.order, request.inlineGeminiMedia, {
+        text: [...(request.messages ?? [])].reverse().find((message) => message.role === "user")?.content ?? "",
+        ...(request.max_tokens ? { maxTokens: request.max_tokens } : {}),
+      })
     : undefined;
   const ordered = smartRanking?.ordered ?? orderCandidates(filtered.kept, {
     provider: parsed.provider,

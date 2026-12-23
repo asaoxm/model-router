@@ -18,6 +18,9 @@ export interface ConformanceCheck {
   detail: string;
 }
 
+/** The credential the SDK client sends. The Worker target requires one (decision 0041). */
+export const CONFORMANCE_CLIENT_TOKEN = "conformance-client";
+
 export interface SuiteInput {
   /** Gateway root, for example `http://127.0.0.1:8791/api/v1`. */
   baseUrl: string;
@@ -45,7 +48,7 @@ function fail(message: string): never {
 
 export async function runConformanceSuite(input: SuiteInput): Promise<ConformanceCheck[]> {
   const checks: ConformanceCheck[] = [];
-  const client = new OpenAI({ baseURL: input.baseUrl, apiKey: "conformance-client", maxRetries: 0 });
+  const client = new OpenAI({ baseURL: input.baseUrl, apiKey: CONFORMANCE_CLIENT_TOKEN, maxRetries: 0 });
   const messages = [{ role: "user" as const, content: "Say hi" }];
 
   await check(checks, "models.list returns the catalog entry", async () => {

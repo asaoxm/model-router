@@ -19,7 +19,7 @@ import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildConformanceCatalog } from "./conformance/catalog";
-import { runConformanceSuite, type ConformanceCheck } from "./conformance/suite";
+import { CONFORMANCE_CLIENT_TOKEN, runConformanceSuite, type ConformanceCheck } from "./conformance/suite";
 import { startMockUpstream } from "./conformance/upstream";
 import { WORKER_CATALOG_ASSETS } from "../server/catalog/worker-assets";
 import { loadCatalogIndex } from "../server/catalog/load";
@@ -171,7 +171,9 @@ async function main(): Promise<number> {
         process.execPath,
         ["node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--port", String(WORKER_PORT),
           "--persist-to", resolve(".wrangler/conformance/state"),
-          "--var", "ADMIN_TOKEN:conformance-token",
+          "--var", `ADMIN_TOKEN:${CONFORMANCE_CLIENT_TOKEN}`,
+          // Only the synthetic catalog: no Workers AI models from the deployment's account.
+          "--var", "CLOUDFLARE_ACCOUNT_ID:",
           "--var", `MODELROUTER_CATALOG_ASSET:${WORKER_ASSET}`,
           "--var", `${catalog.keyEnv}:${catalog.key}`],
         { ...process.env, MODELROUTER_RUNTIME: "worker", WRANGLER_SEND_METRICS: "false",

@@ -60,6 +60,7 @@ export function createSimulateApi(deps: { routing: RoutingDeps; requestLog: Pick
             ...(deps.routing.research ? { research: deps.routing.research } : {}),
             ...(deps.routing.preferences ? { preferences: deps.routing.preferences } : {}),
             ...(deps.routing.ranker ? { ranker: deps.routing.ranker } : {}),
+            ...(deps.routing.value ? { value: deps.routing.value } : {}),
             ...(stats ? { stats } : {}),
             seed: 1,
             now,

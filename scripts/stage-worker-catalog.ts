@@ -7,6 +7,7 @@ const files = {
   [WORKER_CATALOG_ASSETS.overlay]: "catalog/research/routing-catalog.json",
   [WORKER_CATALOG_ASSETS.research]: "catalog/research/index.json",
   [WORKER_CATALOG_ASSETS.ranker]: "catalog/research/router-model.json",
+  [WORKER_CATALOG_ASSETS.value]: "catalog/research/router-value.v1.json",
 };
 
 const M_TIME_CANDIDATES = [

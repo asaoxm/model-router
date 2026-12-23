@@ -21,6 +21,7 @@ import { createWinnerRulesApi } from "./winner-rules-api";
 import { createSimulateApi } from "./simulate-api";
 import { createDriftApi } from "./drift-api";
 import type { DriftRunner } from "../bench/drift-runner";
+import { probeProvider } from "./provider-probe";
 import { createPromptTestApi, type PromptTestApiDeps } from "./prompt-test-api";
 import type { BenchExecutor } from "../bench/engine/engine";
 import { defaultPolicy } from "../router/policy";
@@ -254,11 +255,18 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.get("/admin/api/providers/local-detect", (c) => c.json([]));
-  app.post("/admin/api/providers/:id/test", (c) =>
-    c.json({ ok: false, latencyMs: 0, message: "Provider probes are not wired yet." }),
-  );
 
   const routing = deps.routing ?? { catalog: null, policy: defaultPolicy(), configuredProviders: new Set() };
+
+  app.post("/admin/api/providers/:id/test", async (c) => {
+    if (!routing.catalog) throw new GatewayError("not_configured", "The routing catalog is not loaded.", 503);
+    const provider = routing.catalog.getProvider(c.req.param("id"));
+    if (!provider) throw GatewayError.notFound("Provider not found.");
+    return c.json(await probeProvider({
+      provider, apiKey: deps.providerKeyFor?.(provider.id) ?? null, clock: deps.clock,
+      ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+    }));
+  });
 
   const catalogApi = createCatalogApi({ routing, clock: deps.clock, requestLog: deps.bench });
   app.route("/", catalogApi);

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadCatalogIndex } from "../catalog/load";
 import { fixedClock } from "../core/clock";
 import { defaultPolicy } from "../router/policy";
+import { createValueRouter, parseValueArtifact } from "../router/value/rank";
 import { buildPreferenceIndex, MIN_PREFERENCE_COMPARISONS, type PreferenceIndex, type PreferenceLabel } from "../labels/labels";
 import { createCatalogApi } from "./catalog-api";
 import { createChatApi } from "./chat";
@@ -13,12 +14,13 @@ const catalog = loadCatalogIndex(
   readFileSync("catalog/snapshot.json", "utf8"),
   readFileSync("catalog/research/routing-catalog.json", "utf8"),
 );
+const value = createValueRouter(parseValueArtifact(readFileSync("catalog/research/router-value.v1.json", "utf8")));
 const clock = fixedClock(Date.parse("2026-11-28T12:00:00Z"));
 
 function api(configuredProviders: string[] = [], preferences?: PreferenceIndex) {
   return createCatalogApi({
     clock,
-    routing: { catalog, configuredProviders: new Set(configuredProviders), policy: defaultPolicy(), ...(preferences ? { preferences } : {}) },
+    routing: { catalog, configuredProviders: new Set(configuredProviders), policy: defaultPolicy(), value, ...(preferences ? { preferences } : {}) },
   });
 }
 
@@ -41,6 +43,11 @@ describe("researched static routing", () => {
     expect(new Set(result.overall.map((option) => option.modelId)).size).toBe(3);
     expect(result.overall.every((option) => !option.configured && option.reasoning.length > 0)).toBe(true);
     expect(await recommend({ prompt })).toEqual(result);
+  });
+
+  it("explains each suggestion with a predicted chance and cost", async () => {
+    const result = await recommend({ prompt: "Write a Python function that merges overlapping intervals." }, ["openai"]);
+    expect(result.available[0]?.reasoning[0]).toMatch(/^Predicted \d+% chance of a right answer, at about \$/);
   });
 
   it("recognizes real multimodal parts and separates native API options from executable routes", async () => {
@@ -96,7 +103,7 @@ describe("researched static routing", () => {
       return Response.json({ choices: [{ message: { role: "assistant", content: "Hello!" }, finish_reason: "stop" }] });
     });
     const app = createChatApi({
-      routing: { catalog, configuredProviders: new Set(["openai"]), policy: defaultPolicy() },
+      routing: { catalog, configuredProviders: new Set(["openai"]), policy: defaultPolicy(), value },
       clock, admin: new MemoryAdminStore(clock), keyFor: () => "fake-test-key", fetchImpl: upstream,
     });
     const request = (content: unknown) => app.request("/api/v1/chat/completions", {
@@ -130,7 +137,7 @@ describe("researched static routing", () => {
         : Response.json(native);
     });
     const app = createChatApi({
-      routing: { catalog, configuredProviders: new Set(["google"]), policy: defaultPolicy() },
+      routing: { catalog, configuredProviders: new Set(["google"]), policy: defaultPolicy(), value },
       clock, admin: new MemoryAdminStore(clock), keyFor: () => "fake-test-key", fetchImpl: upstream,
     });
     const request = (stream: boolean) => app.request("/api/v1/chat/completions", {

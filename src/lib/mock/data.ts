@@ -103,7 +103,7 @@ export const PROVIDERS: Provider[] = PROVIDER_SEEDS.map((seed, index) => {
     keyTail: !local && !missingKey ? `…${String(1000 + index * 37).slice(-4)}` : null,
     modelCount: 0,
     docsUrl: seed.docsUrl ?? null,
-    secretName: local ? null : `PROVIDER_KEY_${seed.id.toUpperCase().replace(/-/g, "_")}`,
+    secretName: local ? null : `${seed.id.toUpperCase().replace(/-/g, "_")}_API_KEY`,
     baseUrl: local ? `http://127.0.0.1:${8000 + index}/v1` : `https://api.${seed.id}.example/v1`,
     dataPolicy: {
       trainsOnData: false,

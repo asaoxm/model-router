@@ -64,6 +64,10 @@ export const modelSchema = z.object({
   contextLength: z.number().int().min(0),
   openWeights: z.boolean().optional(),
   sizeClass: sizeClassSchema.optional(),
+  /** ISO date or YYYY-MM, when the source lists one. */
+  releaseDate: z.string().optional(),
+  /** Billions of parameters, when the runtime reports them. */
+  paramsB: z.number().positive().optional(),
   aliases: z.array(z.string()).default([]),
   research: modelResearchSchema.optional(),
 });

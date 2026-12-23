@@ -39,6 +39,7 @@ interface ModelsDevModel {
   limit?: { context?: number; output?: number };
   cost?: { input?: number; output?: number; cache_read?: number; cache_write?: number; request?: number };
   canonical_model_id?: string;
+  release_date?: string;
 }
 
 interface ModelsDevProvider {
@@ -289,6 +290,8 @@ async function main() {
         if (!model.modalities.output.includes(modality as never)) model.modalities.output.push(modality as never);
       }
       if (source.open_weights === true) model.openWeights = true;
+      // The earliest listing: resellers date a model by when they added it.
+      if (source.release_date && source.release_date < (model.releaseDate ?? "9999")) model.releaseDate = source.release_date;
       if (upstreamModelId !== canonicalId && upstreamModelId !== source.id) model.aliasSet.add(upstreamModelId);
       if (source.id && source.id !== canonicalId) model.aliasSet.add(source.id);
 

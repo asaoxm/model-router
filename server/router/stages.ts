@@ -13,6 +13,7 @@ import type { ProfileIndex } from "../research/index";
 import type { Category, ProfileEntry } from "../research/types";
 import { candidateFromProfile, categoryFor } from "./learned/features";
 import type { RouterRanker } from "./learned/ranker";
+import type { ValueRouter } from "./value/rank";
 import { gatewayModalities } from "./smart";
 import { lowerBoundAffinity, paretoPrune, utilityScore, type UtilityPreset } from "./utility";
 import {
@@ -85,6 +86,8 @@ export interface RouteContext {
   research?: ProfileIndex;
   /** The trained ranker that powers the `learned` strategy. */
   ranker?: RouterRanker;
+  /** Predicts chance and cost per model; Smart ranks by it when loaded. */
+  value?: ValueRouter;
   /** Local providers in the catalog whose runtime did not answer discovery. */
   localProvidersDown?: ReadonlySet<string>;
   /** Plan as if every provider had credentials. Planning only, never execution. */

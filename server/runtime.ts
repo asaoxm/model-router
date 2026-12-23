@@ -47,6 +47,7 @@ import type { CatalogIndex } from "./catalog/index";
 import { defaultPolicy, loadPolicy } from "./router/policy";
 import { ProfileIndex } from "./research/index";
 import { createRanker, parseRouterModel } from "./router/learned/ranker";
+import { createValueRouter, parseValueArtifact } from "./router/value/rank";
 import { MemoryEndpointStatsStore } from "./router/stats";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./adapters/ollama-optimizer";
 import { LOCAL_PROMPT_TEST_LIMITS } from "../src/lib/api/schemas";
@@ -300,11 +301,12 @@ async function initialize(input: {
       if (!assets) throw new Error("The ASSETS binding is missing. Run the Worker build before starting Wrangler.");
       const override = env?.MODELROUTER_CATALOG_ASSET ?? process.env.MODELROUTER_CATALOG_ASSET;
       const custom = typeof override === "string" && override.length > 0;
-      const [snapshot, overlay, research, ranker] = await Promise.all([
+      const [snapshot, overlay, research, ranker, value] = await Promise.all([
         readWorkerAsset(assets, custom ? override : WORKER_CATALOG_ASSETS.snapshot),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.overlay),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.research),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.ranker),
+        custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.value),
       ]);
       const account = env?.[WORKERS_AI_ACCOUNT] ?? process.env[WORKERS_AI_ACCOUNT];
       const catalog = loadCatalogIndex(snapshot, overlay, typeof account === "string" ? account : undefined);
@@ -317,6 +319,7 @@ async function initialize(input: {
       }
       if (research) input.routing.research = ProfileIndex.parse(research);
       if (ranker) input.routing.ranker = createRanker(parseRouterModel(ranker));
+      if (value) input.routing.value = createValueRouter(parseValueArtifact(value));
       if (typeof env?.MODELROUTER_POLICY_YAML === "string") input.routing.policy = loadPolicy(env.MODELROUTER_POLICY_YAML);
       console.log(`[catalog] Worker catalog loaded with ${catalog.counts.models} models.`);
     } catch (error) {
@@ -333,6 +336,7 @@ async function initialize(input: {
         policy: process.env.ROUTING_CONFIG_PATH ?? path.resolve(process.cwd(), "routing.config.yaml"),
         research: process.env.RESEARCH_INDEX_PATH ?? path.resolve(process.cwd(), "catalog/research/index.json"),
         ranker: process.env.ROUTER_MODEL_PATH ?? path.resolve(process.cwd(), "catalog/research/router-model.json"),
+        value: process.env.ROUTER_VALUE_PATH ?? path.resolve(process.cwd(), "catalog/research/router-value.v1.json"),
       };
 
     // Paths come from env, so Turbopack cannot trace them. The snapshot is
@@ -401,6 +405,15 @@ async function initialize(input: {
           );
         } catch (error) {
           console.error(`[research] index rejected: ${(error as Error).message}. Routing stays rules-based.`);
+        }
+      }
+
+      if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.value)) {
+        try {
+          input.routing.value = createValueRouter(parseValueArtifact(fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.value, "utf8")));
+          console.log(`[router] Smart ranks by predicted value (${input.routing.value.artifact.version}, ${input.routing.value.artifact.generatedAt})`);
+        } catch (error) {
+          console.error(`[router] value artifact rejected: ${(error as Error).message}. Smart uses its catalog rules.`);
         }
       }
 

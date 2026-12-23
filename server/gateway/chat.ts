@@ -157,6 +157,7 @@ export function createChatApi(deps: ChatDeps): Hono {
       ...(deps.routing.research ? { research: deps.routing.research } : {}),
       ...(deps.routing.preferences ? { preferences: deps.routing.preferences } : {}),
       ...(deps.routing.ranker ? { ranker: deps.routing.ranker } : {}),
+      ...(deps.routing.value ? { value: deps.routing.value } : {}),
       ...(stats ? { stats } : {}),
       seed: Number.parseInt(hashString(JSON.stringify(body)), 16) || 1,
       now: deps.clock.now(),

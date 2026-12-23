@@ -2,7 +2,7 @@ import { SSE_DONE, encodeSseFrame, type SseFrame } from "../core/sse";
 import type { Adapter, AdapterContext, BuildRequestInput, StreamTranslator, UpstreamRequest } from "./types";
 import { asRecord, authHeaders, joinUrl, numberOr } from "./types";
 
-const ANTHROPIC_VERSION = "2023-06-01";
+export const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 4_096;
 
 /**
