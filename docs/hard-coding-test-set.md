@@ -80,8 +80,8 @@ loss is better. Net is at $5, against the best single model.
 4. **So the fine-tuning target changes.** Predict, for an issue and a model described by its facts, whether that model solves
    it and how many tokens it uses. Do not train it to rate difficulty or to say a model's name.
 5. **There may be nothing to find.** The gain was measured by really trying the models. Whether the issue text alone reveals
-   it is unknown. Issue length, the current router and Qwen all found little or nothing.
-6. **`dev` is small for fine-tuning:** 240 issues. More runs with several models per issue are needed before training a 4B model.
+   it is unknown. Issue length, the current router and Qwen all found little or nothing. A larger check since then agrees.
+6. **`dev` is small for fine-tuning:** 240 issues. Since extended to 3,029 tasks, see [agent runs](agent-runs-training-set.md).
 
 ## Limits
 
