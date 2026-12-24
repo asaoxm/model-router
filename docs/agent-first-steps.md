@@ -57,8 +57,7 @@ With a task worth $1 or $20 the picture is the same. No early handover was clear
    about 0.80 to break even or gain a little, and 0.90 to gain clearly on some pairs. The simple predictor has 0.64 to 0.69.
 3. **Real tests are the best judge.** Where a project's own tests cover the task, running them and handing over on failure comes
    closest to the last column.
-4. **A fine-tuned judge is a well-defined goal.** 11,912 attempts are labelled right or wrong. The first question is how close the
-   untuned local model gets to 0.80. If it is no better than 0.69, training has a long way to go.
+4. **The untuned local model is not that judge.** It was tested next and reached 0.55 to 0.58. See [the judge test](agent-judge.md).
 5. **A strong single model is hard to beat.** Opus 4.7 solved 67% at $0.17 a task, against 45% at $0.01 for V4 Flash. At $5 a task,
    always using Opus beat every handover rule tried.
 

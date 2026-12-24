@@ -26,7 +26,8 @@ const JOBS: Record<string, { source: string; config: string; dataset: string; fi
 const KEEP = 20;
 
 export interface Step { think: string; command: string; output: string; size: number; failed: boolean }
-export interface StepRun { source: string; config: string; id: string; pass: 0 | 1; cost: number; calls: number; stepCosts: number[]; steps: Step[]; total: number; last: Step[]; patch: string }
+/** `patch` is cut at 4,000 characters, `whole` at 12,000. */
+export interface StepRun { source: string; config: string; id: string; pass: 0 | 1; cost: number; calls: number; stepCosts: number[]; steps: Step[]; total: number; last: Step[]; patch: string; whole: string }
 
 const clip = (text: string, head: number, tail = 0) => text.length <= head + tail ? text : `${text.slice(0, head)} … ${tail ? text.slice(-tail) : ""}`;
 const step = (think: string, command: string, raw: string, code: number | null): Step =>
@@ -87,8 +88,9 @@ async function main(): Promise<void> {
         const messages = (typeof row.messages === "string" ? JSON.parse(row.messages) : row.messages) as Message[];
         const steps = flow ? responseSteps(messages) : chatSteps(messages);
         const costs = flow ? messages.filter((message) => message.object === "response").map((message) => Number((message.extra as { cost?: number } | undefined)?.cost ?? 0)) : (row.step_cost_list as number[] | null ?? []);
+        const submitted = String((flow ? row.submission : messages.at(-1)?.content) ?? "");
         kept.push({ source, config, id, pass: row.resolved ? 1 : 0, cost: Number(row.cost_usd ?? row.instance_cost ?? 0), calls: Number(row.api_calls), stepCosts: costs,
-          steps: steps.slice(0, KEEP), total: steps.length, last: steps.slice(-3), patch: clip(String((flow ? row.submission : messages.at(-1)?.content) ?? ""), 4000) });
+          steps: steps.slice(0, KEEP), total: steps.length, last: steps.slice(-3), patch: clip(submitted, 4000), whole: clip(submitted, 12_000) });
       }
     }
   }));
