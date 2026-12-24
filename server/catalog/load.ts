@@ -24,5 +24,15 @@ export function loadCatalogIndex(text: string, overlayText?: string, workersAiAc
   const snapshot = overlayText
     ? mergeResearchOverlay(base, researchOverlaySchema.parse(JSON.parse(overlayText)))
     : base;
+  return indexSnapshot(snapshot, workersAiAccount);
+}
+
+/** Validates a snapshot and folds the research in, as `loadCatalogIndex` does, for a build to store. */
+export function mergedSnapshot(text: string, overlayText: string): CatalogSnapshot {
+  return mergeResearchOverlay(parseCatalogSnapshot(text), researchOverlaySchema.parse(JSON.parse(overlayText)));
+}
+
+/** For a snapshot that has already been validated. */
+export function indexSnapshot(snapshot: CatalogSnapshot, workersAiAccount?: string): CatalogIndex {
   return CatalogIndex.fromSnapshot(workersAiAccount ? withWorkersAi(snapshot, workersAiAccount) : snapshot);
 }

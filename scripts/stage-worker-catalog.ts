@@ -1,14 +1,10 @@
-import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { WORKER_CATALOG_ASSETS } from "../server/catalog/worker-assets";
-
-const files = {
-  [WORKER_CATALOG_ASSETS.snapshot]: "catalog/snapshot.json",
-  [WORKER_CATALOG_ASSETS.overlay]: "catalog/research/routing-catalog.json",
-  [WORKER_CATALOG_ASSETS.research]: "catalog/research/index.json",
-  [WORKER_CATALOG_ASSETS.ranker]: "catalog/research/router-model.json",
-  [WORKER_CATALOG_ASSETS.value]: "catalog/research/router-value.v1.json",
-};
+import { mergedSnapshot } from "../server/catalog/load";
+import { CHECKED_AT_BUILD, WORKER_CATALOG_ASSETS } from "../server/catalog/worker-assets";
+import { profileIndexSchema } from "../server/research/schema";
+import { parseRouterModel } from "../server/router/learned/ranker";
+import { parseValueArtifact } from "../server/router/value/rank";
 
 const M_TIME_CANDIDATES = [
   "catalog/snapshot.json",
@@ -32,15 +28,22 @@ async function latestModifiedMs(): Promise<number> {
 
 const mainMtimeMs = await latestModifiedMs();
 
-await Promise.all(Object.entries(files).map(async ([asset, input]) => {
+// Everything is validated here, once, so a cold start does not have to.
+const input = (path: string) => readFile(path, "utf8");
+const [snapshot, overlay, research, ranker, value] = await Promise.all([
+  input("catalog/snapshot.json"), input("catalog/research/routing-catalog.json"), input("catalog/research/index.json"),
+  input("catalog/research/router-model.json"), input("catalog/research/router-value.v1.json"),
+]);
+const catalog = mergedSnapshot(snapshot, overlay);
+const prepared = {
+  [WORKER_CATALOG_ASSETS.snapshot]: { ...catalog, generatedAt: Math.max(catalog.generatedAt, mainMtimeMs) },
+  [WORKER_CATALOG_ASSETS.research]: profileIndexSchema.parse(JSON.parse(research)),
+  [WORKER_CATALOG_ASSETS.ranker]: parseRouterModel(ranker),
+  [WORKER_CATALOG_ASSETS.value]: parseValueArtifact(value),
+};
+await Promise.all(Object.entries(prepared).map(async ([asset, data]) => {
   const target = resolve(".open-next/assets", asset);
   await mkdir(dirname(target), { recursive: true });
-  if (asset === WORKER_CATALOG_ASSETS.snapshot) {
-    const raw = JSON.parse(await readFile(input, "utf8")) as { generatedAt?: number };
-    const updatedAt = Math.max(raw.generatedAt ?? 0, mainMtimeMs);
-    await writeFile(target, JSON.stringify({ ...raw, generatedAt: updatedAt }));
-    return;
-  }
-  await copyFile(input, target);
+  await writeFile(target, JSON.stringify({ [CHECKED_AT_BUILD]: true, data }));
 }));
-console.log("[worker] Prepared the catalog and research assets.");
+console.log("[worker] Checked and prepared the catalog and research assets.");

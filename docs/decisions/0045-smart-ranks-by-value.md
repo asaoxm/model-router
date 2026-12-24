@@ -33,5 +33,5 @@ the second best. It also had no way to place a model that had just been released
   0041 requires, and the deployment's account ID added Workers AI models to the synthetic catalog.
   The harness now sends the token and clears the account ID. No check was loosened.
 - `router/best`, `router/rules` and the other virtual models are unchanged.
-- Update, 2026-12-23: the prompt weights also learn from 768 short or easy prompts, and the artifact gains an
+- Update, 2026-12-23: the prompt weights also learn from 768 short or easy prompts (848 since 2026-12-24), and the artifact gains an
   optional `tokenSlope`, because the spread of long answers does not apply to short ones. Older artifacts still load.

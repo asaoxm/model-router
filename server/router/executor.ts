@@ -92,7 +92,7 @@ export async function executePlan(input: ExecuteInput, deps: ExecuteDeps): Promi
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const forwarded = forwardedHeaders(input.headers ?? {});
 
-  for (const attempt of input.plan.attempts) {
+  for (const [index, attempt] of input.plan.attempts.entries()) {
     const provider = deps.catalog.getProvider(attempt.providerId);
     if (!provider || skippedProviders.has(provider.id)) {
       attempts.push(event(attempt, "skipped", deps.clock.now(), null, null, "provider_unavailable"));
@@ -123,6 +123,10 @@ export async function executePlan(input: ExecuteInput, deps: ExecuteDeps): Promi
       forwarded,
     });
 
+    // The per-attempt limit exists to leave time for a fallback. An unstreamed answer arrives all at once,
+    // so the last attempt may use what is left of the deadline to finish it.
+    const last = index === input.plan.attempts.length - 1;
+    const limitMs = last && !input.stream && deps.attemptTimeoutMs === undefined ? remaining : Math.min(attemptTimeoutMs, remaining);
     const settleAttempt = await deps.reserveAttempt?.(attempt);
     const attemptStarted = deps.clock.now();
     let response: Response;
@@ -131,7 +135,7 @@ export async function executePlan(input: ExecuteInput, deps: ExecuteDeps): Promi
         method: "POST",
         headers: request.headers,
         body: request.body,
-      }, Math.min(attemptTimeoutMs, remaining));
+      }, limitMs);
     } catch (error) {
       const timeout = isTimeout(error);
       attempts.push(

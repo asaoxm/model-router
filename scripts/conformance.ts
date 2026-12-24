@@ -21,7 +21,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { buildConformanceCatalog } from "./conformance/catalog";
 import { CONFORMANCE_CLIENT_TOKEN, runConformanceSuite, type ConformanceCheck } from "./conformance/suite";
 import { startMockUpstream } from "./conformance/upstream";
-import { WORKER_CATALOG_ASSETS } from "../server/catalog/worker-assets";
+import type { CatalogSnapshot } from "../server/catalog/schema";
+import { checkedAsset, WORKER_CATALOG_ASSETS } from "../server/catalog/worker-assets";
 import { loadCatalogIndex } from "../server/catalog/load";
 
 type Target = "local" | "worker" | "all";
@@ -197,7 +198,9 @@ async function main(): Promise<number> {
       await stop(worker);
       worker = null;
       const readAsset = (asset: string) => readFileSync(resolve(".open-next/assets", asset), "utf8");
-      const staged = loadCatalogIndex(readAsset(WORKER_CATALOG_ASSETS.snapshot), readAsset(WORKER_CATALOG_ASSETS.overlay));
+      const checked = checkedAsset<CatalogSnapshot>(readAsset(WORKER_CATALOG_ASSETS.snapshot));
+      if (!checked) throw new Error("The staged catalog is not marked as checked. Run `npm run build:worker`.");
+      const staged = loadCatalogIndex(JSON.stringify(checked));
       worker = spawnServer(
         process.execPath,
         ["node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--port", String(WORKER_PORT),

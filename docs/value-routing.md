@@ -15,7 +15,7 @@ No paid model was called for this work. All cloud results come from public datas
    - Estimates are marked down by one standard error and capped at the median of last year's scored releases.
 2. **Prompt.** The text gives a difficulty and an expected answer length, once for reasoning models
    and once for the others. These weights come from 31 models answering 2,432 public prompts, and
-   from 768 easier or shorter ones (see [Short prompts](#short-prompts-2026-12-23)).
+   from 848 easier or shorter ones (see [Short prompts](#short-prompts-updated-2026-12-24)).
 3. **Value.** Chance × what a right answer is worth − cost. A free local model has no token cost.
 4. **Special models.** Speech, image, embedding, safety and similar models are recognised by name and rank after
    general ones.
@@ -59,7 +59,7 @@ models agrees with their real order (rank correlation 0.97).
 | | Smart with value predictions | 90.9 | 0.34 | −1.1 (−2.6 to 0.2) |
 | | Smart before | 94.1 | 27.09 | −24.7 (−34.6 to −15.6) |
 | `cheapest` | Best single model, known afterwards | 90.9 | 0.34 | 0 |
-| | Smart with value predictions | 91.0 | 0.41 | −0.6 (−1.3 to −0.1) |
+| | Smart with value predictions | 90.8 | 0.34 | −0.1 (−0.3 to 0.0) |
 | | Smart before | 94.1 | 27.09 | −264 (−368 to −171) |
 
 Before the short prompts were added, `cheapest` scored −8.4: it chose Nemotron 3.5 Lightning, which
@@ -101,7 +101,24 @@ Smart then chose among these four and the eight local models:
 - Replies used about $0.10 at list prices. The Cloudflare dashboard showed 126 Workers AI
   neurons used on Gemma, timed-out attempts included as far as Cloudflare counted them.
 
-## Short prompts (2026-12-23)
+### The two unfinished models (2026-12-24)
+
+Longer last attempts (decision 0047) let Gemma finish its long answers. Both models then stopped at a free
+limit, so this compares only the 25 prompts that all six answered:
+
+| Model | Right of 25 | Mean output tokens | Real $ per 1,000 |
+|---|---:|---:|---:|
+| Qwen3.8 27B (Groq) | 24 | 152 | 0.72 |
+| Gemini 3.6 Flash | 23 | 461 | 1.82 |
+| GPT-OSS 120B (Groq) | 23 | 166 | 0.18 |
+| GPT-OSS 20B (Groq) | 23 | 256 | 0.12 |
+| Gemini 3.5 Flash Lite | 21 | 96 | 0.28 |
+| Gemma 4 26B (Workers AI) | 19 | 958 | 0.30 |
+
+Smart often puts Gemma first when Workers AI is connected, and here it had the fewest right answers. With 25 prompts
+this is a warning sign, not proof, and nothing was retuned on it.
+
+## Short prompts (updated 2026-12-24)
 
 The live check showed costs 18 to 50 times too high on short prompts. The panel's prompts are hard and
 invite long answers, so the router had never seen a one-word reply. It now also trains on:
@@ -110,7 +127,7 @@ invite long answers, so the router had never seen a one-word reply. It now also 
 |---|---:|---|
 | 11 easier LLMRouterBench benchmarks, 40 prompts each | 440 | 19 small open models |
 | The local study's own training prompts | 288 | 8 local models |
-| Authored and study prompts, on free quotas | 40 | 4 current cloud models |
+| Authored and study prompts, on free quotas | 120 | 4 current cloud models |
 
 None of the live check's 60 prompts, or the 528-prompt test set they come from, is used. They do share
 three kinds of task with the study prompts, so the fair test hides that kind from all training.
@@ -119,26 +136,24 @@ three kinds of task with the study prompts, so the fair test hides that kind fro
 
 | Prompt | Really right | Predicted: before | kind hidden | now | Real tokens | Predicted: before | kind hidden | now |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Maths | 100% | 78% | 83% | 84% | 314 | 5,719 | 2,952 | 1,653 |
-| Intent label | 99% | 75% | 78% | 81% | 34 | 4,759 | 1,763 | 249 |
-| Short extraction | 80% | 71% | 77% | 76% | 86 | 4,791 | 2,605 | 1,622 |
+| Maths | 100% | 78% | 83% | 84% | 314 | 5,719 | 2,459 | 995 |
+| Intent label | 99% | 75% | 78% | 85% | 34 | 4,759 | 700 | 47 |
+| Short extraction | 80% | 71% | 78% | 74% | 86 | 4,791 | 1,897 | 566 |
 
 **Smart's choice among four cloud and eight local models, net points against the best single model:**
 
 | Setting | Before | Kind hidden | Now |
 |---|---:|---:|---:|
-| `cheapest` | −0.6 | +0.7 | −0.8 |
-| `balanced` | −4.5 | −4.5 | +0.4 |
+| `cheapest` | −0.6 | +0.6 | +0.8 |
+| `balanced` | −4.5 | +0.4 | +0.2 |
 | `quality` | 0.0 | 0.0 | 0.0 |
 
 - **Estimates are better on every kind of prompt, seen or not.** They are still too high on length: about
-  5 to 19 times for cloud models, down from 18 to 140.
-- **Better picks at `balanced` come only with kinds of task it has trained on.** With the kind hidden the
-  result did not move. Sixty prompts are also too few to call the change certain.
+  1.4 to 7 times for cloud models, and 8 to 22 times on a kind of task it never trained on. Before: 18 to 140.
+- **Better picks at `balanced` now hold for a hidden kind of task too:** 58 right instead of 55. With only 40
+  of the 120 cloud prompts they did not. Sixty test prompts are still few.
 - **Hard prompts:** chance estimates are as good as before. The length error for models without reasoning
-  rose slightly (0.45 to 0.51 in log units; 0.67 to 0.68 with reasoning).
-- Groq's free quota ran out after 40 of 120 planned calibration prompts. The rest would mainly help the
-  length of reasoning models' short answers.
+  rose slightly (0.45 to 0.51 in log units; 0.67 to 0.68 with reasoning, measured with 40 cloud prompts).
 
 ## Panel test: every model hidden
 

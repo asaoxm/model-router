@@ -8,6 +8,9 @@ import type { ProviderTest } from "../../src/lib/api/schemas";
 
 const TIMEOUT_MS = 10_000;
 
+/** `keyRefused` is true only when the provider itself turned the key down. */
+export type ProviderProbe = ProviderTest & { keyRefused: boolean };
+
 /** Listing models costs nothing on any provider. Workers AI lists them outside its OpenAI-style path. */
 function listUrl(provider: Provider): string {
   return provider.id === WORKERS_AI_PROVIDER
@@ -24,12 +27,12 @@ export async function probeProvider(input: {
   apiKey: string | null;
   clock: Clock;
   fetchImpl?: FetchLike;
-}): Promise<ProviderTest> {
+}): Promise<ProviderProbe> {
   const { provider, apiKey, clock, fetchImpl = fetch } = input;
   const { name } = provider;
   const needsKey = provider.auth.scheme !== "none";
-  if (needsKey && !apiKey) return { ok: false, latencyMs: 0, message: "No key is set. Add one to test this provider." };
-  if (provider.baseUrl.includes("${")) return { ok: false, latencyMs: 0, message: `${name} needs an account address that is not set up here.` };
+  if (needsKey && !apiKey) return { keyRefused: false, ok: false, latencyMs: 0, message: "No key is set. Add one to test this provider." };
+  if (provider.baseUrl.includes("${")) return { keyRefused: false, ok: false, latencyMs: 0, message: `${name} needs an account address that is not set up here.` };
 
   const ask = async (key: string | null): Promise<number> => {
     const response = await fetchImpl(listUrl(provider), {
@@ -52,9 +55,9 @@ export async function probeProvider(input: {
     status = await ask(apiKey);
   } catch (error) {
     const timedOut = (error as Error).name === "TimeoutError";
-    return { ok: false, latencyMs: clock.now() - started, message: timedOut ? `${name} did not answer in time.` : `Could not reach ${name}.` };
+    return { keyRefused: false, ok: false, latencyMs: clock.now() - started, message: timedOut ? `${name} did not answer in time.` : `Could not reach ${name}.` };
   }
-  const result = (ok: boolean, message: string): ProviderTest => ({ ok, latencyMs, message });
+  const result = (ok: boolean, message: string, keyRefused = false): ProviderProbe => ({ ok, latencyMs, message, keyRefused });
   const latencyMs = clock.now() - started;
 
   if (status >= 200 && status < 300) {
@@ -65,8 +68,8 @@ export async function probeProvider(input: {
       ? result(true, `${name} answered, but its model list is public, so the key itself was not checked.`)
       : result(true, `${name} accepted the key.`);
   }
-  if (status === 401 || status === 403) return result(false, `${name} rejected the key (HTTP ${status}).`);
-  if (status === 400) return result(false, `${name} refused the request (HTTP 400). The key may be wrong.`);
+  if (status === 401 || status === 403) return result(false, `${name} rejected the key (HTTP ${status}).`, true);
+  if (status === 400) return result(false, `${name} refused the request (HTTP 400). The key may be wrong.`, true);
   if (status === 429) return result(false, `${name} is limiting requests right now (HTTP 429).`);
   if (status === 404 || status === 405) return result(false, `${name} answered, but has no free way to check the key (HTTP ${status}).`);
   return result(false, `${name} returned HTTP ${status}.`);

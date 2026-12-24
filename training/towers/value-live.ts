@@ -164,10 +164,12 @@ function tally(picks: readonly string[]): string {
 
 /** The live check itself. */
 function answer() {
+  // An optional third argument picks one model, such as one whose quota has come back.
+  const only = process.argv[3];
   const { prompts } = read<Frozen>(join(OUT, "frozen.json"));
   // One prompt of each kind in turn, so a model that stops early still covers all three.
   const mixed = prompts.map((_, at) => prompts[(at % 3) * PER_SOURCE + Math.floor(at / 3)]!);
-  return ask(mixed, LIVE, OUT, (id, text) => scoreAnswer(tasks.get(id)!, text));
+  return ask(mixed, only ? LIVE.filter(({ modelId }) => modelId.includes(only)) : LIVE, OUT, (id, text) => scoreAnswer(tasks.get(id)!, text));
 }
 
 /** Answers to 120 other short prompts, from the models whose free quota covers them. */

@@ -32,7 +32,7 @@ const ability = {
 };
 const { outlooks, typical } = fitPrompts(data, shortPrompts(), panel, ability);
 const artifact = valueArtifactSchema.parse({
-  version: "router-value.v1", generatedAt: "2026-12-23",
+  version: "router-value.v1", generatedAt: "2026-12-24",
   sources: [
     { name: "LLMRouterBench per-prompt results", url: "https://huggingface.co/datasets/NPULH/LLMRouterBench", license: "MIT" },
     { name: "Epoch Capabilities Index, Epoch AI", url: "https://epoch.ai/benchmarks", license: "CC BY 4.0" },

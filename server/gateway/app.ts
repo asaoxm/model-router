@@ -21,6 +21,7 @@ import { createWinnerRulesApi } from "./winner-rules-api";
 import { createSimulateApi } from "./simulate-api";
 import { createDriftApi } from "./drift-api";
 import type { DriftRunner } from "../bench/drift-runner";
+import { addProviderKeyRoute, type ProviderKeyStore } from "./provider-keys";
 import { probeProvider } from "./provider-probe";
 import { createPromptTestApi, type PromptTestApiDeps } from "./prompt-test-api";
 import type { BenchExecutor } from "../bench/engine/engine";
@@ -61,6 +62,8 @@ export interface AppDeps {
   fetchImpl?: BenchApiDeps["fetchImpl"];
   /** Provider credentials by provider id; local providers return null. */
   providerKeyFor?: (providerId: string) => string | null;
+  /** Where the console saves provider keys; absent on the Worker. */
+  providerKeys?: ProviderKeyStore;
   hfToken?: string | null;
   /** Compute a finished run's summary inside `/step`. Local fallback only. */
   inlineFinalize?: boolean;
@@ -262,10 +265,17 @@ export function createApp(deps: AppDeps): Hono {
     if (!routing.catalog) throw new GatewayError("not_configured", "The routing catalog is not loaded.", 503);
     const provider = routing.catalog.getProvider(c.req.param("id"));
     if (!provider) throw GatewayError.notFound("Provider not found.");
-    return c.json(await probeProvider({
+    const { ok, latencyMs, message } = await probeProvider({
       provider, apiKey: deps.providerKeyFor?.(provider.id) ?? null, clock: deps.clock,
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
-    }));
+    });
+    return c.json({ ok, latencyMs, message });
+  });
+  addProviderKeyRoute(app, {
+    routing, clock: deps.clock,
+    ...(deps.providerKeys ? { store: deps.providerKeys } : {}),
+    ...(deps.providerKeyFor ? { keyFor: deps.providerKeyFor } : {}),
+    ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
   });
 
   const catalogApi = createCatalogApi({ routing, clock: deps.clock, requestLog: deps.bench });

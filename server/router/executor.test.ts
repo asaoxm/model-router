@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CatalogIndex } from "../catalog/index";
 import { snapshotSchema, type CatalogEndpoint, type CatalogModel, type Provider } from "../catalog/schema";
 import { fixedClock } from "../core/clock";
@@ -186,5 +186,26 @@ describe("executePlan", () => {
         deps(async () => new Response("down", { status: 503 })),
       ),
     ).rejects.toMatchObject({ code: "upstream_error", status: 502 });
+  });
+
+  it("lets the last unstreamed attempt finish a long answer, but keeps the limit while a fallback is left", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = (ms: number, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(jsonResponse({ choices: [{ index: 0, message: { role: "assistant", content: "late" }, finish_reason: "stop" }] })), ms);
+        init?.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(init.signal!.reason as Error); });
+      });
+      const run = async (ms: number, limit?: number) => {
+        const result = executePlan({ plan, body, stream: false }, { ...deps((_url, init) => slow(ms, init)), ...(limit ? { attemptTimeoutMs: limit } : {}) })
+          .then((outcome) => outcome.attempts.map((attempt) => attempt.outcome), (error: Error) => error.message);
+        await vi.advanceTimersByTimeAsync(200_000);
+        return result;
+      };
+      expect(await run(60_000)).toEqual(["timeout", "success"]);
+      expect(typeof await run(120_000)).toBe("string");
+      expect(typeof await run(60_000, 30_000)).toBe("string");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

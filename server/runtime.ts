@@ -10,6 +10,7 @@
  */
 import type { Hono } from "hono";
 import { systemClock, type Clock } from "./core/clock";
+import { GatewayError } from "./core/errors";
 import { loadConfig, type Config } from "./config/config";
 import { MemoryAdminStore } from "./gateway/admin-store";
 import { refreshPreferences } from "./gateway/labels-api";
@@ -39,14 +40,19 @@ import { createJudgeRunner, createPairwiseJudge } from "./bench/judge";
 import { createScheduler, type QueueBinding, type Scheduler } from "./bench/scheduler";
 import { resolveEnergyTable } from "./bench/stats/energy";
 import { builtinSuite } from "./bench/sources/builtin";
-import { loadCatalogIndex, parseCatalogSnapshot } from "./catalog/load";
+import { indexSnapshot, loadCatalogIndex, parseCatalogSnapshot } from "./catalog/load";
 import { discoverLocalOllama, withLocalOllama } from "./catalog/ollama-local";
 import { WORKERS_AI_ACCOUNT } from "./catalog/workers-ai";
-import { readWorkerAsset, WORKER_CATALOG_ASSETS, type WorkerAssets } from "./catalog/worker-assets";
+import { checkedAsset, readWorkerAsset, WORKER_CATALOG_ASSETS, type WorkerAssets } from "./catalog/worker-assets";
 import type { CatalogIndex } from "./catalog/index";
 import { defaultPolicy, loadPolicy } from "./router/policy";
 import { ProfileIndex } from "./research/index";
 import { createRanker, parseRouterModel } from "./router/learned/ranker";
+import type { RouterModelArtifact } from "./router/learned/ranker";
+import type { ProfileIndexData } from "./research/types";
+import type { CatalogSnapshot } from "./catalog/schema";
+import type { ValueArtifact } from "./router/value/predict";
+import type { ProviderKeyStore } from "./gateway/provider-keys";
 import { createValueRouter, parseValueArtifact } from "./router/value/rank";
 import { MemoryEndpointStatsStore } from "./router/stats";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./adapters/ollama-optimizer";
@@ -93,8 +99,17 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     const provider = routing.catalog?.getProvider(providerId);
     if (!provider?.auth.envVar) return null;
     const supplied = env?.[provider.auth.envVar];
-    return typeof supplied === "string" ? supplied : process.env[provider.auth.envVar] ?? null;
+    // `||`: an empty variable counts as unset, as it does when providers are listed.
+    return (typeof supplied === "string" ? supplied : process.env[provider.auth.envVar]) || savedKeys.current?.get(providerId) || null;
   };
+  const savedKeys: { current: ProviderKeyStore | null } = { current: null };
+  const providerKeys: ProviderKeyStore | undefined = config.runtime === "local" ? {
+    get: (providerId) => savedKeys.current?.get(providerId) ?? null,
+    async save(providerId, key) {
+      if (!savedKeys.current) throw new GatewayError("not_configured", "The provider key file could not be opened. See the gateway log.", 503);
+      await savedKeys.current.save(providerId, key);
+    },
+  } : undefined;
 
   const benchExecutor = createGatewayBenchExecutor({
     routing,
@@ -211,6 +226,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     hfToken: config.bench.hfToken,
     auth,
     providerKeyFor,
+    ...(providerKeys ? { providerKeys } : {}),
   });
 
   const scheduler = createScheduler({
@@ -221,7 +237,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
   });
 
   // Winner rules go in front of the policy, so they wait for it to load.
-  const ready = initialize({ routing, catalogStatus, versions, bench, auth, config, clock, env })
+  const ready = initialize({ savedKeys, routing, catalogStatus, versions, bench, auth, config, clock, env })
     .then(() => refreshWinnerRules(bench, routing)
       .catch((error: unknown) => console.error(`[routing] could not apply benchmark winner rules: ${(error as Error).message}`)));
   if (driftRunner && config.probes.enabled && config.probes.dailyBudgetUsd > 0) {
@@ -264,6 +280,7 @@ function localPromptRepairer() {
 }
 
 async function initialize(input: {
+  savedKeys: { current: ProviderKeyStore | null };
   routing: RoutingDeps;
   catalogStatus: CatalogStatus;
   versions: EngineVersions;
@@ -301,15 +318,16 @@ async function initialize(input: {
       if (!assets) throw new Error("The ASSETS binding is missing. Run the Worker build before starting Wrangler.");
       const override = env?.MODELROUTER_CATALOG_ASSET ?? process.env.MODELROUTER_CATALOG_ASSET;
       const custom = typeof override === "string" && override.length > 0;
-      const [snapshot, overlay, research, ranker, value] = await Promise.all([
+      const [snapshot, research, ranker, value] = await Promise.all([
         readWorkerAsset(assets, custom ? override : WORKER_CATALOG_ASSETS.snapshot),
-        custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.overlay),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.research),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.ranker),
         custom ? undefined : readWorkerAsset(assets, WORKER_CATALOG_ASSETS.value),
       ]);
       const account = env?.[WORKERS_AI_ACCOUNT] ?? process.env[WORKERS_AI_ACCOUNT];
-      const catalog = loadCatalogIndex(snapshot, overlay, typeof account === "string" ? account : undefined);
+      const accountId = typeof account === "string" && account ? account : undefined;
+      const checked = checkedAsset<CatalogSnapshot>(snapshot);
+      const catalog = checked ? indexSnapshot(checked, accountId) : loadCatalogIndex(snapshot, undefined, accountId);
       setRuntimeCatalog(input, catalog);
       for (const provider of catalog.listProviders()) {
         if (provider.kind === "local") input.routing.localProvidersDown?.add(provider.id);
@@ -317,9 +335,12 @@ async function initialize(input: {
           input.routing.configuredProviders.add(provider.id);
         }
       }
-      if (research) input.routing.research = ProfileIndex.parse(research);
-      if (ranker) input.routing.ranker = createRanker(parseRouterModel(ranker));
-      if (value) input.routing.value = createValueRouter(parseValueArtifact(value));
+      if (research) {
+        const data = checkedAsset<ProfileIndexData>(research);
+        input.routing.research = data ? ProfileIndex.fromData(data) : ProfileIndex.parse(research);
+      }
+      if (ranker) input.routing.ranker = createRanker(checkedAsset<RouterModelArtifact>(ranker) ?? parseRouterModel(ranker));
+      if (value) input.routing.value = createValueRouter(checkedAsset<ValueArtifact>(value) ?? parseValueArtifact(value));
       if (typeof env?.MODELROUTER_POLICY_YAML === "string") input.routing.policy = loadPolicy(env.MODELROUTER_POLICY_YAML);
       console.log(`[catalog] Worker catalog loaded with ${catalog.counts.models} models.`);
     } catch (error) {
@@ -371,11 +392,12 @@ async function initialize(input: {
       const local = localDiscovery
         ? await discoverLocalProviders(catalog)
         : { up: new Set<string>(), down: new Set(catalog.listProviders().filter((p) => p.kind === "local").map((p) => p.id)) };
+      input.savedKeys.current = await openProviderKeys();
       for (const provider of catalog.listProviders()) {
         if (provider.kind === "local") {
           if (local.up.has(provider.id)) input.routing.configuredProviders.add(provider.id);
           else input.routing.localProvidersDown?.add(provider.id);
-        } else if (provider.auth.envVar && process.env[provider.auth.envVar]) {
+        } else if (provider.auth.envVar && (process.env[provider.auth.envVar] || input.savedKeys.current?.get(provider.id))) {
           input.routing.configuredProviders.add(provider.id);
         }
       }
@@ -439,6 +461,22 @@ async function initialize(input: {
     }
   } catch (error) {
     console.error(`[catalog] failed to load: ${(error as Error).message}`);
+  }
+}
+
+/** `PROVIDER_KEYS_PATH` moves the file. A run without a disk store keeps keys in memory only. */
+async function openProviderKeys(): Promise<ProviderKeyStore | null> {
+  if (process.env.BENCH_DB_PATH === "memory" && !process.env.PROVIDER_KEYS_PATH) {
+    const keys = new Map<string, string>();
+    return { get: (id) => keys.get(id) ?? null, save: async (id, key) => void keys.set(id, key) };
+  }
+  try {
+    const path = await import("node:path");
+    const { openProviderKeyFile } = await import("./gateway/local/provider-key-file");
+    return openProviderKeyFile(process.env.PROVIDER_KEYS_PATH ?? path.resolve(process.cwd(), "data/provider-keys.json"));
+  } catch (error) {
+    console.error(`[providers] ${(error as Error).message}`);
+    return null;
   }
 }
 
