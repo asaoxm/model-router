@@ -58,8 +58,8 @@ that figure includes luck.
    embedding does, so this does not prove that fine-tuning would fail. It does make success unlikely.
 2. **This agrees with others.** The [SWE-Router paper](https://arxiv.org/abs/2607.00053) argues that the same issue text can hide a
    one-line fix or a change across many files. Its authors let a cheap model work for a few steps, then decide.
-3. **So test that next:** can the first few steps of a cheap model's run tell whether it will succeed? The transcripts are
-   published, so this also needs no paid calls. If it works, it is what the local model should be fine-tuned to read.
+3. **So that was tested next:** can the first few steps of a cheap model's run tell whether it will succeed? They cannot, at least for a simple
+   predictor. See [first steps](agent-first-steps.md).
 
 ## Limits
 

@@ -53,7 +53,7 @@ export function modelOf(config: string): string {
 const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** SWE-bench Pro ids carry a build suffix that differs between publishers. */
-const taskKey = (id: string) => id.startsWith("instance_") ? id.toLowerCase().replace(/-v(?:nan|[0-9a-f]+)$/, "") : id;
+export const taskKey = (id: string) => id.startsWith("instance_") ? id.toLowerCase().replace(/-v(?:nan|[0-9a-f]+)$/, "") : id;
 
 function build(folder: string): RunData {
   const read = (name: string) => JSON.parse(readFileSync(join(folder, name), "utf8")) as { runs?: RawRun[]; tasks?: RawTask[] };
