@@ -70,7 +70,8 @@ loss is better. Net is at $5, against the best single model.
 
 ## What it means
 
-1. **Fix the cost estimate first.** It needs no training. With real run costs, Smart's loss went from 14.7 to 1.4 points on
+1. **Fix the cost estimate first.** Done in decision [0048](decisions/0048-agent-task-estimates.md), which holds the new
+   held-out results; the tables above show the router before it. It needs no training. With real run costs, Smart's loss went from 14.7 to 1.4 points on
    `python` and from 10.6 to about zero on `longtail`. `multilingual` did not change.
 2. **Untuned Qwen adds nothing here.** Its reading of an issue predicted success no better than each model's average
    on two sets and barely on the third, and the models it named did worse than one fixed model on all three.

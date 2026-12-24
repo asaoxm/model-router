@@ -176,6 +176,7 @@ export function planRoute(request: RouteRequest, ctx: RouteContext): RoutingPlan
     ? rankSmartCandidates(filtered.kept, ctx, assessment, parsed.features.promptTokensEst, parsed.provider.order, request.inlineGeminiMedia, {
         text: [...(request.messages ?? [])].reverse().find((message) => message.role === "user")?.content ?? "",
         ...(request.max_tokens ? { maxTokens: request.max_tokens } : {}),
+        agentWork: request.agentWork ?? (parsed.features.hasTools && assessment.evidenceCategory === "code"),
       })
     : undefined;
   const ordered = smartRanking?.ordered ?? orderCandidates(filtered.kept, {

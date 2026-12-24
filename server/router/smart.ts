@@ -5,7 +5,8 @@ import type { RequestAssessment } from "./assess";
 import type { Candidate, RouteContext } from "./stages";
 import { hasEnoughData } from "./stats";
 import { preferenceSignal } from "../labels/labels";
-import { estimateValue, isSpecialPurpose } from "./value/rank";
+import { agentTaskCostUsd } from "./value/agent";
+import { estimateAgentValue, estimateValue, isSpecialPurpose } from "./value/rank";
 
 export interface SmartRecommendation {
   modelId: string;
@@ -81,11 +82,16 @@ export function rankSmartCandidates(
   promptTokens: number,
   providerOrder: readonly string[] = [],
   inlineGeminiMedia = false,
-  prompt?: { text: string; maxTokens?: number },
+  prompt?: { text: string; maxTokens?: number; agentWork?: boolean },
 ): { ordered: Candidate[]; recommendations: SmartRecommendation[] } {
   const providerPriority = new Map(providerOrder.map((provider, index) => [provider, index]));
   const pricings = kept.map((candidate) => requestPricing(candidate, ctx, promptTokens));
-  const values = ctx.value && prompt ? estimateValue(kept.map((candidate, at) => ({
+  // An agent task is priced as a whole. The long-context rate is left out: it depends on each step.
+  const agentCosts = ctx.value && prompt?.agentWork
+    ? kept.map(({ endpoint }) => agentTaskCostUsd(suspectFreePrice(endpoint, ctx) ?? endpoint.pricing)) : undefined;
+  const values = ctx.value && agentCosts
+    ? estimateAgentValue(kept.map(({ modelId }, at) => ({ modelId, costUsd: agentCosts[at]! })), ctx.policy.defaults.utility, ctx.value, ctx.catalog)
+    : ctx.value && prompt ? estimateValue(kept.map((candidate, at) => ({
     modelId: candidate.modelId,
     cost: (completionTokens) => usdFromPico(costPico({ promptTokens, completionTokens }, pricings[at]!.pricing)),
   })), {
@@ -106,7 +112,7 @@ export function rankSmartCandidates(
     const classification = model?.sizeClass;
     const sizeScore = classification ? CLASS_FIT[assessment.complexity][classification] : 6;
     const { pricing, long: longPricing, suspect } = pricings[at]!;
-    const textCost = usdFromPico(costPico({ promptTokens, completionTokens: value?.outputTokens ?? assessment.estimatedOutputTokens }, pricing));
+    const textCost = agentCosts?.[at] ?? usdFromPico(costPico({ promptTokens, completionTokens: value?.outputTokens ?? assessment.estimatedOutputTokens }, pricing));
     const costPenalty = Math.min(36, Math.log1p(textCost * 10_000) * (assessment.complexity === "simple" ? 7 : 3));
     const stat = ctx.stats?.get(endpoint.id);
     const reliable = hasEnoughData(stat) && ctx.now - stat!.updatedAt < 7 * 86_400_000;
@@ -126,6 +132,7 @@ export function rankSmartCandidates(
     }
     if (value) {
       why.push(assessment.task === "Greeting or small talk" ? "Any current model can answer a greeting, so the lowest cost wins."
+        : agentCosts ? `Predicted ${Math.round(100 * value.chance)}% chance of finishing a typical coding-agent task, ${costPhrase(textCost)} for the whole task.`
         : `Predicted ${Math.round(100 * value.chance)}% chance of a right answer, ${costPhrase(textCost)}.`);
       why.push(value.ability.source === "published" ? "Its ability comes from the published Epoch Capabilities Index."
         : "It has no published index score, so its ability is a cautious estimate from its price, size and release date.");
@@ -147,7 +154,7 @@ export function rankSmartCandidates(
     const attachments = assessment.modalities.filter((modality) => modality !== "text");
     if (attachments.length) why.push("Catalog supports " + attachments.join(", ") + " input" + (nativeOnly ? " on a native API surface." : " for this provider option."));
     if (assessment.structuredOutput) why.push("This option supports structured JSON output.");
-    if (longPricing) why.push("Text cost uses the published long context rate.");
+    if (longPricing && !agentCosts) why.push("Text cost uses the published long context rate.");
     if (reliable && stat?.ttfbMsEwma !== null) why.push("Recent gateway timing and error observations contributed to the ranking.");
     const recommendation: SmartRecommendation = {
       modelId: candidate.modelId,

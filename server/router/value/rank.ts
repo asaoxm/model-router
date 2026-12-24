@@ -6,6 +6,7 @@
 import type { CatalogIndex } from "../../catalog/index";
 import type { UtilityPreset } from "../utility";
 import { abilityOf, type Ability } from "./ability";
+import { AGENT_TASK, AGENT_TASK_VALUE_USD, agentChance } from "./agent";
 import { chanceOf, readPrompt, valueArtifactSchema, type PromptOutlook, type ValueArtifact } from "./predict";
 
 /** What one right answer is worth in USD, by the policy's existing `utility` setting. */
@@ -99,6 +100,16 @@ export interface ValueEstimate {
 }
 
 export interface ValueRequest { text: string; easy: boolean; maxTokens?: number; preset: UtilityPreset }
+
+/** One estimate per option for a whole coding-agent task, null where the model cannot be placed. */
+export function estimateAgentValue(options: readonly { modelId: string; costUsd: number }[], preset: UtilityPreset, router: ValueRouter, catalog: CatalogIndex): (ValueEstimate | null)[] {
+  return options.map(({ modelId, costUsd }) => {
+    const ability = router.profile(catalog, modelId)?.ability;
+    if (!ability) return null;
+    const chance = agentChance(ability);
+    return { chance, outputTokens: AGENT_TASK.output, costUsd, points: 100 * (chance - costUsd / AGENT_TASK_VALUE_USD[preset]), ability };
+  });
+}
 
 /** One estimate per option, null where the model cannot be placed. The usual best model carries the switch margin. */
 export function estimateValue(options: readonly ValueOption[], request: ValueRequest, router: ValueRouter, catalog: CatalogIndex): (ValueEstimate | null)[] {

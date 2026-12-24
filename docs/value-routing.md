@@ -29,6 +29,10 @@ The policy's existing `utility` setting says what a right answer is worth:
 | `balanced` (default) | $0.10 |
 | `quality` | $1.00 |
 
+**Coding agents are priced differently.** When a request carries tools that run commands or change files, Smart estimates
+the whole task: about 3.7 million input tokens, mostly cached, and a chance of finishing that depends on ability alone. A
+finished task is worth $1, $5 or $20. See decision [0048](decisions/0048-agent-task-estimates.md).
+
 The same gates as before run first. Your Compare top 3 picks and the gateway's own error and speed
 measurements still move the ranking. If the artifact is missing, Smart uses its older catalog rules.
 
@@ -181,10 +185,9 @@ removed first. Net is in points against the best single model, which needs every
 
 ## Limits
 
-- **Costs and chances are far off for coding agents.** The estimates describe one reply to one message. On 423 real
-  repository tasks Smart expected to pay under two cents and models really cost $0.02 to $7 a task; it expected 85% solved
-  where 46 to 62% were. See the [hard-coding test set](hard-coding-test-set.md).
-
+- **Agent costs are rough.** Token use differs between models in ways nothing listed about them predicts, so a task can
+  cost about seven times more or less than estimated. On held-out issues the agent estimate helped `quality` and
+  `cheapest` but made `balanced` worse on one of three sets (decision [0048](decisions/0048-agent-task-estimates.md)).
 - The training prompts are benchmark questions. Chat, writing and long documents are less certain,
   and a "right answer" is a loose idea there.
 - Few models anchor the index to real results: 13 in the panel, of which only four are small.

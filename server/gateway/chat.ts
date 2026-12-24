@@ -18,6 +18,7 @@ import { CASCADE_MODEL, CASCADE_STRONG, CASCADE_CHEAP, cascadeStart, checkAnswer
 import { executePlan, type AttemptEvent, type FetchLike } from "../router/executor";
 import type { EndpointStat } from "../router/stats";
 import type { TaskType } from "../router/classify";
+import { isAgentTools } from "../router/agent-work";
 import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseGeminiMedia } from "../adapters/gemini-media";
 import type { AccessKey, RequestLog } from "../../src/lib/api/schemas";
@@ -140,6 +141,7 @@ export function createChatApi(deps: ChatDeps): Hono {
       messages,
       ...(body.route ? { route: body.route } : {}),
       hasTools,
+      ...(body.tools ? { agentWork: isAgentTools(body.tools) } : {}),
       hasJsonSchema,
       hasImages,
       inputModalities,

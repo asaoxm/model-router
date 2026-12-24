@@ -50,6 +50,12 @@ describe("researched static routing", () => {
     expect(result.available[0]?.reasoning[0]).toMatch(/^Predicted \d+% chance of a right answer, at about \$/);
   });
 
+  it("prices a whole task when the tools belong to a coding agent", async () => {
+    const ask = (name: string) => recommend({ prompt: "The parser crashes on empty input.", tools: [{ type: "function", function: { name } }] }, ["anthropic"]);
+    expect((await ask("Bash")).available[0]?.reasoning[0]).toMatch(/finishing a typical coding-agent task, at about \$.* for the whole task\.$/);
+    expect((await ask("get_weather")).available[0]?.reasoning[0]).toMatch(/chance of a right answer/);
+  });
+
   it("recognizes real multimodal parts and separates native API options from executable routes", async () => {
     const result = await recommend({
       messages: [{ role: "user", content: [

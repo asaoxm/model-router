@@ -46,7 +46,7 @@ export function loadSetups(data: HardData): PricedSetup[] {
     const endpoint = [...offers].sort((a, b) => a.pricing.completionPico - b.pricing.completionPico)[Math.floor(offers.length / 2)]!;
     const cached = offers.flatMap(({ pricing }) => pricing.cacheReadPico ? [pricing.cacheReadPico] : []);
     const promptPico = middle(offers.map(({ pricing }) => pricing.promptPico));
-    return { ...setup, endpoint: { ...endpoint, id: `study:${setup.config}`, providerId: "study", pricing: { promptPico, completionPico: endpoint.pricing.completionPico } },
+    return { ...setup, endpoint: { ...endpoint, id: `study:${setup.config}`, providerId: "study", pricing: { promptPico, completionPico: endpoint.pricing.completionPico, ...(cached.length ? { cacheReadPico: middle(cached) } : {}) } },
       inputUsd: promptPico / 1e12, cachedUsd: (cached.length ? middle(cached) : promptPico) / 1e12, outputUsd: endpoint.pricing.completionPico / 1e12,
       ability: profile.ability.index, reasoning: profile.reasoning, meanCostUsd: 0 };
   });
@@ -56,7 +56,7 @@ export function loadSetups(data: HardData): PricedSetup[] {
 
 const shares = new Map<SetId, number>();
 /** Many attempts did not record cached input, so all of it would be charged in full. They get the middle share of the set's other models. */
-function usualCachedShare(data: HardData, set: SetId): number {
+export function usualCachedShare(data: HardData, set: SetId): number {
   const known = shares.get(set);
   if (known !== undefined) return known;
   const share = middle(data.setups.filter((setup) => setup.set === set && setup.cachedKnown).map(({ config }) => {
@@ -111,16 +111,17 @@ export function repoInterval(differences: readonly number[], repos: readonly str
   return { mean: mean(differences), low: draws[50]!, high: draws[1949]! };
 }
 
-interface Trial { task: HardTask; pass: number[]; runs: (0 | 1)[][]; cost: number[] }
+export interface Trial { task: HardTask; pass: number[]; runs: (0 | 1)[][]; cost: number[] }
 
-function smartPicks(setups: readonly PricedSetup[], trials: readonly Trial[], preset: UtilityPreset): { pick: number; predictedCost: number }[] {
+/** `agentWork` is what the gateway sets when a request carries the tools of a coding agent. */
+export function smartPicks(setups: readonly PricedSetup[], trials: readonly Pick<Trial, "task">[], preset: UtilityPreset, agentWork = false): { pick: number; predictedCost: number }[] {
   const candidates = setups.map((setup): Candidate => ({ modelId: setup.modelId, endpoint: setup.endpoint }));
   const policy = defaultPolicy();
   const ctx: RouteContext = { catalog, policy: { ...policy, defaults: { ...policy.defaults, utility: preset } }, configuredProviders: new Set(["study"]), value: router, seed: 1, now: Date.parse("2026-12-24") };
   return trials.map(({ task }) => {
     const messages = [{ role: "user", content: task.text }];
     const features = classify({ messages });
-    const { ordered, recommendations } = rankSmartCandidates(candidates, ctx, assessRequest(messages, features), features.promptTokensEst, [], false, { text: task.text });
+    const { ordered, recommendations } = rankSmartCandidates(candidates, ctx, assessRequest(messages, features), features.promptTokensEst, [], false, { text: task.text, agentWork });
     return { pick: setups.findIndex((setup) => setup.modelId === ordered[0]!.modelId), predictedCost: recommendations[0]!.estimatedCostUsd! };
   });
 }

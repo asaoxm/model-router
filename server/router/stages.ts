@@ -65,6 +65,8 @@ export interface RouteRequest {
   route?: "fallback";
   /** Planner inputs the gateway already knows from the parsed body. */
   hasTools?: boolean;
+  /** The tools belong to a coding agent. When unknown, a coding task with tools counts as one. */
+  agentWork?: boolean;
   hasJsonSchema?: boolean;
   hasImages?: boolean;
   inputModalities?: Modality[];

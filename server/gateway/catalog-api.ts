@@ -16,6 +16,7 @@ import { dataPolicyRejection, lifecycleRejection } from "../router/gates";
 import { planRoute, providerPreferencesSchema } from "../router/pipeline";
 import type { RouteAttempt, RoutingPlan } from "../router/pipeline";
 import { parseModelRef } from "../router/model-ref";
+import { isAgentTools } from "../router/agent-work";
 import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseRequest, type RouteContext, type RouteRequest } from "../router/stages";
 import type { CatalogExport, Endpoint, Model, Provider, RoutingTrace, TraceCandidate } from "../../src/lib/api/schemas";
@@ -231,6 +232,7 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
     const request: RouteRequest = {
       model: "router/smart", messages, inputModalities, hasImages: inputModalities.includes("image"),
       hasTools: body.usesTools === true || Boolean(body.tools?.length),
+      ...(body.tools?.length ? { agentWork: isAgentTools(body.tools) } : {}),
       hasJsonSchema: body.structuredOutput === true || ["json_schema", "json_object"].includes(body.response_format?.type ?? ""),
       ...(inlineGeminiMedia ? { inlineGeminiMedia } : {}),
       ...(body.provider ? { provider: body.provider } : {}),
