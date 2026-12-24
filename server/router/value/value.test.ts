@@ -38,7 +38,7 @@ describe("model ability", () => {
   });
 
   it("uses the published index first and marks estimates down", () => {
-    expect(abilityOf({ names: ["gemma2:9b"], reasoning: false }, artifact.ability)).toMatchObject({ source: "published", index: 111.98 });
+    expect(abilityOf({ names: ["gemma2:9b"], reasoning: false }, artifact.ability)).toMatchObject({ source: "published", index: 112.06 });
     const estimated = abilityOf({ names: ["somebody/new-model"], reasoning: true, released: "2026-12", outputPerMTok: 500 }, artifact.ability)!;
     expect(estimated.source).toBe("estimated");
     expect(estimated.index).toBe(artifact.ability.estimatedCap);

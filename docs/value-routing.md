@@ -9,7 +9,7 @@ No paid model was called for this work. All cloud results come from public datas
 ## How a pick is made
 
 1. **Ability.** Each model gets one number on the Epoch Capabilities Index scale.
-   - If the index lists the model, that published number is used. This covers 289 releases, up to December 2026.
+   - If the index lists the model, that published number is used. This covers 292 releases, up to Claude Opus 5.6 (2026-12-21).
    - Otherwise it is estimated from the price, size, release date and whether it is a reasoning
      model. On makers the estimate was not fitted on, it is off by about 4.5 index points.
    - Estimates are marked down by one standard error and capped at the median of last year's scored releases.
@@ -181,6 +181,10 @@ removed first. Net is in points against the best single model, which needs every
 
 ## Limits
 
+- **Costs and chances are far off for coding agents.** The estimates describe one reply to one message. On 423 real
+  repository tasks Smart expected to pay under two cents and models really cost $0.02 to $7 a task; it expected 85% solved
+  where 46 to 62% were. See the [hard-coding test set](hard-coding-test-set.md).
+
 - The training prompts are benchmark questions. Chat, writing and long documents are less certain,
   and a "right answer" is a loose idea there.
 - Few models anchor the index to real results: 13 in the panel, of which only four are small.
@@ -203,7 +207,7 @@ Kept outside the repository, under `/mnt/d/router-data`:
 | Source | License | Used for | SHA-256 |
 |---|---|---|---|
 | [LLMRouterBench](https://huggingface.co/datasets/NPULH/LLMRouterBench), rev `b95870f` | MIT | Training panel | `b79f8cde…c8f1` |
-| [Epoch Capabilities Index](https://epoch.ai/benchmarks), 2026-12-22 | CC BY 4.0 | Ability | `2a0974d9…c791` |
+| [Epoch Capabilities Index](https://epoch.ai/benchmarks), downloaded 2026-12-24 | CC BY 4.0 | Ability | `40791e3c…5911` |
 | [AutoBench router benchmark](https://huggingface.co/datasets/AutoBench/router-benchmark-2026-10), rev `fd62968` | CC BY 4.0 | Outside check only | matches its `SHA256SUMS` |
 | Models.dev, already in `catalog/research/raw` | MIT | Prices and release dates | |
 
@@ -216,7 +220,7 @@ table. It contains no prompts or answers.
 npx tsx training/towers/cloud-panel-data.ts /mnt/d/router-data/llmrouterbench/data/bench-release
 npx tsx training/towers/unseen-eval.ts lexical
 npx tsx training/towers/short-prompts.ts /mnt/d/router-data/llmrouterbench/data/bench-release
-npx tsx training/towers/value-train.ts /mnt/d/router-data/epoch/data
+npx tsx training/towers/value-train.ts /mnt/d/router-data/epoch-2026-12-24/data
 npx tsx training/towers/value-short.ts
 npx tsx training/towers/value-outside.ts /mnt/d/router-data/autobench-2026-10
 ```

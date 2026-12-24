@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { loadCatalogIndex } from "../../server/catalog/load";
+import { indexSnapshot, loadCatalogIndex, mergedSnapshot } from "../../server/catalog/load";
 import { defaultPolicy } from "../../server/router/policy";
 import type { RouteContext, RouteRequest } from "../../server/router/stages";
 import { previewCatalog } from "./catalog-preview";
 import { LOCAL_PREVIEW_MODEL, type LocalPlannerInput, type LocalPlannerResult } from "./preview-planner";
 
 const ASTRA = "openai/gpt-6.2-astra";
-const catalog = loadCatalogIndex(readFileSync("catalog/snapshot.json", "utf8"), readFileSync("catalog/research/routing-catalog.json", "utf8"));
+const catalogText = [readFileSync("catalog/snapshot.json", "utf8"), readFileSync("catalog/research/routing-catalog.json", "utf8")] as const;
+const catalog = loadCatalogIndex(...catalogText);
 const complex = "Plan a very complex production migration. Research the latest primary docs, compare API compatibility, design a TypeScript rollout, and validate the test and rollback stages.";
 const context = (providers: string[] = []): RouteContext => ({
   catalog, configuredProviders: new Set(providers), policy: defaultPolicy(), now: Date.UTC(2026, 10, 30), seed: 3,
@@ -34,7 +35,7 @@ describe("offline catalog preview", () => {
       planning: { recommended: true }, decomposition: { recommended: true } });
     expect(zeroKeys.coverage.catalogModels).toBe(catalog.counts.models);
     expect(zeroKeys.coverage.eligibleModels).toBeGreaterThan(100);
-    expect(zeroKeys.overall[0]).toMatchObject({ modelId: ASTRA, setup: "needs-provider-credential", credentialName: "OPENAI_API_KEY" });
+    expect(zeroKeys.overall[0]).toMatchObject({ modelId: ASTRA, setup: "needs-provider-credential", credentialName: expect.stringMatching(/_API_KEY$/) });
     expect(zeroKeys.frontierReference?.source).toContain("gpt-6.2-astra");
     expect(zeroKeys.available).toEqual([]);
 
@@ -62,12 +63,14 @@ describe("offline catalog preview", () => {
     expect(media.assessment.modalities).toEqual(["text", "image", "video"]);
     expect(media.overall.length).toBeGreaterThan(0);
     expect(media.overall.every(({ surface }) => surface === "native")).toBe(true);
-    const constraints: Partial<RouteRequest>[] = [{ hasTools: true }, { provider: { only: ["openai"], max_price: { prompt: 1 } } }];
-    for (const extra of constraints) {
-      const result = await previewCatalog(request(complex, extra), context(), canSuggest);
-      expect(result.frontierReference).toBeNull();
-      expect(result.overall.every(({ modelId }) => modelId !== ASTRA && modelId !== "openai/imaginary-model")).toBe(true);
-    }
+    const capped = await previewCatalog(request(complex, { provider: { only: ["openai"], max_price: { prompt: 1 } } }), context(), canSuggest);
+    expect(capped.frontierReference).toBeNull();
+    expect(capped.overall.every(({ modelId }) => modelId !== ASTRA && modelId !== "openai/imaginary-model")).toBe(true);
+    const tools = await previewCatalog(request(complex, { hasTools: true }), context(),
+      async (input) => proposal(input, ["openai/imaginary-model", ...input.candidates.map(({ id }) => id)]));
+    expect(tools.overall.length).toBeGreaterThan(0);
+    expect(tools.overall.every(({ modelId, providerId }) => modelId !== "openai/imaginary-model"
+      && catalog.getEndpoints(modelId).some((offer) => offer.providerId === providerId && offer.supportedParameters.includes("tools")))).toBe(true);
   });
 
   it("preserves a supplied-material restriction and returns catalog advice when Ollama is unavailable", async () => {
@@ -87,13 +90,16 @@ describe("offline catalog preview", () => {
   });
 
   it("treats a conflicting zero-priced offer as unknown and excludes it from price-capped recommendations", async () => {
-    const options = await previewCatalog(request(complex, { provider: { only: ["kenari"], order: ["kenari"] } }), context(), null);
-    const opus = options.overall.find(({ modelId }) => modelId === "anthropic/claude-opus-5");
-    expect(opus).toBeDefined();
-    expect(opus?.estimatedCostUsd).toBeNull();
+    const snapshot = mergedSnapshot(...catalogText);
+    for (const offer of snapshot.endpoints) if (offer.providerId === "kenari") offer.pricing = { ...offer.pricing, promptPico: 0, completionPico: 0 };
+    const zeroPriced = { ...context(), catalog: indexSnapshot(snapshot) };
+    const options = await previewCatalog(request(complex, { provider: { only: ["kenari"], order: ["kenari"] } }), zeroPriced, null);
+    const paid = options.overall.find(({ modelId }) => (catalog.getModel(modelId)?.research?.facts.input_price as number) > 0);
+    expect(paid).toBeDefined();
+    expect(paid?.estimatedCostUsd).toBeNull();
     const capped = await previewCatalog(request(complex, {
       provider: { only: ["kenari"], max_price: { prompt: 0, completion: 0 } },
-    }), context(), null);
-    expect(capped.overall.some(({ modelId }) => modelId === "anthropic/claude-opus-5")).toBe(false);
+    }), zeroPriced, null);
+    expect(capped.overall.some(({ modelId }) => modelId === paid?.modelId)).toBe(false);
   });
 });

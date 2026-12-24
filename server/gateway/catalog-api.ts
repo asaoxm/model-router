@@ -491,8 +491,8 @@ const CAPABILITY_SPOTLIGHT: Record<PublicCapability, ReadonlyMap<string, number>
     ["anthropic/claude-haiku-4-5", 1],
     ["google/gemini-2.5-flash", 2],
     ["openai/gpt-4o", 3],
-    ["deepseek-ai/DeepSeek-V3", 4],
-    ["mistral-large-latest", 5],
+    ["deepseek/deepseek-v3", 4],
+    ["mistral/mistral-large-latest", 5],
   ]),
   reasoning: new Map([
     ["openai/o3", 0],
@@ -505,9 +505,9 @@ const CAPABILITY_SPOTLIGHT: Record<PublicCapability, ReadonlyMap<string, number>
   vision: new Map([
     ["anthropic/claude-sonnet-4-6", 0],
     ["alibaba/qwen3-vl-235b-a22b-instruct", 1],
-    ["alibaba/qwen-vl-max", 2],
-    ["llama-4-maverick", 3],
-    ["mistral-large-2512", 4],
+    ["alibaba/qwen3-vl-plus", 2],
+    ["meta/llama-4-maverick", 3],
+    ["mistral/mistral-large-2512", 4],
     ["openai/gpt-4o-mini", 5],
   ]),
 };
