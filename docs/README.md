@@ -9,6 +9,8 @@ This directory contains the operating and design record for the local-first Mode
 - [Static routing](static-routing.md) — the production-default deterministic router, its gates, policy, data, and trace.
 - [Static-routing internals](static-routing-internals.md) — code-level pipeline, contracts, gates, ordering, traces, and executor behavior.
 - [Local model portability](local-model-portability.md) — whether to copy Ollama files and how to reproduce them safely.
+- [Does improving a prompt help?](prompt-test-set.md) — the test set for the prompt optimizer, scored by the final answer.
+- [Our own prompt model](prompt-model.md) — the fine-tuned Qwen3.5 4B: data, training, results and how to install it.
 - [Use another PC's GPU through WSL2](remote-gpu-wsl2.md) — connect a second machine safely for bigger models or fine-tuning.
 - [Local admin user CLI (`auth:create-user`)](auth-create-user.md) — local SQLite admin account creation and common pitfalls.
 - [GitHub upload guide](github-upload.md) — safe first-push commands and the exact categories of files to include or exclude.

@@ -8,6 +8,7 @@
  *   pnpm eval:optimizer -- --replay --gate      # score the saved answers with today's checks; CI runs this
  *   pnpm eval:optimizer -- --live --gate        # gate the live editor, e.g. after changing its instructions
  *   pnpm eval:optimizer -- --live --editor=llama3:8b
+ *   pnpm eval:optimizer -- --live --editor=NAME --fact=NAME   # another model to look for missing facts
  *   pnpm eval:optimizer -- --live --cases=fixtures/vague-prompts-holdout.jsonl
  *
  * --gate fails (exit 1) when a result is below fixtures/optimizer-gate.json.
@@ -99,7 +100,7 @@ async function main() {
 
   if (live) {
     const model = option("editor");
-    const optimize = createOllamaPromptOptimizer({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL });
+    const optimize = createOllamaPromptOptimizer({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL, factModel: option("fact") });
     const repair = createOllamaPromptRepairer({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL });
     const options = model ? { model } : undefined;
     const recording: Recording = { editor: { model: model ?? "qwen3.5:2b", digest: null }, recordedAt: new Date().toISOString(), vague: {}, repair: {} };

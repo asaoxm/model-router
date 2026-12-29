@@ -1,13 +1,17 @@
 # ModelRouter: Agent Rules
 
-TypeScript-only, OpenRouter-compatible multi-model gateway with a static router.
-The same code runs on **Cloudflare Workers** and **fully locally (Node)**.
+OpenRouter-compatible multi-model gateway with a static router.
+It is **local-first**: it runs fully on the owner's machines, and a Cloudflare Tunnel exposes it when it must be online.
+Running on Cloudflare Workers is no longer a requirement for new work (owner's decision, 2026-12-29,
+[decision 0050](docs/decisions/0050-local-first-any-language.md)).
 Before any task, read `docs/PHASE1_PLAN.md` and work only on the milestone you were assigned.
 
 ## Non-negotiables
 
-- TypeScript `strict`, ESM, pnpm workspaces, Node >= 22. No JS or Python source files.
-- **Portable core.** `packages/core`, `catalog-schema`, `adapters`, `router` use Web-standard APIs only
+- Use the language that suits the job: TypeScript for the gateway and console, Python for training and data work, Rust or
+  another language where speed needs it. Prefer built-in and well-kept libraries. Don't rewrite working code only to change its language.
+- TypeScript code: `strict`, ESM, pnpm workspaces, Node >= 22.
+- **Portable core** (existing packages; new local-only features don't need to fit it). `packages/core`, `catalog-schema`, `adapters`, `router` use Web-standard APIs only
   (`fetch`, `Request`/`Response`, Streams, `crypto.subtle`, `URL`).
   No `node:*`, no `cloudflare:*`, no `process.env`, no `fs`. Enforced by a lint rule and a test.
   Env and secrets are passed in as arguments or ports.

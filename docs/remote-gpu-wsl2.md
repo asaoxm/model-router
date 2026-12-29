@@ -10,7 +10,12 @@ laptop (router2)  --SSH tunnel over your Wi-Fi-->  Windows PC  -->  WSL2: Ollama
 **On the same Wi-Fi or router you don't need Tailscale.** To reach the PC from somewhere else, see [Away from home](#away-from-home).
 
 **Someone must be at the PC for steps 1 to 4.** After that you can do everything from the laptop.
-These steps follow the official guides linked at the end. They have not been run on that PC yet.
+These steps follow the official guides linked at the end. On our PC the shortcut below is in use, and steps 3 and 7 were run on
+2026-12-29.
+
+**Shortcut: SSH straight into Ubuntu.** With `networkingMode=Mirrored` under `[wsl2]` in the PC's `.wslconfig`, WSL shares the PC's address. Then you
+can skip Windows' SSH server in step 4 and run `sudo apt install openssh-server` in Ubuntu instead. `ssh LINUX_USER@PC_IP` lands in Ubuntu, and
+`ssh-copy-id LINUX_USER@PC_IP` sets up your key. Use this Linux name wherever the guide says `WINDOWS_USER`. Step 2 still matters.
 
 Replace `PC_IP`, `WINDOWS_USER` and `Ubuntu` with your own values. `wsl -l -v` lists the Linux names.
 
@@ -169,23 +174,30 @@ the laptop's own Ollama on 11434.
 
 ### 7. Prepare for fine-tuning (only when we start it)
 
-Inside the PC's WSL:
+Inside the PC's WSL, install Miniconda if `~/miniconda3` doesn't exist yet:
 
 ```bash
-sudo apt update && sudo apt install -y python3-venv git tmux
+curl -fsSLO https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh && bash Miniconda3-latest-Linux-x86_64.sh
+```
+
+Make a separate environment, so other projects stay as they are:
+
+```bash
+~/miniconda3/bin/conda create -n router2 python=3.12 pip
 ```
 
 ```bash
-python3 -m venv ~/train
+~/miniconda3/envs/router2/bin/pip install --index-url https://download.pytorch.org/whl/cu132 torch==2.16.0
 ```
 
-Get the PyTorch install command from the [official selector](https://pytorch.org/get-started/locally/): choose Stable, Linux, Pip, and **CUDA 12.8 or
-newer**. Recent cards don't work with older builds. Run it with `~/train/bin/pip` in place of `pip3`. You don't need the separate CUDA toolkit for this.
+```bash
+~/miniconda3/envs/router2/bin/pip install transformers==5.27.1 peft==0.22.0 trl==1.21.0 bitsandbytes==0.51.0 accelerate==1.16.0 datasets==5.2.0
+```
 
-Then run a real calculation on the GPU:
+Recent NVIDIA cards need a recent PyTorch build; `cu132` is one. You don't need the separate CUDA toolkit. Then run a real calculation:
 
 ```bash
-~/train/bin/python -c "import torch; x = torch.rand(2000, 2000, device='cuda'); print(torch.cuda.get_device_name(0), (x @ x).sum().item())"
+~/miniconda3/envs/router2/bin/python -c "import torch; x = torch.rand(2000, 2000, device='cuda'); print(torch.cuda.get_device_name(0), (x @ x).sum().item())"
 ```
 
 Start long jobs inside `tmux`, so they continue if the connection drops. Keep files in the Linux home folder, because `/mnt/c` is much slower.

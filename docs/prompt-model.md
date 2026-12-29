@@ -1,0 +1,130 @@
+# Our own prompt model: Qwen3.5 4B, fine-tuned
+
+Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: trained and tested on development data. **Not the default yet.**
+
+**Short answer: it is a much safer editor, and it asks about gaps no better than before on our test set.** It keeps almost every fact in a rewrite. On the
+development drafts it asked about as many missing facts as the untrained model. Neither change gave clearly more right answers.
+
+## What it was trained to do
+
+The [prompt test set](prompt-test-set.md) showed two weak spots, so there are two lessons:
+
+1. **Find the missing fact.** Try to solve the draft, name the value that is not there, and ask one question about it.
+2. **Rewrite without losing anything.** Remove small talk and typos, keep every fact.
+
+It uses the optimizer's own instructions and answer formats, so it can replace the stock model without other changes.
+
+## Training data
+
+| Source | Licence | Used for |
+|---|---|---|
+| GSM8K, training half | MIT | Maths drafts, with and without a needed fact |
+| MBPP | CC BY 4.0 | Programming drafts that are complete |
+| OpenAssistant (oasst2) | Apache 2.0 | Everyday requests to rewrite |
+
+- 18,971 drafts were made by rules: small talk, typos and shuffled order, with other phrases than the test set uses. Near copies of test tasks were removed.
+- To make a gap, one sentence that the worked solution needs was taken out.
+- Untrained Qwen solved each incomplete problem three times. If all three agreed on a number, the gap was dropped, because nobody could notice it.
+- This left 20,325 lessons: 4,168 that should ask, 8,027 complete ones that should not, and 8,130 rewrites. About 5% of the problems were held out, and none
+  is in both parts.
+
+## Training
+
+QLoRA (4-bit, rank 16), one pass, 1,271 steps, 2 hours 5 minutes, 8.8 GB of GPU memory.
+
+| Step | 200 | 400 | 600 | 800 | 1,000 | 1,271 |
+|---|---:|---:|---:|---:|---:|---:|
+| Error on held-out examples | 0.274 | 0.241 | 0.214 | 0.208 | 0.203 | 0.202 |
+
+It had levelled off, so more passes over the same data are unlikely to help much.
+
+## Results
+
+All on the laptop, with 4-bit models. "Stock" is Qwen3.5 4B with the same optimizer. Stock Qwen has a repetition penalty of 1.5 in its Ollama settings, which
+can stop it from copying text exactly. The "no penalty" column removes it, so that training does not get credit for a setting.
+
+### Rewrites of the 166 messy development drafts
+
+| | Stock | Stock, no penalty | Trained |
+|---|---:|---:|---:|
+| Rewrites the guard threw away | 48 | 46 | **6** |
+| Words of the request missing from a kept rewrite, on average | 22% | 21% | **1%** |
+| Kept rewrites with small talk left in | 25 of 105 | 27 of 104 | **2 of 151** |
+| Needless questions | 13 | 16 | 9 |
+| Right final answers | 80% | 77% | 79% |
+
+Missing words include harmless rewording, so 22% does not mean that 22% of the facts were lost. The trained model mostly copies, which is the point.
+
+### Missing facts
+
+| Drafts | Stock | Trained | |
+|---|---:|---:|---|
+| Development maths gaps, questions asked | 29 of 52 | 24 of 52 | |
+| Development maths gaps, right answers | 52% | 42% | No penalty: 44% |
+| The gap step alone, development gaps | 26 of 52 | 25 of 52 | No clear difference |
+| The gap step alone, held-out training-style gaps | 78 of 100 | **92 of 100** | 15 won, 1 lost, p under 0.001 |
+| The gap step alone, held-out complete drafts (needless) | 6 of 100 | 5 of 100 | |
+| Vague drafts ("fix this file") | 19 of 24 | **24 of 24** | 0 needless in 24 for both |
+
+The stock figure for vague drafts is the 2B editor that the optimizer uses today.
+
+## Why it did not ask more on the test set
+
+- **Some of those gaps cannot be noticed.** For 9 of the 52, stock Qwen reached the same number three times out of three, as in the training filter. Neither
+  model asked about any of them. On the other 43, the trained model asked about 25 and the stock model about 26.
+- **On the rest it computes a confident wrong total.** For ice cream with no price, it worked backwards from another number and wrote "Result: 11". The complete
+  lessons all end in "Result:", so it learned to always reach one.
+- **The held-out result is flattering.** Those gaps were made in the same way as the training gaps, and the ones that nobody could notice were removed.
+- A question is not always the right one. In 25 held-out questions read by hand, about 18 asked for the missing fact.
+
+## Limits
+
+- Only the development half was used. The final-check half of the test set is still unused, for a version that we want to adopt.
+- English only. Gaps were trained on maths alone.
+- The new model was not trained to repair prompts from failed answers. There it made 3 of 6 usable fixes, which passes the optimizer gate.
+- The answering model is one small local model.
+
+## What to try next
+
+1. Teach it to list each value with the words it came from before doing any sums. A value with no words to point to is the gap.
+2. Add gaps from more than maths: trips, events, tool requests, documents.
+3. Then train a second version and run the final check once.
+
+## Files and use
+
+The model (2.7 GB) and the training result (130 MB) are kept outside the repository, in `/mnt/d/router-data/ask-keep-v1/`. Model checksum (SHA-256):
+`3dc3f478f72f73c75263b5a851bda7848dfc6c824102562d3fecfac7945af357`.
+
+```
+FROM /mnt/d/router-data/ask-keep-v1/ask-keep-v1-Q4_K_M.gguf
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER temperature 0
+```
+
+Save this as `Modelfile` and run `ollama create router-prompt:4b-v1 -f Modelfile`. It then appears among the prompt editors in the Playground. The step that looks for a missing fact
+still uses stock Qwen 4B, unless `factModel` is set in `createOllamaPromptOptimizer`.
+
+## Reproduce
+
+Data on the laptop, training on a computer with a GPU ([setup guide](remote-gpu-wsl2.md)):
+
+```bash
+npx tsx training/towers/prompt-train-data.ts            # builds examples.jsonl and systems.json
+python prompt-train-questions.py ...                    # vllm environment: drops gaps nobody could notice, writes the questions
+python prompt-train.py model/Qwen3.5-4B data runs/ask-keep-v1
+python prompt-train-merge.py model/Qwen3.5-4B runs/ask-keep-v1/adapter merged/ask-keep-v1
+python llama.cpp/convert_hf_to_gguf.py merged/ask-keep-v1 --outtype bf16 --outfile ask-keep-v1-bf16.gguf
+llama.cpp/build/bin/llama-quantize ask-keep-v1-bf16.gguf ask-keep-v1-Q4_K_M.gguf Q4_K_M
+```
+
+llama.cpp was at commit 333ab2e26dcde7a169f85dade54aa1de3845265d. The comparison, back on the laptop:
+
+```bash
+export OLLAMA_ORIGIN=http://127.0.0.1:11435; T=router-prompt:4b-v1
+FACT_MODEL=$T npx tsx training/towers/prompt-set-run.ts rewrite dev $T
+npx tsx training/towers/prompt-set-run.ts answer dev qwen3.5:4b-q4_K_M $T/{loose,messy,missing}
+npx tsx training/towers/prompt-set-run.ts report dev
+PROMPT_OPTIMIZER_OLLAMA_URL=$OLLAMA_ORIGIN npx tsx scripts/eval-optimizer.ts --live --gate --editor=$T --fact=$T
+```

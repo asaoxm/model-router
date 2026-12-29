@@ -12,7 +12,7 @@
  * <editor>/<draft> is the optimizer's rewrite. When the optimizer asks about a missing draft, the
  * left-out fact is added, as a user would answer. Start Ollama with OLLAMA_NUM_PARALLEL=4.
  * EDITOR_TAG=+ask saves rewrites under another editor name, to compare two versions of the optimizer.
- * DRAFTS=messy,missing rewrites only those drafts.
+ * DRAFTS=messy,missing rewrites only those drafts. FACT_MODEL=name looks for missing facts with another model.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     const drafts = process.env.DRAFTS ? DRAFTS.filter((draft) => process.env.DRAFTS!.split(",").includes(draft)) : DRAFTS;
     const jobs = tasks.flatMap((task) => drafts.filter((draft) => task.drafts[draft] !== null && !rewrites.has(`${task.id}\n${draft}\n${editor}`)).map((draft) => ({ task, draft })));
     // One optimizer per worker: each refuses a second draft while it is busy.
-    const editors = Array.from({ length: PARALLEL }, () => createOllamaPromptOptimizer({ baseUrl: origin }));
+    const editors = Array.from({ length: PARALLEL }, () => createOllamaPromptOptimizer({ baseUrl: origin, factModel: process.env.FACT_MODEL }));
     await pool(jobs, async ({ task, draft }, worker) => {
       const result = await editors[worker]!({ prompt: task.drafts[draft]! }, undefined, { model });
       if (result.notes.some((note) => /unavailable|usable rewrite/.test(note))) console.log(`${task.id} ${draft}: ${result.notes.join(" ")}`);

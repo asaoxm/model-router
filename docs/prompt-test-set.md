@@ -110,6 +110,8 @@ any question. Counting only questions that a hand check found on target, the mat
 A 4B model asks well but misses half of the gaps, and its rewrites sometimes lose facts. Those are the two targets if it is fine-tuned: find the missing
 fact, and keep every fact. Nicer wording is not a target, because it did not improve answers.
 
+This was done on 2026-12-29: see [our own prompt model](prompt-model.md).
+
 ## Reproduce
 
 Needs `data.json` from the pinned revision (see `prompt-set-data.ts`), Ollama and `bwrap`. Built data stays in the git-ignored `training/data/exports/prompt-set/`.
