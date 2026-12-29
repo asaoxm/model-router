@@ -42,12 +42,74 @@ export function needsModelRewrite(input: PromptOptimizationInput): boolean {
   return !GREETING.test(prompt) && !baselineRewrite(input).clarifyingQuestion;
 }
 
+/** A result someone wants worked out: "how many", "what's the total", "calculate her profit". English only. */
+const AMOUNT = /\b(?:how (?:many|much|long|old|far|fast|tall|heavy|big|often)|(?:what|calculate|compute|work out|figure out|find|tell me)\b[^.?!\n]{0,60}\b(?:total|cost|price|profit|amount|number|percent(?:age)?|average|sum|age|time|distance|speed|weight|salary|earnings|income|bill|change|difference|share|left|remaining))\b/i;
+/** Drafts about a program or a tool take any input, so an unstated value is normal there. */
+const PROGRAM = /\b(?:functions?|arrays?|strings|(?:a|binary|input|given) string|integers?|binary|algorithm|code|script|program|returns?|returned|inputs?|outputs?|api|sql|python|javascript|typescript|formula|index)\b|\b\w+_\w+\b|[[\]{}`]/i;
+const STATES_A_NUMBER = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|twice)\b/i;
+
+/** True for everyday calculations, where one unstated value makes the answer a guess. */
+export function asksForAmount(prompt: string): boolean {
+  return STATES_A_NUMBER.test(prompt) && AMOUNT.test(prompt) && !PROGRAM.test(prompt);
+}
+
 const LITERALS = /(`{3,}|~{3,})[\s\S]*?\1|`[^`\r\n]+`|https?:\/\/[^\s<>"'\x60]+|"[^"\r\n]+"|“[^”\r\n]+”/gu;
 const NUMBER = /[+−-]?\p{N}+(?:[.,:]\p{N}+)*(?:%|٪)?/gu;
 const CONSTRAINT = /\b(?:do not|don['’]t|never|without|must not|only|exactly|at (?:least|most))\s+[^.!?;\r\n]+/giu;
 const SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Devanagari}/u, /\p{Script=Hangul}/u, /\p{Script=Han}/u,
   /\p{Script=Hiragana}/u, /\p{Script=Katakana}/u, /\p{Script=Arabic}/u, /\p{Script=Cyrillic}/u,
   /\p{Script=Thai}/u, /\p{Script=Bengali}/u, /\p{Script=Tamil}/u, /\p{Script=Telugu}/u];
+
+const THOUSANDS = /^[+−-]?[1-9]\p{N}{0,2}(?:,\p{N}{3})+(?:\.\p{N}+)?%?$/u;
+/** Numbers a rewrite adds for layout: list markers and labels such as "Day 1" or "Step 2:". */
+const LIST_MARKER = /^[ \t]*(?:[#>*-]+[ \t]*)*\**\p{N}{1,2}[.)](?=\s)/gmu;
+const LABEL = /^[ \t]*(?:[#>*-]+[ \t]*)*\**\p{Lu}\p{L}+[ \t]+\p{N}{1,2}(?=\**[ \t]*(?::|\(|\**[ \t]*$))/gmu;
+const LAYOUT = [LIST_MARKER, LABEL];
+const CONSTRAINT_START = /^(?:do not|don['’]t|never|without|must not|only|exactly|at (?:least|most))\s+/i;
+const PLACEHOLDER = /\{\{\s*[\w.-]+\s*\}\}/g;
+const NUMBER_WORDS: Record<string, RegExp> = {
+  1: /\b(?:one|first|single|each|every|per)\b/i, 2: /\b(?:two|second|both|twice|pair)\b/i, 3: /\b(?:three|third)\b/i,
+  4: /\b(?:four|fourth)\b/i, 5: /\b(?:five|fifth)\b/i, 6: /\b(?:six|sixth)\b/i, 7: /\b(?:seven|seventh)\b/i,
+  8: /\b(?:eight|eighth)\b/i, 9: /\b(?:nine|ninth)\b/i, 10: /\b(?:ten|tenth)\b/i, 11: /\b(?:eleven|eleventh)\b/i, 12: /\b(?:twelve|twelfth|dozen)\b/i,
+};
+
+/** Every number with its count. "18,000" equals "18000", and "[1,2]" equals "[1, 2]". */
+function numberCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [token] of text.matchAll(NUMBER)) {
+    for (const value of THOUSANDS.test(token) ? [token.replaceAll(",", "")] : token.split(",")) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Every original number is still there as often; a new value is allowed only for layout or when the original says it in words. */
+function numbersKept(original: string, proposed: string, allowAdditions: boolean): boolean {
+  const before = numberCounts(original);
+  // Layout numbers must not stand in for a lost one, so they are removed first, unless the original has that layout too.
+  const facts = numberCounts(LAYOUT.reduce((text, layout) => original.search(layout) >= 0 ? text : text.replace(layout, " "), proposed));
+  return [...before].every(([value, count]) => (facts.get(value) ?? 0) >= count)
+    && (allowAdditions || [...facts.keys()].every((value) => before.has(value) || NUMBER_WORDS[value]?.test(original)));
+}
+
+const NEGATION = /\b(?:not|never|no|without|avoid|cannot|nor)\b|n['’]t\b/i;
+const LIMITS: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [/^only/i, /\b(?:only|just|solely|exclusively)\b/i],
+  [/^exactly/i, /\b(?:exactly|precisely)\b/i],
+  [/^at least/i, /\b(?:at least|or more|minimum|no (?:fewer|less) than)\b/i],
+  [/^at most/i, /\b(?:at most|or (?:fewer|less)|up to|maximum|no more than)\b/i],
+];
+const FILLER = new Set("the and that this these those with for from into any all are was were has have had been you your his her its their our but use what how".split(" "));
+
+/** The same kind of limit is still stated, and at least half of the words it applies to. */
+function constraintKept(constraint: string, proposed: string): boolean {
+  const text = proposed.toLowerCase();
+  if (text.includes(constraint.trim().toLowerCase())) return true;
+  const kind = LIMITS.find(([limit]) => limit.test(constraint))?.[1] ?? NEGATION;
+  if (!kind.test(proposed)) return false;
+  const words = (constraint.toLowerCase().replace(CONSTRAINT_START, "").match(/\p{L}{3,}/gu) ?? []).filter((word) => !FILLER.has(word)).slice(0, 6);
+  // Compare word starts, so "rename" and "renaming" match.
+  return words.filter((word) => text.includes(word.slice(0, 5))).length * 2 >= words.length;
+}
 
 function embeddedJson(text: string): string[] {
   const snippets: string[] = [];
@@ -65,8 +127,8 @@ function embeddedJson(text: string): string[] {
       if (depth > 0) continue;
       const snippet = text.slice(index, end + 1);
       try {
-        JSON.parse(snippet);
-        snippets.push(snippet);
+        // Spacing inside JSON carries no meaning, so "[1,2]" and "[1, 2]" count as the same.
+        snippets.push(JSON.stringify(JSON.parse(snippet)));
       } catch {
         // Brackets also appear in natural language and markdown.
       }
@@ -120,24 +182,19 @@ export function promptDetailProblems(original: string, proposed: string, options
   const rest = (text: string) => text.replace(LITERALS, " ");
   const originalBody = rest(original);
   const proposedBody = rest(proposed);
-  const originals = [...(original.match(LITERALS) ?? []), ...embeddedJson(original)];
-  if (!originals.every((literal) => original.split(literal).length <= proposed.split(literal).length)) {
+  const literalsKept = (original.match(LITERALS) ?? []).every((literal) => original.split(literal).length <= proposed.split(literal).length);
+  const proposedJson = embeddedJson(proposed);
+  const jsonKept = embeddedJson(original).every((snippet, _index, all) => {
+    const times = (list: readonly string[]) => list.filter((entry) => entry === snippet).length;
+    return times(proposedJson) >= times(all);
+  });
+  if (!literalsKept || !jsonKept) {
     problems.push("quoted text, code, links or JSON");
   }
-  const numberSignature = (text: string) => (text.match(NUMBER) ?? []).sort().join("|");
-  const numbersKept = () => {
-    const left = [...(proposed.match(NUMBER) ?? [])];
-    return (original.match(NUMBER) ?? []).every((number) => {
-      const at = left.indexOf(number);
-      if (at < 0) return false;
-      left.splice(at, 1);
-      return true;
-    });
-  };
-  if (!(options.allowAdditions ? numbersKept() : numberSignature(original) === numberSignature(proposed))) problems.push("numbers");
-  const constraintsPreserved = [...originalBody.matchAll(CONSTRAINT)].every(([constraint]) =>
-    proposedBody.toLowerCase().includes(constraint.trim().toLowerCase()),
-  );
+  if (!numbersKept(original, proposed, options.allowAdditions ?? false)) problems.push("numbers");
+  const placeholders = (text: string) => (text.match(PLACEHOLDER) ?? []).sort().join("|");
+  if (!options.allowAdditions && placeholders(original) !== placeholders(proposed)) problems.push("the placeholders");
+  const constraintsPreserved = [...originalBody.matchAll(CONSTRAINT)].every(([constraint]) => constraintKept(constraint, proposedBody));
   if (!constraintsPreserved) problems.push("constraints such as \"only\" or \"never\"");
   if (!SCRIPTS.every((script) => script.test(originalBody) === script.test(proposedBody))) problems.push("the writing system");
   // Field names like user_id or firstName are usually a schema the answer must follow; case matters.

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
-import { baselineRewrite, dominantLanguage, needsModelRewrite, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
+import { baselineRewrite, dominantLanguage, needsModelRewrite, asksForAmount, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
 
 type Fixture = {
   id: string;
@@ -50,6 +50,28 @@ describe("named preservation checks", () => {
   });
 });
 
+describe("the same facts in another form", () => {
+  it.each([
+    ["thousands separator", "The tank holds 18000 gallons.", "The tank holds 18,000 gallons."],
+    ["number lists", "With hours [0,1,2] and target 2.", "With hours [0, 1, 2] and target 2."],
+    ["list markers and labels", "First loan $500 at 5%, second loan $700 at 4%.", "**Loan 1:**\n1. $500\n2. 5%\n\nLoan 2:\n1. $700\n2. 4%"],
+    ["a number written as a word", "I have two gardens. Each pound makes 10 candles.", "I have 2 gardens. 1 pound makes 10 candles."],
+    ["a repeated number", "Use k = 4 on the list.", "Use k = 4 on the list, so the first 4 items."],
+    ["a reworded limit", "Don't mess with word order. Only look at the first k items.", "Sort them without messing up the word order, looking only at the first k items."],
+  ])("accepts %s", (_name, original, proposed) => expect(promptDetailProblems(original, proposed)).toEqual([]));
+
+  it.each([
+    ["a changed number", "The tank holds 18000 gallons.", "The tank holds 1,800 gallons.", "numbers"],
+    ["a lost number replaced by a list marker", "Give 2 reasons for 3 people.", "1. Give reasons\n2. For 3 people", "numbers"],
+    ["one of two equal numbers lost", "She buys 3 pens and 3 books.", "She buys 3 pens and books.", "numbers"],
+    ["an invented number", "Write a poem about rain.", "Write a poem about rain in 12 lines.", "numbers"],
+    ["a lost ban", "Summarize the plan. Never mention prices.", "Summarize the plan and mention prices.", "constraints such as \"only\" or \"never\""],
+    ["a ban on something else", "Never mention prices or customers.", "Never use long sentences.", "constraints such as \"only\" or \"never\""],
+    ["a reversed limit", "Use at least three sources.", "Use at most three sources.", "constraints such as \"only\" or \"never\""],
+    ["an added placeholder", "Sort the words by length.", "Sort the words by length. {{input}}", "the placeholders"],
+  ])("still rejects %s", (_name, original, proposed, problem) => expect(promptDetailProblems(original, proposed)).toContain(problem));
+});
+
 describe("local Ollama prompt editor", () => {
   it("sends the draft as JSON data and returns a validated rewrite", async () => {
     const send = vi.fn<typeof fetch>()
@@ -88,6 +110,28 @@ describe("local Ollama prompt editor", () => {
       source: "ollama", optimizedPrompt: input.prompt, changes: [], clarifyingQuestion: "Which report should the model use?",
     });
     expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks for the one value a calculation still needs, and rewrites when nothing is missing or the check fails", async () => {
+    const input = { prompt: "Tom buys 3 pens and 2 books. Each pen costs $2. How much does he pay?" };
+    const fact = (unstated: string | null, question: string | null) => Response.json({ done: true, message: { content: JSON.stringify({ work: "Pens: $6.", unstated, question }) } });
+    const rewrite = () => Response.json({ done: true, message: { content: JSON.stringify({ optimizedPrompt: input.prompt, changes: [], clarifyingQuestion: null }) } });
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(answerable()).mockResolvedValueOnce(fact("price of a book", "How much does each book cost?"))
+      .mockResolvedValueOnce(answerable()).mockResolvedValueOnce(fact(null, null)).mockResolvedValueOnce(rewrite())
+      .mockResolvedValueOnce(answerable()).mockResolvedValueOnce(new Response("no such model", { status: 404 })).mockResolvedValueOnce(rewrite());
+    const optimize = createOllamaPromptOptimizer({ fetchImpl: send });
+    expect(await optimize(input)).toMatchObject({ source: "ollama", optimizedPrompt: input.prompt, clarifyingQuestion: "How much does each book cost?" });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(send.mock.calls[1]![1]!.body)).model).toBe("qwen3.5:4b-q4_K_M");
+    expect(await optimize(input)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
+    expect(await optimize(input)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
+    expect(send).toHaveBeenCalledTimes(8);
+  });
+
+  it("looks for a missing value only in everyday calculations", () => {
+    for (const prompt of ["Six kids share 30 sweets. How many does each get?", "Calculate Ann's profit from 20 candles at $2 each.", "He restrings 12 racquets with synthetic gut string. How long does it take?"]) expect(asksForAmount(prompt)).toBe(true);
+    for (const prompt of ["Write a 100-word story about how much a dog loves its owner's `hat`.", "Write a function that counts how many of 3 inputs are even.", "How do vaccines work?", "Summarize the report in 3 sentences.", "Call get_price for 2 items and tell me the total cost."]) expect(asksForAmount(prompt)).toBe(false);
   });
 
   it("continues to the rewrite when the answerability check fails", async () => {

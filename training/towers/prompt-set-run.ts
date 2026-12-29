@@ -11,6 +11,8 @@
  * told-missing adds the left-out fact to every such draft, the best that asking could do;
  * <editor>/<draft> is the optimizer's rewrite. When the optimizer asks about a missing draft, the
  * left-out fact is added, as a user would answer. Start Ollama with OLLAMA_NUM_PARALLEL=4.
+ * EDITOR_TAG=+ask saves rewrites under another editor name, to compare two versions of the optimizer.
+ * DRAFTS=messy,missing rewrites only those drafts.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -65,13 +67,15 @@ async function main(): Promise<void> {
   const started = Date.now();
 
   if (command === "rewrite") {
-    const jobs = tasks.flatMap((task) => DRAFTS.filter((draft) => task.drafts[draft] !== null && !rewrites.has(`${task.id}\n${draft}\n${model}`)).map((draft) => ({ task, draft })));
+    const editor = model + (process.env.EDITOR_TAG ?? "");
+    const drafts = process.env.DRAFTS ? DRAFTS.filter((draft) => process.env.DRAFTS!.split(",").includes(draft)) : DRAFTS;
+    const jobs = tasks.flatMap((task) => drafts.filter((draft) => task.drafts[draft] !== null && !rewrites.has(`${task.id}\n${draft}\n${editor}`)).map((draft) => ({ task, draft })));
     // One optimizer per worker: each refuses a second draft while it is busy.
     const editors = Array.from({ length: PARALLEL }, () => createOllamaPromptOptimizer({ baseUrl: origin }));
     await pool(jobs, async ({ task, draft }, worker) => {
       const result = await editors[worker]!({ prompt: task.drafts[draft]! }, undefined, { model });
       if (result.notes.some((note) => /unavailable|usable rewrite/.test(note))) console.log(`${task.id} ${draft}: ${result.notes.join(" ")}`);
-      appendFileSync(rewritesFile, `${JSON.stringify({ id: task.id, draft, editor: model, prompt: result.optimizedPrompt, asked: result.clarifyingQuestion !== null, question: result.clarifyingQuestion, source: result.source, notes: result.notes } satisfies Rewrite)}\n`);
+      appendFileSync(rewritesFile, `${JSON.stringify({ id: task.id, draft, editor, prompt: result.optimizedPrompt, asked: result.clarifyingQuestion !== null, question: result.clarifyingQuestion, source: result.source, notes: result.notes } satisfies Rewrite)}\n`);
     });
     console.log(`${jobs.length} drafts rewritten in ${((Date.now() - started) / 60_000).toFixed(1)} minutes`);
   } else if (command === "answer") {

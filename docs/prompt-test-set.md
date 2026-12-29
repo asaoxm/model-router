@@ -3,8 +3,9 @@
 Date: 2026-12-28. This is a test set for the prompt optimizer. Each task has a clear prompt, weak versions of it, and an answer that code can check,
 so a rewrite is judged by whether the final answer is right and not by how the prompt reads.
 
-**Short answer: ask for what is missing.** A draft with one fact left out scores 5%. Adding the fact brings it to 89%. The current optimizer asks about
-4 to 6 of 100 such drafts. Tidying a messy draft that has every fact made no clear difference.
+**Short answer: ask for what is missing.** A draft with one fact left out scores 5%. Adding the fact brings it to 89%. The first optimizer
+asked about 4 to 6 of 100 such drafts. After a change, right answers on maths drafts with a gap rose from about 10% to about 50%. Tidying a messy draft
+that has every fact made no clear difference.
 
 ## The set
 
@@ -52,7 +53,9 @@ Qwen3.5 4B (4-bit) answered everything on the laptop, with no paid calls. Every 
 - **No rewrite was clearly better than its draft.** The closest was against it: Qwen 2B on messy drafts won 4 tasks and lost 10 (p 0.18).
 - **A missing fact is what breaks an answer.** The model usually guessed a number instead of saying that something was missing.
 
-## Why the optimizer falls short
+## Why the optimizer fell short
+
+This describes the optimizer as first measured. The next section has the fix.
 
 1. **It almost never asks.** Its first check asks only when a draft points to material that is not there ("fix this file") or has no subject. It was never
    told to look for a missing price or age. Qwen 2B asked about 4 of 100 incomplete drafts and Qwen 4B about 6.
@@ -74,11 +77,38 @@ Qwen3.5 4B (4-bit) answered everything on the laptop, with no paid calls. Every 
 - The tasks are public, so models may have seen them in training. That affects all versions of a task alike.
 - Some checks are strict: "substance A" fails where "A" was expected. This also applies to every version.
 
+## After the change (2026-12-29)
+
+The optimizer changed in two ways ([decision 0049](decisions/0049-ask-for-missing-facts.md)): it looks for a missing value in everyday calculations, and
+its guard compares facts instead of exact text.
+
+| Drafts with a missing fact | Before | After |
+|---|---:|---:|
+| Maths (52), Qwen 2B editor | 12% | **48%** |
+| Maths (52), Qwen 4B editor | 8% | **52%** |
+| Tool calls (48), Qwen 2B / 4B | 6% / 13% | 13% / 15% |
+
+Both maths gains are clear (20 won and 1 lost, 24 won and 1 lost, p under 0.001). They flatter the optimizer, because the test supplies the fact after
+any question. Counting only questions that a hand check found on target, the maths scores are about **38%** and **46%**.
+
+| | Before | After |
+|---|---:|---:|
+| Questions on incomplete maths drafts, 2B / 4B | 4 / 2 of 52 | 25 / 29 of 52, about 20 / 26 on target |
+| Questions on complete messy drafts, 2B / 4B | 9 / 4 of 166 | 18 / 13 of 166 |
+| Rewrites thrown away on messy drafts, 2B / 4B | 53 / 97 of 166 | 28 / 48 of 166 |
+| Right answers on complete messy drafts, 2B / 4B | 75% / 77% | 75% / 80% (no clear change) |
+
+- **It still misses about half of the gaps**, and it now asks needlessly on 8% to 11% of complete messy drafts, up from 2% to 5%.
+- **Keeping more rewrites did no clear good or harm.** Messy drafts still score about the same with or without a rewrite.
+- **Some rewrites change the meaning in ways no number check can see.** One dropped Tokyo from a list of cities, one turned "the rest of the week" into
+  "three days", and one swapped which group was twice as large. Read a rewrite before using it.
+- The vague-draft evaluation did not change: 13 of 16 and 6 of 8 vague drafts got a question, and no complete one did.
+- The new check was tuned on these same drafts, so expect lower numbers on new ones. The final-check half is still unused.
+
 ## What to do next
 
-1. Teach the first check to find a missing fact, and measure both sides: questions on incomplete maths drafts and needless questions on complete ones.
-2. Let the guard accept the same number in another form, and compare facts instead of exact text.
-3. Fine-tune only if better instructions are not enough. The goal would be asking the right question, not nicer wording.
+A 4B model asks well but misses half of the gaps, and its rewrites sometimes lose facts. Those are the two targets if it is fine-tuned: find the missing
+fact, and keep every fact. Nicer wording is not a target, because it did not improve answers.
 
 ## Reproduce
 
@@ -92,3 +122,6 @@ for e in $E2 $E4; do npx tsx training/towers/prompt-set-run.ts rewrite dev $e; d
 npx tsx training/towers/prompt-set-run.ts answer dev $E4 clear loose messy missing care-messy told-missing {$E2,$E4}/{loose,messy,missing}
 npx tsx training/towers/prompt-set-run.ts report dev
 ```
+
+The "before" rows need the optimizer from commit 1901456. For the "after" rows, set `EDITOR_TAG=+ask` for both `rewrite` and use names such as
+`$E2+ask/missing` in `answer`.
