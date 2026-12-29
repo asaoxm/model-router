@@ -72,6 +72,9 @@ describe("the same facts in another form", () => {
   ])("still rejects %s", (_name, original, proposed, problem) => expect(promptDetailProblems(original, proposed)).toContain(problem));
 });
 
+/** Names the editor, so no lookup of installed models comes first. */
+const STOCK = { model: "qwen3.5:2b" };
+
 describe("local Ollama prompt editor", () => {
   it("sends the draft as JSON data and returns a validated rewrite", async () => {
     const send = vi.fn<typeof fetch>()
@@ -82,7 +85,7 @@ describe("local Ollama prompt editor", () => {
           thinking: "Hidden field",
         },
       }));
-    const result = await createOllamaPromptOptimizer({ fetchImpl: send })(authored.input);
+    const result = await createOllamaPromptOptimizer({ fetchImpl: send })(authored.input, undefined, STOCK);
     expect(result).toMatchObject({ source: "ollama", model: "qwen3.5:2b", optimizedPrompt: authored.proposal });
     expect(JSON.stringify(result)).not.toContain("Hidden field");
     expect(send.mock.calls[1]?.[0]).toBe("http://127.0.0.1:11434/api/chat");
@@ -104,9 +107,9 @@ describe("local Ollama prompt editor", () => {
         answerable: false, clarifyingQuestion: "Which report should the model use?",
       }) } }));
     const rewrite = createOllamaPromptOptimizer({ fetchImpl: send });
-    expect(await rewrite(input)).toMatchObject({ source: "baseline", optimizedPrompt: input.prompt });
+    expect(await rewrite(input, undefined, STOCK)).toMatchObject({ source: "baseline", optimizedPrompt: input.prompt });
     // An unanswerable draft is kept as written and gets the gate's question, with no rewrite call.
-    expect(await rewrite(input)).toMatchObject({
+    expect(await rewrite(input, undefined, STOCK)).toMatchObject({
       source: "ollama", optimizedPrompt: input.prompt, changes: [], clarifyingQuestion: "Which report should the model use?",
     });
     expect(send).toHaveBeenCalledTimes(3);
@@ -121,12 +124,33 @@ describe("local Ollama prompt editor", () => {
       .mockResolvedValueOnce(answerable()).mockResolvedValueOnce(fact(null, null)).mockResolvedValueOnce(rewrite())
       .mockResolvedValueOnce(answerable()).mockResolvedValueOnce(new Response("no such model", { status: 404 })).mockResolvedValueOnce(rewrite());
     const optimize = createOllamaPromptOptimizer({ fetchImpl: send });
-    expect(await optimize(input)).toMatchObject({ source: "ollama", optimizedPrompt: input.prompt, clarifyingQuestion: "How much does each book cost?" });
+    expect(await optimize(input, undefined, STOCK)).toMatchObject({ source: "ollama", optimizedPrompt: input.prompt, clarifyingQuestion: "How much does each book cost?" });
     expect(send).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(send.mock.calls[1]![1]!.body)).model).toBe("qwen3.5:4b-q4_K_M");
-    expect(await optimize(input)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
-    expect(await optimize(input)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
+    expect(await optimize(input, undefined, STOCK)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
+    expect(await optimize(input, undefined, STOCK)).toMatchObject({ source: "ollama", clarifyingQuestion: null });
     expect(send).toHaveBeenCalledTimes(8);
+  });
+
+  it("uses our trained editor for every step of a plain rewrite when it is installed", async () => {
+    const used = async (names: string[], prompt: string, style?: "concise") => {
+      const models: string[] = [];
+      const send = vi.fn<typeof fetch>(async (url, init) => {
+        if (String(url).endsWith("/api/tags")) return Response.json({ models: names.map((name) => ({ name })) });
+        const body = JSON.parse(String(init!.body)) as { model: string; format: { properties: object } };
+        models.push(body.model);
+        if ("answerable" in body.format.properties) return answerable();
+        return Response.json({ done: true, message: { content: JSON.stringify("work" in body.format.properties
+          ? { work: "6", unstated: null, question: null } : { optimizedPrompt: prompt, changes: [], clarifyingQuestion: null }) } });
+      });
+      const result = await createOllamaPromptOptimizer({ fetchImpl: send })({ prompt, ...(style ? { style } : {}) });
+      return { models, model: result.model };
+    };
+    const sum = "Tom buys 3 pens at $2 each. How much does he pay?", trained = "router-prompt:4b-v1", stock = "qwen3.5:2b";
+    expect(await used([stock, trained], sum)).toEqual({ models: [trained, trained, trained], model: trained });
+    expect(await used([stock], sum)).toEqual({ models: [stock, "qwen3.5:4b-q4_K_M", stock], model: stock });
+    expect((await used([stock, trained], sum, "concise")).model).toBe(stock);
+    expect((await used([trained], sum, "concise")).model).toBe(trained);
   });
 
   it("looks for a missing value only in everyday calculations", () => {
@@ -140,7 +164,7 @@ describe("local Ollama prompt editor", () => {
       .mockResolvedValueOnce(Response.json({ done: true, message: { content: JSON.stringify({
         optimizedPrompt: authored.proposal, changes: ["Removed filler."], clarifyingQuestion: "Needless?",
       }) } }));
-    expect(await createOllamaPromptOptimizer({ fetchImpl: send })(authored.input)).toMatchObject({
+    expect(await createOllamaPromptOptimizer({ fetchImpl: send })(authored.input, undefined, STOCK)).toMatchObject({
       source: "ollama", optimizedPrompt: authored.proposal, clarifyingQuestion: null,
     });
   });

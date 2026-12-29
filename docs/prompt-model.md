@@ -1,9 +1,9 @@
 # Our own prompt model: Qwen3.5 4B, fine-tuned
 
-Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: trained and tested on development data. **Not the default yet.**
+Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: **the default for Optimize prompt** when installed, until version 2.
 
-**Short answer: it is a much safer editor, and it asks about gaps no better than before on our test set.** It keeps almost every fact in a rewrite. On the
-development drafts it asked about as many missing facts as the untrained model. Neither change gave clearly more right answers.
+**Short answer: it is a much safer editor, and at best slightly better at spotting gaps.** It keeps almost every fact in a rewrite. On the prompt test set it
+asked about as many missing facts as the untrained model, and on a second, larger test it did a little better. Neither gave clearly more right answers.
 
 ## What it was trained to do
 
@@ -68,6 +68,24 @@ Missing words include harmless rewording, so 22% does not mean that 22% of the f
 
 The stock figure for vague drafts is the 2B editor that the optimizer uses today.
 
+### Final check
+
+The unused half of the test set was run once, after the choice to adopt the model. It agrees with the development results.
+
+| | Stock | Trained |
+|---|---:|---:|
+| Rewrites the guard threw away (142 messy drafts) | 34 | **7** (p under 0.001) |
+| Words of the request missing from a kept rewrite, on average | 20% | **1%** |
+| Kept rewrites with small talk left in | 19 of 95 | **2 of 130** |
+| Needless questions (142 complete drafts) | 13 | 5 |
+| Right answers on messy drafts | 73% | 73% |
+| Maths gaps, questions asked | 28 of 47 | 29 of 47 |
+| Maths gaps, right answers | 53% | 57% |
+| Tool-call gaps, right answers | 26% | 15% |
+| All gaps, right answers | 42% | 40% (8 won by stock, 6 by trained, p 0.79) |
+
+As before, right answers after a question assume that the user then supplies the missing fact, even if the question missed it.
+
 ## Why it did not ask more on the test set
 
 - **Some of those gaps cannot be noticed.** For 9 of the 52, stock Qwen reached the same number three times out of three, as in the training filter. Neither
@@ -79,32 +97,65 @@ The stock figure for vague drafts is the 2B editor that the optimizer uses today
 
 ## Limits
 
-- Only the development half was used. The final-check half of the test set is still unused, for a version that we want to adopt.
+- The final-check half has now been used. Version 2 needs new tasks for a clean check; the second test below provides them for gaps.
 - English only. Gaps were trained on maths alone.
 - The new model was not trained to repair prompts from failed answers. There it made 3 of 6 usable fixes, which passes the optimizer gate.
 - The answering model is one small local model.
 
-## What to try next
+## Version 2: ready to train
 
-1. Teach it to list each value with the words it came from before doing any sums. A value with no words to point to is the gap.
-2. Add gaps from more than maths: trips, events, tool requests, documents.
-3. Then train a second version and run the final check once.
+Prepared on 2026-12-29, not trained yet. It needs a computer with a GPU for about 2 to 3 hours.
+
+- **One change: quote first, solve second.** Version 1 starts calculating and rarely stops. Version 2 first lists every value that the result needs, each with
+  the words of the draft that state it. A value with no words is written as "not stated". Example:
+
+  ```
+  - "josh gets together with 7 freinds"
+  - the total amount of money in the pot: not stated
+  Not all stated.
+  ```
+- **The quotes come from the data, not from a model.** They are found by matching the worked solution's numbers to the draft. A problem with a value that cannot be
+  traced is left out: 5,539 of 7,473 complete and 4,217 of 5,386 incomplete maths drafts remain.
+- **The quotes can be checked in code.** They are copied exactly, so a made-up quote can be spotted without another model call.
+- Only the maths lessons change, so a difference in results comes from this idea. Gaps outside maths come later.
+
+A **second test** measures this skill alone: 120 development and 120 final maths problems, each with a complete and an incomplete messy draft. They come
+from GSM8K test questions (MIT) that the first test set does not use.
+
+Results on its development half (120 complete and 120 incomplete drafts):
+
+| | Asked, value missing | Asked, nothing missing | Right decisions of 240 |
+|---|---:|---:|---:|
+| Stock | 79 | 7 | 192 |
+| **Version 1** | **88** | **2** | **206** |
+| Stock with the version 2 instructions, untrained | 78 | 13 | 185 |
+
+- Version 1 made 14 more right decisions than stock (22 won, 8 lost, p 0.016). Neither column is clear alone (p 0.09 and 0.13), so this is a modest gain.
+- The version 2 instructions do nothing for an untrained model. Whether training on them helps is what version 2 will show.
+- In 20 questions of each read by hand, about 15 of version 1 and 13 of stock asked for the missing fact.
+- 32 of 120 gaps are still missed. That is the number for version 2 to beat.
+
+```bash
+curl -L -o /mnt/d/router-data/gsm8k-test/test.jsonl https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
+npx tsx training/towers/prompt-gap-set.ts build                       # the second test
+npx tsx training/towers/prompt-train-data.ts                          # lessons with quotes
+# copy examples.jsonl, systems.json, questions.jsonl and prompt-train.py to the PC, then there:
+python prompt-train.py model/Qwen3.5-4B data runs/ask-keep-v2 --plan
+# convert as below, then on the laptop:
+npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v2 plan
+```
 
 ## Files and use
 
 The model (2.7 GB) and the training result (130 MB) are kept outside the repository, in `/mnt/d/router-data/ask-keep-v1/`. Model checksum (SHA-256):
 `3dc3f478f72f73c75263b5a851bda7848dfc6c824102562d3fecfac7945af357`.
 
-```
-FROM /mnt/d/router-data/ask-keep-v1/ask-keep-v1-Q4_K_M.gguf
-TEMPLATE {{ .Prompt }}
-RENDERER qwen3.5
-PARSER qwen3.5
-PARAMETER temperature 0
+```bash
+ollama create router-prompt:4b-v1 -f training/ollama/router-prompt.Modelfile
 ```
 
-Save this as `Modelfile` and run `ollama create router-prompt:4b-v1 -f Modelfile`. It then appears among the prompt editors in the Playground. The step that looks for a missing fact
-still uses stock Qwen 4B, unless `factModel` is set in `createOllamaPromptOptimizer`.
+**Optimize prompt** then uses it by default ([decision 0051](decisions/0051-trained-prompt-editor-default.md)). To keep models on the D drive, set
+`OLLAMA_MODELS=/mnt/d/ollama-models` for the Ollama service.
 
 ## Reproduce
 

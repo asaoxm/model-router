@@ -30,7 +30,8 @@ export function withLocalOllama(snapshot: CatalogSnapshot, tags: readonly Ollama
 
   for (const tag of tags) {
     const name = tag.name.trim();
-    if (!name) continue;
+    // Our prompt editor only edits prompts, so it is not offered for chat or routing.
+    if (!name || name.startsWith("router-prompt:")) continue;
     const id = `ollama/${slug(name)}`;
     const paramsB = billions(tag.details?.parameter_size);
     const model: CatalogModel = {

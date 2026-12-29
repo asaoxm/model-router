@@ -157,7 +157,7 @@ gives its answer away, so the version could not be scored on it.
 
 To clean up a rough draft first, use **Optimize prompt**. The editor asks a clarifying question
 when the draft cannot be answered as written. For everyday calculations it also asks for a value
-the draft forgot, if `qwen3.5:4b-q4_K_M` is installed. Read a rewrite before you use it: it can
+the draft forgot, if `router-prompt:4b-v1` or `qwen3.5:4b-q4_K_M` is installed. Read a rewrite before you use it: it can
 still lose a detail. See [prompt-test-set.md](prompt-test-set.md) and
 [optimizer-vague-eval.md](optimizer-vague-eval.md) for how often it gets this
 right.

@@ -15,4 +15,9 @@ describe("withLocalOllama", () => {
     expect(result.models).toContainEqual(expect.objectContaining({ id: "ollama/qwen3.5-2b", sizeClass: "tiny" }));
     expect(result.endpoints).toContainEqual(expect.objectContaining({ upstreamModelId: "qwen3.5:2b", local: true, quantization: "int4" }));
   });
+
+  it("leaves out our prompt editor, which cannot chat", () => {
+    const result = withLocalOllama(snapshot, [{ name: "router-prompt:4b-v1" }, { name: "qwen3.5:2b" }], "2026-12-02");
+    expect(result.models.map(({ name }) => name)).toEqual(["qwen3.5:2b"]);
+  });
 });

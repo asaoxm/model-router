@@ -24,7 +24,7 @@ Tasks come from Microsoft's [Lost in Conversation](https://arxiv.org/pdf/2505.06
 | Messy | The fragments with small talk, typos and, except for tool calls, the request buried in the middle |
 | Missing | The messy draft with one fact left out. Maths and tool calls only: 100 development drafts and 81 for the final check |
 
-The answer format, tools and function signature are the same for every version. The final-check half has not been run.
+The answer format, tools and function signature are the same for every version. The final-check half was run once, for the first trained model.
 
 ## Results on the development half
 
@@ -48,7 +48,7 @@ Qwen3.5 4B (4-bit) answered everything on the laptop, with no paid calls. Every 
 | Through the optimizer, Qwen 4B | 10% | 8% | 13% |
 | Fact always supplied | 89% | 88% | 90% |
 
-- **Messy wording costs little.** Clear prompts beat loose ones by 22 tasks to 10 (p 0.050) and messy ones by 19 to 9 (p 0.087). Neither passes 0.05,
+- **Messy wording costs little here.** (On the final-check half it cost clearly more, mostly on Python; see the end of this page.) Clear prompts beat loose ones by 22 tasks to 10 (p 0.050) and messy ones by 19 to 9 (p 0.087). Neither passes 0.05,
   and several comparisons were made.
 - **No rewrite was clearly better than its draft.** The closest was against it: Qwen 2B on messy drafts won 4 tasks and lost 10 (p 0.18).
 - **A missing fact is what breaks an answer.** The model usually guessed a number instead of saying that something was missing.
@@ -103,14 +103,15 @@ any question. Counting only questions that a hand check found on target, the mat
 - **Some rewrites change the meaning in ways no number check can see.** One dropped Tokyo from a list of cities, one turned "the rest of the week" into
   "three days", and one swapped which group was twice as large. Read a rewrite before using it.
 - The vague-draft evaluation did not change: 13 of 16 and 6 of 8 vague drafts got a question, and no complete one did.
-- The new check was tuned on these same drafts, so expect lower numbers on new ones. The final-check half is still unused.
+- The new check was tuned on these same drafts, so expect lower numbers on new ones. The final-check half was not used for this change.
 
 ## What to do next
 
 A 4B model asks well but misses half of the gaps, and its rewrites sometimes lose facts. Those are the two targets if it is fine-tuned: find the missing
 fact, and keep every fact. Nicer wording is not a target, because it did not improve answers.
 
-This was done on 2026-12-29: see [our own prompt model](prompt-model.md).
+This was done on 2026-12-29: see [our own prompt model](prompt-model.md). It also has the results of the final-check half, which was used once for that
+model. On it, messy drafts did score clearly lower than clear prompts (74% against 87%, p 0.001), mostly on Python (42% against 77%).
 
 ## Reproduce
 

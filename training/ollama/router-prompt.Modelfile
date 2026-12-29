@@ -1,0 +1,6 @@
+# Our fine-tuned prompt editor. See docs/prompt-model.md.
+FROM /mnt/d/router-data/ask-keep-v1/ask-keep-v1-Q4_K_M.gguf
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER temperature 0

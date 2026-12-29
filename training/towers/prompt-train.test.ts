@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gaps, inputsOf, mathsExamples, overlapTest, roughen, sentences, statedNumbers } from "./prompt-train-data";
+import { GAP, gaps, inputsOf, mathsExamples, overlapTest, planOf, quoteFor, roughen, sentences, statedNumbers } from "./prompt-train-data";
 
 const question = "Tom buys 3 pens. Each pen costs $2. A book costs $15. How much does he pay for the pens and a book?";
 const answer = "The pens cost 3*2=$<<3*2=6>>6.\nIn total he pays 6+15=$<<6+15=21>>21.\n#### 21";
@@ -25,6 +25,15 @@ describe("prompt training examples", () => {
     expect(gap!.clean).not.toContain(gap!.omitted!);
     expect(gap!.work).toBe(gap!.omitted === "A book costs $15." ? "The pens cost 3*2=$6." : "");
     expect(gap!.split).toBe(whole!.split);
+  });
+
+  it("quotes the draft for every value before solving, and stops at the missing one", () => {
+    expect(quoteFor("0.2", "She saves 20% of her pay. Then rests.")).toBe("She saves 20% of her pay");
+    expect(planOf("tom buys three pens, Each pen costs $2, how much", "3*2=<<3*2=6>>6", null)).toBe('- "tom buys three pens"\n- "Each pen costs $2"\nAll stated.');
+    expect(planOf("Tom buys 3 pens. How much does he pay?", "3*2=<<3*2=6>>6", "Each pen costs $2.")).toBe(`- "Tom buys 3 pens"\n- ${GAP}: not stated\nNot all stated.`);
+    // A value found nowhere can't be traced, so there is no lesson.
+    expect(planOf("Tom buys 3 pens.", "3*9=<<3*9=27>>27", null)).toBeNull();
+    for (let at = 0; at < 40; at++) for (const { draft, plan } of mathsExamples(`p/${at}`, question, answer)) for (const [, quote] of (plan ?? "").matchAll(/^- "(.*)"$/gm)) expect(draft).toContain(quote);
   });
 
   it("roughens repeatably without touching numbers, names or quotes", () => {

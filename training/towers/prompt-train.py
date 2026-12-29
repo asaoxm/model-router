@@ -22,6 +22,7 @@ parser.add_argument("out")
 parser.add_argument("--limit", type=int)
 parser.add_argument("--epochs", type=float, default=1)
 parser.add_argument("--batch", type=int, default=4)
+parser.add_argument("--plan", action="store_true", help="version 2: quote the source of every value before solving")
 args = parser.parse_args()
 random.seed(0)
 
@@ -31,6 +32,8 @@ def read(name):
 
 
 systems = json.load(open(os.path.join(args.data, "systems.json"), encoding="utf8"))
+if args.plan:
+    systems["fact"] = systems["factPlan"]
 questions = {row["id"]: row for row in read("questions.jsonl")}
 
 
@@ -39,7 +42,13 @@ def pairs(row):
     user = json.dumps({"prompt": row["draft"]}, ensure_ascii=False)
     lessons = []
     question = questions.get(row["id"])
-    if row["omitted"] is None and row["source"] != "everyday":
+    if args.plan and row["source"] == "maths":
+        # A draft whose values could not all be traced teaches nothing reliable about gaps.
+        if row["plan"] and row["omitted"] is None:
+            lessons.append(("fact", {"work": f"{row['plan']}\n{row['work']}", "unstated": None, "question": None}))
+        elif row["plan"] and question and question["noticeable"]:
+            lessons.append(("fact", {"work": row["plan"].replace("{gap}", question["unstated"]), "unstated": question["unstated"], "question": question["question"]}))
+    elif row["omitted"] is None and row["source"] != "everyday":
         work = row["work"] or "This asks for a program that takes any input, so nothing is missing."
         lessons.append(("fact", {"work": work, "unstated": None, "question": None}))
     elif row["omitted"] and question and question["noticeable"]:

@@ -79,13 +79,13 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
   const limits = deps.limits ?? WORKER_PROMPT_TEST_LIMITS;
   const listEditors = async (signal?: AbortSignal) => (deps.editors ? await deps.editors.list(signal).catch(() => []) : []);
 
+  /** The default editor, or another installed one when it is missing. */
+  const installedDefault = (editors: Awaited<ReturnType<typeof listEditors>>) =>
+    editors.find((editor) => editor.model === deps.editors?.defaultModel)?.model ?? editors[0]?.model ?? null;
+
   app.get("/admin/api/prompts/limits", async (c) => {
     const editors = await listEditors(c.req.raw.signal);
-    const fallback = deps.editors?.defaultModel ?? null;
-    const body: PromptTestLimits = {
-      ...limits, editors,
-      defaultEditor: editors.some((editor) => editor.model === fallback) ? fallback : editors[0]?.model ?? null,
-    };
+    const body: PromptTestLimits = { ...limits, editors, defaultEditor: installedDefault(editors) };
     return c.json(body);
   });
 
@@ -101,7 +101,7 @@ export function createPromptTestApi(deps: PromptTestApiDeps): Hono {
       throw GatewayError.badRequest(`This gateway tests at most ${limits.maxVariants} versions.`, "slots");
     }
     const editors = await listEditors(c.req.raw.signal);
-    const model = input.editorModel ?? deps.editors?.defaultModel;
+    const model = input.editorModel ?? installedDefault(editors) ?? deps.editors?.defaultModel;
     if (input.editorModel && !editors.some((editor) => editor.model === input.editorModel)) {
       throw GatewayError.badRequest(`${input.editorModel} is not a local Ollama model on this gateway.`, "editorModel");
     }
