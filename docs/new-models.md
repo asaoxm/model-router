@@ -40,7 +40,7 @@ error, and never above the middle of last year's scored models. The page says "E
 
 Each new model's score is written down with its date in `data/catalog/predictions.jsonl`, before anyone knows how good it is. When Epoch later publishes a
 score, that is added. Study 2 compares the two. The first ten rows are kept in `fixtures/day-one-predictions-2026-12-30.jsonl`, so they cannot be
-changed later without a trace.
+changed later without a trace. Looking back over 139 models, the plain estimate missed by 3.8 points on average; see [Study 2](scoring-new-models.md).
 
 **Size of an open model.** Hugging Face counts the parameters in the files. If they are compressed or missing, the local model looks for the sentence on the
 official page. Code then checks that the page holds that exact sentence with that exact amount. The local model gets no tools and sets nothing else.
