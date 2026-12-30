@@ -4,6 +4,9 @@ This guide is a five-step workflow. Each step uses your own prompts and
 examples, and each result says how strong the evidence is. Steps 1–3 take
 minutes. Steps 4–5 run a paired benchmark under a spending limit you set.
 
+For one task at a time, start with [the guide on Home](guide.md). This workflow is
+for a prompt that you will use many times.
+
 Local Ollama models cost nothing. They are a good place to try the whole flow
 before spending money.
 

@@ -61,6 +61,7 @@ Open `/dashboard/models` to browse the gateway catalog and researched model deta
 | `/` | Status chip, 24 h stats with sparklines, connect snippets (curl/TS/Python), recent activity |
 | `/welcome` | Three-step first run with local-runtime detection and a streaming test message |
 | `/playground` | Streaming chat, model picker, compare mode (2–3 columns), "Why this model?" trace sheet |
+| `/dashboard` | [The guide](docs/guide.md): from a rough idea to a ready prompt and a model, plus gateway status |
 | `/dashboard/models` | Real model inventory, researched specifications, sources and provider options |
 | `/models/:author/:slug` | Shareable URL that opens the catalog detail |
 | `/dashboard/routing` | Policy controls and a static routing preview with three picks: best result, best value and free on this computer |

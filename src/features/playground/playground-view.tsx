@@ -25,6 +25,7 @@ import { streamChat } from "@/lib/api/chat";
 import { apiGet, USE_MOCKS } from "@/lib/api/client";
 import { useDeleteLabel, useRecommendRouting, useRequest, useSaveLabel } from "@/lib/api/queries";
 import { requestSchema, type ChatMessage } from "@/lib/api/schemas";
+import { clearHandoff, readHandoff } from "@/features/guide/handoff";
 import { useLocalSetting } from "@/lib/hooks/use-local-setting";
 import { useWindowSizeClass } from "@/lib/hooks/use-media-query";
 import { formatCost, formatLatency } from "@/lib/utils/format";
@@ -129,7 +130,7 @@ export function PlaygroundView() {
 
   const { value: stored, hydrated } = useLocalSetting<PlaygroundState>(STORAGE_KEY, INITIAL);
   const [local, setLocal] = useState<PlaygroundState | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(readHandoff);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -158,6 +159,9 @@ export function PlaygroundView() {
     (updater: (prev: PlaygroundState) => PlaygroundState) => setLocal((prev) => updater(prev ?? baseline)),
     [baseline],
   );
+
+  // The guide's prompt is now in the composer, so a reload must not bring it back.
+  useEffect(clearHandoff, []);
 
   useEffect(() => {
     if (!local) return;

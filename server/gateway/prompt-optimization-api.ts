@@ -23,9 +23,11 @@ export function createPromptOptimizationApi(deps: {
     }
     const input = result.data;
     const original = await deps.recommend(input);
-    const rewrite = deps.optimize
+    const proposal = deps.optimize
       ? await deps.optimize(input, c.req.raw.signal)
       : baselineRewrite(input, "This server uses basic edits. The Qwen optimizer runs in local mode.");
+    // One question at most: the basic editor may still want to ask about "this".
+    const rewrite = input.asked ? { ...proposal, clarifyingQuestion: null } : proposal;
     const optimized = rewrite.optimizedPrompt === input.prompt
       ? original
       : await deps.recommend({

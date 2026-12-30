@@ -9,6 +9,7 @@ This directory contains the operating and design record for the local-first Mode
 - [Static routing](static-routing.md) — the production-default deterministic router, its gates, policy, data, and trace.
 - [Static-routing internals](static-routing-internals.md) — code-level pipeline, contracts, gates, ordering, traces, and executor behavior.
 - [Local model portability](local-model-portability.md) — whether to copy Ollama files and how to reproduce them safely.
+- [The guide on Home](guide.md) — from a rough idea to a ready prompt and a model, and what is kept.
 - [Recommendation check](recommendation-check.md) — how the three model picks are tested, and what they still get wrong.
 - [Does improving a prompt help?](prompt-test-set.md) — the test set for the prompt optimizer, scored by the final answer.
 - [Missing details in everyday requests](everyday-gaps.md) — how often the optimizer asks for a forgotten date, place or reason.

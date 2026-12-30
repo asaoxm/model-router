@@ -108,9 +108,9 @@ export function Picks({ result }: { result: SmartRoutingResult }) {
   const value = result.picks.find((pick) => pick.kind === "value")?.option;
   const same = Boolean(best && value && best.modelId === value.modelId);
   return (
-    <section className="space-y-2">
+    <section className="@container space-y-2">
       <h3 className="type-title-medium text-on-surface">Suggested models</h3>
-      <ul className="space-y-2">
+      <ul className="grid gap-2 @2xl:auto-cols-fr @2xl:grid-flow-col">
         {result.picks.filter((pick) => !(same && pick.kind === "value")).map((pick) => (
           <PickCard key={pick.kind} title={same && pick.kind === "best" ? "Best result and best value" : PICK_LABELS[pick.kind]} option={pick.option} note={pick.note} whole={whole} />
         ))}

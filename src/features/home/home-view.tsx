@@ -20,6 +20,7 @@ import {
 } from "@/components/ui";
 import { ErrorState } from "@/components/error-state";
 import { HomeTabs } from "@/components/shell/home-tabs";
+import { Guide } from "@/features/guide/guide";
 import { EMPTY_REQUEST_FILTERS, useRequests, useStats, useStatus } from "@/lib/api/queries";
 import { useGreeting } from "@/lib/hooks/use-greeting";
 import { formatCost, formatLatency, formatNumber, formatRelativeTime } from "@/lib/utils/format";
@@ -76,7 +77,8 @@ export function HomeView() {
   const health = data ? STATUS_LABEL[data.health] : null;
   const recent = requests.data?.pages.flatMap((page) => page.items).slice(0, 5) ?? [];
   const total = requests.data?.pages[0]?.total ?? 0;
-  const baseUrl = data?.baseUrl ?? "http://localhost:8787/api/v1";
+  // The gateway does not know the address people reach it by; this page does.
+  const baseUrl = data ? data.baseUrl || `${window.location.origin}/api/v1` : "http://localhost:8787/api/v1";
   const code = snippets(baseUrl);
 
   const copy = async (value: string, message: string) => {
@@ -107,13 +109,15 @@ export function HomeView() {
           )}
         </div>
         {data?.health === "setup_needed" ? (
-          <Button icon="rocket_launch" onClick={() => router.push("/dashboard/welcome")}>
+          <Button variant="tonal" icon="rocket_launch" onClick={() => router.push("/dashboard/welcome")}>
             Finish setup
           </Button>
         ) : null}
       </section>
 
       {status.isError ? <ErrorState error={status.error} onRetry={() => void status.refetch()} /> : null}
+
+      <Guide />
 
       <section aria-label="Last 24 hours" className="grid gap-3 sm:grid-cols-3">
         {stats.data ? (
@@ -212,7 +216,7 @@ export function HomeView() {
             description="Send your first message from the playground to see activity here."
             action={
               <Link href="/dashboard/playground">
-                <Button icon="chat_bubble">Open Playground</Button>
+                <Button variant="tonal" icon="chat_bubble">Open Playground</Button>
               </Link>
             }
           />

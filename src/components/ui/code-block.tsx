@@ -43,7 +43,7 @@ export function CodeBlock({
           </button>
         ) : null}
       </div>
-      <pre className="m3-scroll overflow-x-auto p-3 font-mono text-[13px] leading-5 text-on-surface">
+      <pre tabIndex={0} aria-label="Code" className="m3-scroll overflow-x-auto p-3 font-mono text-[13px] leading-5 text-on-surface">
         <code>{code}</code>
       </pre>
     </div>

@@ -653,6 +653,8 @@ export const promptOptimizationInputSchema = z.object({
   max_tokens: z.number().int().min(1).max(1_000_000).optional(),
   work: workKindSchema.optional(),
   access: z.array(accessSchema).max(6).optional(),
+  /** The user has answered or skipped the question, so do not ask again. */
+  asked: z.boolean().optional(),
   /** The kind of rewrite; "clearer" when absent. */
   style: z.enum(["clearer", "concise", "structured"]).optional(),
 }).strict();

@@ -156,11 +156,14 @@ export function createOllamaPromptOptimizer(options: {
       const signal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
       const model = callOptions?.model ?? await defaultEditor(installed, input.style, signal);
       const factModel = options.factModel ?? (model === TRAINED_MODEL ? TRAINED_MODEL : FACT_MODEL);
-      const question = await askIfUnanswerable(send, endpoint, input.prompt, signal, model)
+      const question = input.asked ? null : await askIfUnanswerable(send, endpoint, input.prompt, signal, model)
         ?? (asksForAmount(input.prompt) ? await askForMissingFact(send, endpoint, input.prompt, signal, factModel) : null);
       if (question) {
         return { optimizedPrompt: input.prompt, changes: [], clarifyingQuestion: question, source: "ollama", model, notes: [] };
       }
+      // Which apps the user has says nothing about the draft, so the editor does not see it.
+      const { style: _style, asked: _asked, access: _access, work: _work, ...draft } = input;
+      void [_style, _asked, _access, _work];
       const reply = await send(endpoint, {
         method: "POST",
         redirect: "error",
@@ -172,7 +175,7 @@ export function createOllamaPromptOptimizer(options: {
             { role: "system", content: REWRITE_SYSTEM + STYLE_LINES[input.style ?? "clearer"] },
             // Small editors follow a request in the user turn more than a line in a long system prompt.
             { role: "user", content: JSON.stringify(input.style && input.style !== "clearer"
-              ? { ...input, style: undefined, edit: STYLE_LINES[input.style].trim() } : { ...input, style: undefined }) },
+              ? { ...draft, edit: STYLE_LINES[input.style].trim() } : draft) },
           ],
           format, stream: false, think: false, keep_alive: "5m",
           options: { temperature: 0, seed: EDITOR_SEED, num_ctx: 4096, num_predict: 768 },
