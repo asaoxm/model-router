@@ -99,7 +99,7 @@ As before, right answers after a question assume that the user then supplies the
 ## Limits
 
 - The final-check half has now been used. A later version needs new tasks for a clean check; the second test below provides them for gaps, and its final half is still unused.
-- English only. Gaps were trained on maths alone. In [everyday requests](everyday-gaps.md) it asks for 12 of 32 missing details.
+- English only. Gaps were trained on maths alone. In [everyday requests](everyday-gaps.md) it asks for 31 of 32 missing details since the first check changed, without training.
 - The new model was not trained to repair prompts from failed answers. There it made 3 of 6 usable fixes, which passes the optimizer gate.
 - The answering model is one small local model.
 
@@ -208,7 +208,7 @@ The 32 gaps that version 1 misses on the development half were read by hand, by 
 - **13 can be noticed.** Version 1 therefore finds about 88 of 101.
 
 So the rule "clearly more gaps than version 1" left very little room, and this reading should have come before training versions 2 and 3. A better maths version is
-not worth more training. Gaps outside maths have more room: see [everyday requests](everyday-gaps.md).
+not worth more training. Gaps outside maths had more room: see [everyday requests](everyday-gaps.md).
 
 ```bash
 python prompt-train-names.py model/Qwen3.5-4B data/examples.jsonl data/names.jsonl     # vllm environment

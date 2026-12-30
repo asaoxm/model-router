@@ -9,7 +9,8 @@
  *   npx tsx training/towers/everyday-gaps.ts report dev [questions]
  *
  * Without `solve` the whole optimizer runs, as in the app. `solve` runs only the step that looks for a
- * missing value, which the app keeps for calculations. `final` is for one last check of a finished change.
+ * missing value, which the app keeps for calculations. EDITOR_TAG=+x saves replies under another name, to
+ * compare two versions of the optimizer. `final` is for one last check of a finished change.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ async function solve(origin: string, model: string, prompt: string): Promise<str
 }
 
 async function run(tasks: EverydayTask[], model: string, onlySolve: boolean): Promise<void> {
-  const origin = process.env.OLLAMA_ORIGIN ?? "http://127.0.0.1:11434", name = model + (onlySolve ? "+solve" : "");
+  const origin = process.env.OLLAMA_ORIGIN ?? "http://127.0.0.1:11434", name = model + (process.env.EDITOR_TAG ?? "") + (onlySolve ? "+solve" : "");
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)) throw new Error("OLLAMA_ORIGIN must be a loopback origin.");
   mkdirSync(DIR, { recursive: true });
   const done = new Set(readReplies().map((row) => `${row.id}\n${row.model}\n${row.draft}`));

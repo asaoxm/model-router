@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
-import { baselineRewrite, dominantLanguage, needsModelRewrite, asksForAmount, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
+import { baselineRewrite, dominantLanguage, needsModelRewrite, asksForAmount, leansOnUser, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
 
 type Fixture = {
   id: string;
@@ -156,6 +156,23 @@ describe("local Ollama prompt editor", () => {
   it("looks for a missing value only in everyday calculations", () => {
     for (const prompt of ["Six kids share 30 sweets. How many does each get?", "Calculate Ann's profit from 20 candles at $2 each.", "He restrings 12 racquets with synthetic gut string. How long does it take?"]) expect(asksForAmount(prompt)).toBe(true);
     for (const prompt of ["Write a 100-word story about how much a dog loves its owner's `hat`.", "Write a function that counts how many of 3 inputs are even.", "How do vaccines work?", "Summarize the report in 3 sentences.", "Call get_price for 2 items and tell me the total cost."]) expect(asksForAmount(prompt)).toBe(false);
+  });
+
+  it("asks the trained model for a promised detail, but only on drafts that lean on the user", async () => {
+    const ask = async (prompt: string, model: string) => {
+      let properties: object = {};
+      const send = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+        properties = (JSON.parse(String(init!.body)) as { format: { properties: object } }).format.properties;
+        return Response.json({ done: true, message: { content: JSON.stringify({ ..."onlyTheUserKnows" in properties ? { onlyTheUserKnows: "the new time" } : {}, answerable: false, clarifyingQuestion: "What is the new time?" }) } });
+      });
+      const result = await createOllamaPromptOptimizer({ fetchImpl: send })({ prompt }, undefined, { model });
+      return { question: result.clarifyingQuestion, details: "onlyTheUserKnows" in properties };
+    };
+    const draft = "Tell my team the new time for the standup.";
+    expect(await ask(draft, "router-prompt:4b-v1")).toEqual({ question: "What is the new time?", details: true });
+    expect((await ask(draft, "qwen3.5:2b")).details).toBe(false);
+    expect((await ask("Why is the sky blue?", "router-prompt:4b-v1")).details).toBe(false);
+    for (const prompt of ["Write a function that reverses my string.", "Calculate our average speed.", "Find the largest number in a list of numbers I give you."]) expect(leansOnUser(prompt)).toBe(false);
   });
 
   it("continues to the rewrite when the answerability check fails", async () => {

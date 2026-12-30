@@ -53,6 +53,16 @@ export function asksForAmount(prompt: string): boolean {
   return STATES_A_NUMBER.test(prompt) && AMOUNT.test(prompt) && !PROGRAM.test(prompt);
 }
 
+/** Someone wants a text written, or speaks about their own things: the drafts that can lean on a fact only the user has. English only. */
+const PERSONAL = /\b(?:i|i'm|im|my|mine|me|we|our|ours|us|write|draft|compose|reply|tell|send|announce|invite|remind|make|create|prepare)\b/i;
+/** Inputs of a method and results to look up are not the user's to supply. */
+const WORKED_OUT = /\b(?:calculate|compute|predict|count|find the|substrings?|subarrays?|list of (?:numbers|words|strings))\b/i;
+
+/** True when the draft may promise a detail that only the user knows, such as "tell them the new time". */
+export function leansOnUser(prompt: string): boolean {
+  return PERSONAL.test(prompt) && !WORKED_OUT.test(prompt) && !PROGRAM.test(prompt);
+}
+
 const LITERALS = /(`{3,}|~{3,})[\s\S]*?\1|`[^`\r\n]+`|https?:\/\/[^\s<>"'\x60]+|"[^"\r\n]+"|“[^”\r\n]+”/gu;
 const NUMBER = /[+−-]?\p{N}+(?:[.,:]\p{N}+)*(?:%|٪)?/gu;
 const CONSTRAINT = /\b(?:do not|don['’]t|never|without|must not|only|exactly|at (?:least|most))\s+[^.!?;\r\n]+/giu;
