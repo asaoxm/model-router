@@ -69,7 +69,7 @@ The ZDR list can be empty when the catalog has no active offerings with a confir
 
 - **Settings > Providers > Add key** saves provider keys to `data/provider-keys.json`. A key in the environment comes first. To change or remove a saved key, edit that file and restart.
 - Local benchmark state defaults to `data/bench.db`. Local account storage defaults to `data/auth.db` when account sign-in is enabled. Tasks that people agreed to save go to `data/guide.db`. Use `BENCH_DB_PATH`, `AUTH_DB_PATH` and `GUIDE_DB_PATH` to override those paths. The value `memory` is useful for an isolated smoke test.
-- `pnpm catalog:verify` validates the checked-in model catalog. `pnpm catalog:sync` is an optional network refresh that updates catalog files.
+- `pnpm catalog:verify` validates the checked-in model catalog. `pnpm catalog:sync` is an optional network refresh that updates catalog files. The gateway also checks for new models once a day; see [New models](new-models.md).
 - `pnpm verify` runs TypeScript checks, lint, tests, and the build. On this checkout, pnpm 11 can try to reconcile dependencies while running a script. If the existing installation works and that check tries to reinstall it, set `$env:pnpm_config_verify_deps_before_run='false'` for that session.
 
 Cloudflare deployment is a separate setup. Local development uses the Node server and SQLite.

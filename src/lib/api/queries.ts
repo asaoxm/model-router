@@ -8,6 +8,7 @@ import {
   guideMeSchema, savedGuideTasksSchema, type GuideOutcome, type GuideTaskInput,
   accessKeySchema,
   catalogExportSchema,
+  catalogWatchSchema,
   createdKeySchema,
   endpointSchema,
   localRuntimeSchema,
@@ -897,7 +898,37 @@ export function useRefreshCatalog() {
         {},
         z.object({ catalogVersion: z.string(), catalogUpdatedAt: z.number(), size: z.number() }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.status }),
+    // Prices, models and suggestions may all have changed.
+    onSuccess: () => qc.invalidateQueries(),
+    onError: () => qc.invalidateQueries({ queryKey: CATALOG_WATCH }),
+  });
+}
+
+const CATALOG_WATCH = ["catalog-watch"] as const;
+
+/** The daily check for new models. */
+export function useCatalogWatch() {
+  return useQuery({ queryKey: CATALOG_WATCH, queryFn: ({ signal }) => apiGet("/catalog/watch", catalogWatchSchema, signal), staleTime: 60_000, retry });
+}
+
+export function useAnswerCatalogChange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; use: boolean }) => apiSend("POST", "/catalog/watch/decide", input, catalogWatchSchema),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useCatalogWatchBack() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => apiSend("POST", "/catalog/watch/back", {}, catalogWatchSchema), onSuccess: () => qc.invalidateQueries() });
+}
+
+export function useSetCatalogWatchAuto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => apiSend("POST", "/catalog/watch/auto", { on }, catalogWatchSchema),
+    onSuccess: (status) => qc.setQueryData(CATALOG_WATCH, status),
   });
 }
 

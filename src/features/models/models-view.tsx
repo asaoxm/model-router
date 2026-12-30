@@ -25,6 +25,7 @@ import { XLSX_MIME } from "@/lib/xlsx";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { formatContext, formatNumber } from "@/lib/utils/format";
 import { formatCatalogPrices, ModelDetail } from "./model-detail";
+import { NewModels } from "./new-models";
 
 const CAPABILITY_ICON: Record<Capability, { icon: string; label: string }> = {
   tools: { icon: "build", label: "Tools" },
@@ -199,6 +200,7 @@ export function ModelsView() {
           )
         }
       />
+      <NewModels />
       {workflows.data?.length ? (
         <details className="mb-3 rounded-lg border border-outline-variant px-3 py-2 type-body-medium">
           <summary className="cursor-pointer type-label-large text-primary">Catalog workflows</summary>

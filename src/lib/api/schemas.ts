@@ -101,6 +101,30 @@ export const modelPageSchema = z.object({
 export type ModelPage = z.infer<typeof modelPageSchema>;
 
 /** A complete, self-contained catalog download: every model, provider and endpoint. */
+/** The daily check for new models. */
+export const catalogWatchSchema = z.object({
+  /** False on Workers and with a fixed catalog: there is nothing to check there. */
+  available: z.boolean(),
+  auto: z.boolean(),
+  checking: z.boolean(),
+  checkedAt: z.number().nullable(),
+  canGoBack: z.boolean(),
+  sources: z.array(z.object({ name: z.string(), ok: z.boolean(), message: z.string() })),
+  held: z.array(z.object({
+    id: z.string(), kind: z.enum(["everything", "address", "key", "price"]), subject: z.string(), before: z.string(), after: z.string(),
+    /** When it is used without an answer; null when it needs one. */
+    usedFrom: z.number().nullable(),
+  })),
+  news: z.array(z.object({
+    modelId: z.string(), name: z.string(), maker: z.string(), released: z.string().nullable(), seenAt: z.number(), suggestedFor: z.array(z.string()),
+    evidence: z.enum(["published", "estimated"]).nullable(),
+    /** USD per million tokens at the usual offer; null when no price is listed. */
+    pricePerMTok: z.object({ input: z.number(), output: z.number() }).nullable(),
+  })),
+  unlisted: z.array(z.object({ providerId: z.string(), id: z.string(), seenAt: z.number() })),
+});
+export type CatalogWatchStatus = z.infer<typeof catalogWatchSchema>;
+
 export const catalogExportSchema = z.object({
   exportedAt: z.number(),
   catalogVersion: z.string(),

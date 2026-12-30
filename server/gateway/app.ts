@@ -20,6 +20,8 @@ import { AuthError } from "../auth/tokens";
 import { createBenchApi, type BenchApiDeps } from "./bench-api";
 import { createClaimsApi } from "./claims-api";
 import { createCatalogApi, type RoutingDeps } from "./catalog-api";
+import { createWatchApi } from "./watch-api";
+import type { CatalogWatch } from "../catalog/watch/watcher";
 import { createChatApi } from "./chat";
 import { createLabelsApi } from "./labels-api";
 import { createWinnerRulesApi } from "./winner-rules-api";
@@ -44,6 +46,8 @@ export interface CatalogStatus {
 
 export interface AppDeps {
   config: Config;
+  /** The daily check for new models, once it has started. */
+  watch?: { current: CatalogWatch | null };
   admin: AdminStore;
   bench: BenchStore;
   engine: BenchEngine;
@@ -335,6 +339,7 @@ export function createApp(deps: AppDeps): Hono {
     ...(deps.pricing ? { pricing: deps.pricing } : {}),
   }));
 
+  app.route("/", createWatchApi({ watch: deps.watch ?? { current: null }, catalog: deps.catalog }));
   app.route("/", createGuideApi({ guide: deps.guide ?? { store: null }, clock: deps.clock }));
   app.route("/", createLabelsApi({
     store: deps.bench,

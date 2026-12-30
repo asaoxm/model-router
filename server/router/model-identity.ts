@@ -9,6 +9,8 @@ const MAKER_ALIASES: Readonly<Record<string, string>> = {
 };
 /** The maker sells its own models under another provider id. */
 const MAKER_SHOPS: Readonly<Record<string, string>> = { zhipuai: "zai" };
+/** Provider ids under which a maker sells its own models. */
+export const ownShops = (maker: string): string[] => [...(MAKER_SHOPS[maker] ? [MAKER_SHOPS[maker]] : []), maker];
 const BY_NAME: readonly [RegExp, string][] = [
   [/^claude/, "anthropic"], [/^(?:chat)?gpt|^o[1-9](?:$|-)|^codex/, "openai"], [/^(?:gemini|gemma)/, "google"], [/^grok/, "xai"],
   [/^deepseek/, "deepseek"], [/^glm/, "zhipuai"], [/^(?:qwen|qwq)/, "alibaba"], [/^kimi/, "moonshotai"], [/^(?:mistral|ministral|devstral|codestral|magistral)/, "mistral"],
@@ -32,7 +34,7 @@ export function modelGroup(modelId: string): string {
     .replace(/-(?:20\d{2}-?\d{2}-?\d{2}|2[3-9][01]\d[0-3]\d|[01]\d[0-3]\d|2[3-9][01]\d)(?=-|$)/g, "");
 }
 
-const MODIFIED = /(?:^|[-_/ ])(?:\w*abliterated|uncensored|\w*heretic|derestricted|unrestricted|\w*cyber(?:security)?|obliterated|roleplay|rp|nsfw|legal|medical|healthcare|security)(?=[-_:. ]|$)/i;
+const MODIFIED = /(?:^|[-_/ ])(?:\w*abliterated|\w*uncensored\w*|\w*heretic|derestricted|unrestricted|\w*cyber(?:security)?|obliterated|roleplay|rp|nsfw|legal|medical|healthcare|security)(?=[-_:. /]|$)/i;
 
 /** A copy that someone changed for one purpose, such as removing refusals. Not a general suggestion. */
 export const isModifiedCopy = (modelId: string): boolean => MODIFIED.test(modelId);
@@ -57,7 +59,7 @@ const free = ({ pricing }: CatalogEndpoint) => pricing.promptPico === 0 && prici
  */
 export function usualOffer<T extends { modelId: string; endpoint: CatalogEndpoint }>(offers: readonly T[]): T {
   const maker = makerOf(offers[0]!.modelId);
-  const shops = [MAKER_SHOPS[maker], maker];
+  const shops = ownShops(maker);
   const paid = offers.filter(({ endpoint }) => !free(endpoint))
     .sort((a, b) => a.endpoint.pricing.completionPico - b.endpoint.pricing.completionPico || a.endpoint.id.localeCompare(b.endpoint.id));
   return shops.map((shop) => paid.find(({ endpoint }) => endpoint.providerId === shop)).find((offer) => offer !== undefined)

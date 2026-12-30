@@ -20,10 +20,15 @@ import { picoFromUsd } from "./core/money";
 
 /** How often the local gateway looks for due drift re-runs. */
 const DRIFT_TICK_MS = 5 * 60 * 1000;
+/** How often to see whether the daily check for new models is due, and how soon a failed one is tried again. */
+const WATCH_TICK_MS = 60 * 60 * 1000;
 import { createApp, type AppDeps, type CatalogStatus } from "./gateway/app";
 import type { AuthDeps } from "./auth/routes";
 import type { AuthStore } from "./auth/store";
 import type { GuideStore } from "./guide/store";
+import type { CatalogWatch } from "./catalog/watch/watcher";
+import type { ScoreTables } from "./catalog/watch/epoch";
+import { listProviderModels } from "./gateway/provider-probe";
 import { MemoryAuthStore } from "./auth/store";
 import { AuthService } from "./auth/service";
 import { assertTokenConfig, type TokenConfig } from "./auth/tokens";
@@ -104,6 +109,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     return (typeof supplied === "string" ? supplied : process.env[provider.auth.envVar]) || savedKeys.current?.get(providerId) || null;
   };
   const guide: { store: GuideStore | null } = { store: null };
+  const watch: { current: CatalogWatch | null } = { current: null };
   const savedKeys: { current: ProviderKeyStore | null } = { current: null };
   const providerKeys: ProviderKeyStore | undefined = config.runtime === "local" ? {
     get: (providerId) => savedKeys.current?.get(providerId) ?? null,
@@ -228,6 +234,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     hfToken: config.bench.hfToken,
     auth,
     guide,
+    watch,
     providerKeyFor,
     ...(providerKeys ? { providerKeys } : {}),
   });
@@ -240,13 +247,19 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
   });
 
   // Winner rules go in front of the policy, so they wait for it to load.
-  const ready = initialize({ savedKeys, guide, routing, catalogStatus, versions, bench, auth, config, clock, env })
+  const ready = initialize({ savedKeys, guide, watch, providerKeyFor, routing, catalogStatus, versions, bench, auth, config, clock, env })
     .then(() => refreshWinnerRules(bench, routing)
       .catch((error: unknown) => console.error(`[routing] could not apply benchmark winner rules: ${(error as Error).message}`)));
   if (driftRunner && config.probes.enabled && config.probes.dailyBudgetUsd > 0) {
     const tick = () => void driftRunner.tick().catch((error: unknown) => console.error(`[drift] ${(error as Error).message}`));
     void ready.then(tick);
     setInterval(tick, DRIFT_TICK_MS).unref?.();
+  }
+  if (config.runtime === "local") {
+    const tick = () => void (async () => { if (await watch.current?.due()) await watch.current?.check(); })()
+      .catch((error: unknown) => console.error(`[new models] ${(error as Error).message}`));
+    // Not in the first minute: starting is busy enough.
+    void ready.then(() => { setTimeout(tick, 60_000).unref?.(); setInterval(tick, WATCH_TICK_MS).unref?.(); });
   }
   const runtime: Runtime = { app, bench, engine, scheduler, ready };
   globalCache.__modelrouterRuntime = runtime;
@@ -283,6 +296,8 @@ function localPromptRepairer() {
 }
 
 async function initialize(input: {
+  watch: { current: CatalogWatch | null };
+  providerKeyFor(providerId: string): string | null;
   guide: { store: GuideStore | null };
   savedKeys: { current: ProviderKeyStore | null };
   routing: RoutingDeps;
@@ -381,9 +396,11 @@ async function initialize(input: {
       // must not pick up models from whatever runtimes this machine has.
       const localDiscovery = process.env.LOCAL_DISCOVERY !== "off";
       const ollamaTags = localDiscovery ? await discoverLocalOllama() : [];
-      const catalog = loadCatalogIndex(JSON.stringify(withLocalOllama(baseSnapshot, ollamaTags, new Date().toISOString())), overlay && fs.existsSync(/* turbopackIgnore: true */ overlay)
-        ? fs.readFileSync(/* turbopackIgnore: true */ overlay, "utf8")
-        : undefined, process.env[WORKERS_AI_ACCOUNT]);
+      const overlayText = overlay && fs.existsSync(/* turbopackIgnore: true */ overlay) ? fs.readFileSync(/* turbopackIgnore: true */ overlay, "utf8") : undefined;
+      const index = (snapshot: CatalogSnapshot) => loadCatalogIndex(JSON.stringify(withLocalOllama(snapshot, ollamaTags, new Date().toISOString())), overlayText, process.env[WORKERS_AI_ACCOUNT]);
+      const shippedValue = readValueArtifact(fs, configuredPaths.value);
+      const start = watchesCatalog(localDiscovery) ? await openCatalogWatch(input, baseSnapshot, index, shippedValue) : null;
+      const catalog = index(start?.snapshot ?? baseSnapshot);
       setRuntimeCatalog(input, catalog);
       const localMtime = [
         configuredPaths.catalog,
@@ -441,13 +458,9 @@ async function initialize(input: {
         }
       }
 
-      if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.value)) {
-        try {
-          input.routing.value = createValueRouter(parseValueArtifact(fs.readFileSync(/* turbopackIgnore: true */ configuredPaths.value, "utf8")));
-          console.log(`[router] Smart ranks by predicted value (${input.routing.value.artifact.version}, ${input.routing.value.artifact.generatedAt})`);
-        } catch (error) {
-          console.error(`[router] value artifact rejected: ${(error as Error).message}. Smart uses its catalog rules.`);
-        }
+      if (shippedValue) {
+        input.routing.value = createValueRouter(withScores(shippedValue, start?.scores ?? null));
+        console.log(`[router] Smart ranks by predicted value (${shippedValue.version}, ${shippedValue.generatedAt})`);
       }
 
       if (fs.existsSync(/* turbopackIgnore: true */ configuredPaths.ranker)) {
@@ -487,6 +500,62 @@ async function openProviderKeys(): Promise<ProviderKeyStore | null> {
     return openProviderKeyFile(process.env.PROVIDER_KEYS_PATH ?? path.resolve(process.cwd(), "data/provider-keys.json"));
   } catch (error) {
     console.error(`[providers] ${(error as Error).message}`);
+    return null;
+  }
+}
+
+function readValueArtifact(fs: typeof import("node:fs"), path: string): ValueArtifact | null {
+  if (!fs.existsSync(/* turbopackIgnore: true */ path)) return null;
+  try {
+    return parseValueArtifact(fs.readFileSync(/* turbopackIgnore: true */ path, "utf8"));
+  } catch (error) {
+    console.error(`[router] value artifact rejected: ${(error as Error).message}. Smart uses its catalog rules.`);
+    return null;
+  }
+}
+
+/** Off for a catalog of one's own, and for test runs, which must not reach the internet. */
+const watchesCatalog = (localDiscovery: boolean) => localDiscovery && process.env.CATALOG_WATCH !== "off" && !process.env.CATALOG_PATH && process.env.NODE_ENV !== "test";
+
+/** Newer published scores in a trained artifact. What it learned about prompts stays. */
+const withScores = (artifact: ValueArtifact, scores: ScoreTables | null): ValueArtifact =>
+  scores ? { ...artifact, ability: { ...artifact.ability, index: scores.index, families: scores.families, released: scores.released } } : artifact;
+
+/** Starts the check for new models and returns the list to begin with: the collected one if it is newer than ours. */
+async function openCatalogWatch(
+  input: Parameters<typeof initialize>[0], shipped: CatalogSnapshot, index: (snapshot: CatalogSnapshot) => CatalogIndex, artifact: ValueArtifact | null,
+): Promise<{ snapshot: CatalogSnapshot; scores: ScoreTables | null } | null> {
+  try {
+    const [{ CatalogWatch }, { openWatchFiles }, { readEpochArchive }, { createDownload }, { createOllamaSizeReader }, { usualSuggestions }, path] = await Promise.all([
+      import("./catalog/watch/watcher"), import("./catalog/local/watch-files"), import("./catalog/local/zip"), import("./catalog/watch/sources"),
+      import("./adapters/ollama-size-reader"), import("./catalog/watch/suggestions"), import("node:path"),
+    ]);
+    const { routing, clock } = input;
+    const log = (line: string) => console.log(`[new models] ${line}`);
+    const watch = new CatalogWatch({
+      clock, log, readEpochArchive,
+      store: openWatchFiles(process.env.CATALOG_WATCH_DIR || path.resolve(process.cwd(), "data/catalog"), log),
+      download: createDownload(),
+      readSize: createOllamaSizeReader({ baseUrl: process.env.PROMPT_OPTIMIZER_OLLAMA_URL }),
+      listProvider: (provider) => listProviderModels(provider, input.providerKeyFor(provider.id)),
+      configured: () => routing.configuredProviders,
+      hasSecret: (name) => Boolean(process.env[name]),
+      shippedScores: artifact?.ability ?? null,
+      prepare: (snapshot, scores) => ({ catalog: index(snapshot), value: artifact ? createValueRouter(withScores(artifact, scores)) : null }),
+      current: () => routing.catalog ? { catalog: routing.catalog, value: routing.value ?? null } : null,
+      use({ catalog, value }) {
+        setRuntimeCatalog(input, catalog);
+        routing.value = value;
+        // An approved new provider may use a key that is already here.
+        for (const { id, kind } of catalog.listProviders()) if (kind !== "local" && input.providerKeyFor(id)) routing.configuredProviders.add(id);
+      },
+      suggestions: ({ catalog, value }) => usualSuggestions({ ...routing, catalog, value }, clock),
+    }, shipped);
+    const start = await watch.start();
+    input.watch.current = watch;
+    return start;
+  } catch (error) {
+    console.error(`[new models] the check could not start: ${(error as Error).message}`);
     return null;
   }
 }

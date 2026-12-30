@@ -126,7 +126,7 @@ const factSchema = z.object({
 const factFormat = z.toJSONSchema(factSchema);
 
 /** The Ollama chat URL, accepted only on a loopback origin. */
-function loopbackChatUrl(baseUrl: string | undefined): string {
+export function loopbackChatUrl(baseUrl: string | undefined): string {
   const url = new URL(baseUrl ?? LOCAL_OLLAMA);
   if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {

@@ -12,10 +12,25 @@ const TIMEOUT_MS = 10_000;
 export type ProviderProbe = ProviderTest & { keyRefused: boolean };
 
 /** Listing models costs nothing on any provider. Workers AI lists them outside its OpenAI-style path. */
-function listUrl(provider: Provider): string {
+export function listUrl(provider: Provider): string {
   return provider.id === WORKERS_AI_PROVIDER
     ? `${provider.baseUrl.replace(/\/v1\/?$/, "")}/models/search?per_page=1`
     : joinUrl(provider.baseUrl, "models");
+}
+
+/** The model ids a provider lists for this key, or null. Costs nothing, and the key goes nowhere else. */
+export async function listProviderModels(provider: Provider, apiKey: string | null, fetchImpl: FetchLike = fetch): Promise<string[] | null> {
+  if (provider.id === WORKERS_AI_PROVIDER || provider.baseUrl.includes("${") || (provider.auth.scheme !== "none" && !apiKey)) return null;
+  const response = await fetchImpl(listUrl(provider), {
+    headers: { accept: "application/json", ...(provider.kind === "anthropic" ? { "anthropic-version": ANTHROPIC_VERSION } : {}), ...authHeaders(provider, apiKey) },
+    redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) { await response.body?.cancel().catch(() => undefined); return null; }
+  const text = await response.text();
+  if (text.length > 5_000_000) return null;
+  const { data } = JSON.parse(text) as { data?: unknown };
+  // Google lists `models/…`.
+  return Array.isArray(data) ? data.flatMap((entry: { id?: unknown }) => typeof entry?.id === "string" && entry.id.length <= 200 ? [entry.id.replace(/^models\//, "")] : []) : null;
 }
 
 /**

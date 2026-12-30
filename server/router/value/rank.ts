@@ -6,7 +6,7 @@
 import type { CatalogIndex } from "../../catalog/index";
 import { isModifiedCopy, makerOf } from "../model-identity";
 import type { UtilityPreset } from "../utility";
-import { abilityOf, type Ability } from "./ability";
+import { abilityOf, type Ability, type AbilityFacts } from "./ability";
 import { AGENT_TASK, AGENT_TASK_VALUE_USD, agentChance } from "./agent";
 import { chanceOf, readPrompt, valueArtifactSchema, type PromptOutlook, type ValueArtifact } from "./predict";
 
@@ -75,9 +75,10 @@ const SPECIAL_PURPOSE = /(?:^|[-/_. ])(?:live|livetranslate|tts|images?|banana|l
 /** Speech, image, search, filter and similar models. They may return text, but not to a chat prompt. */
 export const isSpecialPurpose = (modelId: string): boolean => SPECIAL_PURPOSE.test(modelId);
 
-function describeModel(catalog: CatalogIndex, modelId: string, artifact: ValueArtifact): ModelProfile | null {
+/** What the catalog says about a model that helps to place it. Null for a model that is not in the catalog. */
+export function modelFacts(catalog: CatalogIndex, modelId: string): AbilityFacts | null {
   const model = catalog.getModel(modelId);
-  if (!model || isSpecialPurpose(modelId) || isModifiedCopy(modelId)) return null;
+  if (!model) return null;
   const endpoints = catalog.getEndpoints(modelId);
   // The middle paid price: one free or marked-up offer must not change how able a model looks.
   const prices = endpoints.map((endpoint) => endpoint.pricing.completionPico / 1e6).filter((price) => price > 0).sort((a, b) => a - b);
@@ -85,15 +86,21 @@ function describeModel(catalog: CatalogIndex, modelId: string, artifact: ValueAr
   const released = model.releaseDate ?? facts?.release_date;
   const size = model.paramsB ?? facts?.params_total_b;
   const reasoning = facts?.reasoning_mode_supported === true || endpoints.some((endpoint) => endpoint.supportedParameters.includes("reasoning"));
-  const ability = abilityOf({
+  return {
     names: [model.id, model.name, ...(model.research ? [model.research.id] : [])],
     reasoning,
     // Some listings carry 1970 for "no date".
     ...(typeof released === "string" && released >= "2015" ? { released } : {}),
     ...(prices.length ? { outputPerMTok: prices[Math.floor(prices.length / 2)]! } : {}),
     ...(typeof size === "number" ? { paramsB: size } : {}),
-  }, artifact.ability);
+  };
+}
+
+function describeModel(catalog: CatalogIndex, modelId: string, artifact: ValueArtifact): ModelProfile | null {
+  const facts = isSpecialPurpose(modelId) || isModifiedCopy(modelId) ? null : modelFacts(catalog, modelId);
+  const ability = facts && abilityOf(facts, artifact.ability);
   if (!ability) return null;
+  const { reasoning } = facts;
   const chances = artifact.typical.map((typical) => chanceOf(typical, ability, reasoning, artifact));
   return { ability, reasoning, usualChance: chances.reduce((sum, chance) => sum + chance, 0) / chances.length };
 }
