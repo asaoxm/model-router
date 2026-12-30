@@ -1,6 +1,6 @@
 # 0051: Our trained model is the default prompt editor
 
-Date: 2026-12-29. Status: accepted. Version 2 was tested on 2026-12-30 and did not beat it, so this stays. Extends [0049](0049-ask-for-missing-facts.md).
+Date: 2026-12-29. Status: accepted. Versions 2 and 3 were tested on 2026-12-30 and did not beat it, so this stays. Extends [0049](0049-ask-for-missing-facts.md).
 
 ## Decision
 

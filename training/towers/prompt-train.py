@@ -2,7 +2,7 @@
 
   python prompt-train.py MODEL_DIR DATA_DIR OUT_DIR [--limit N] [--epochs 1] [--batch 4]
 
-DATA_DIR holds examples.jsonl, systems.json and questions.jsonl. Progress is saved every 200 steps;
+DATA_DIR holds examples.jsonl, systems.json and questions.jsonl, and names.jsonl for --needs. Progress is saved every 200 steps;
 running the same command again continues from the last save.
 """
 import argparse
@@ -10,6 +10,7 @@ import glob
 import json
 import os
 import random
+import re
 
 import torch
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -23,6 +24,7 @@ parser.add_argument("--limit", type=int)
 parser.add_argument("--epochs", type=float, default=1)
 parser.add_argument("--batch", type=int, default=4)
 parser.add_argument("--plan", action="store_true", help="version 2: quote the source of every value before solving")
+parser.add_argument("--needs", action="store_true", help="version 3: name every needed value, then quote its source, before solving")
 args = parser.parse_args()
 random.seed(0)
 
@@ -32,9 +34,26 @@ def read(name):
 
 
 systems = json.load(open(os.path.join(args.data, "systems.json"), encoding="utf8"))
-if args.plan:
-    systems["fact"] = systems["factPlan"]
+if args.plan or args.needs:
+    systems["fact"] = systems["factNeeds" if args.needs else "factPlan"]
+names = {row["id"].rsplit("/", 1)[0]: row["names"] for row in read("names.jsonl")} if args.needs else {}
 questions = {row["id"]: row for row in read("questions.jsonl")}
+
+
+def needs(row, question):
+    """The list of needed values and, for a gap, the name the question asks for. None when a value has no name or an unclear quote."""
+    words = lambda text: set(re.findall(r"[a-z]+", text.lower()))
+    named = names.get(row["id"].rsplit("/", 1)[0], {})
+    if not row["needs"] or any(need["value"] not in named or need.get("unclear") for need in row["needs"]):
+        return None
+    # The same number can stand in several places; the right one shares the most words with the name.
+    fits = lambda name, quote: len({word[:4] for word in words(name) if len(word) > 2} & {word[:4] for word in words(quote)})
+    best = lambda name, need: need["quote"] and max([need["quote"], *need.get("others", [])], key=lambda quote: fits(name, quote))
+    listed = [(named[need["value"]], best(named[need["value"]], need)) for need in row["needs"]]
+    lines = [f"- {name}: " + (f'"{quote}"' if quote else "not stated") for name, quote in listed]
+    missing = [name for name, quote in listed if not quote]
+    asked = max(missing, key=lambda name: len(words(name) & words(question["question"])) / max(1, len(words(name)))) if missing and question else None
+    return "\n".join(["Needed: " + "; ".join(name for name, _ in listed), *lines, "Not all stated." if missing else "All stated."]), asked
 
 
 def pairs(row):
@@ -42,7 +61,13 @@ def pairs(row):
     user = json.dumps({"prompt": row["draft"]}, ensure_ascii=False)
     lessons = []
     question = questions.get(row["id"])
-    if args.plan and row["source"] == "maths":
+    if args.needs and row["source"] == "maths":
+        found = needs(row, question)
+        if found and row["omitted"] is None:
+            lessons.append(("fact", {"work": f"{found[0]}\n{row['work']}", "unstated": None, "question": None}))
+        elif found and question and question["noticeable"]:
+            lessons.append(("fact", {"work": found[0], "unstated": found[1], "question": question["question"]}))
+    elif args.plan and row["source"] == "maths":
         # A draft whose values could not all be traced teaches nothing reliable about gaps.
         if row["plan"] and row["omitted"] is None:
             lessons.append(("fact", {"work": f"{row['plan']}\n{row['work']}", "unstated": None, "question": None}))

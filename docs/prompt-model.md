@@ -1,7 +1,7 @@
 # Our own prompt model: Qwen3.5 4B, fine-tuned
 
 Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: **the default for Optimize prompt** when installed.
-Version 2 was trained on 2026-12-30 and [did not beat it](#version-2-trained-not-used).
+Versions [2](#version-2-trained-not-used) and [3](#version-3-trained-not-used) were trained on 2026-12-30 and did not beat it.
 
 **Short answer: it is a much safer editor, and at best slightly better at spotting gaps.** It keeps almost every fact in a rewrite. On the prompt test set it
 asked about as many missing facts as the untrained model, and on a second, larger test it did a little better. Neither gave clearly more right answers.
@@ -136,6 +136,7 @@ Results on its development half (120 complete and 120 incomplete drafts):
 | **Version 1** | **88** | **2** | **206** |
 | Stock with the version 2 instructions, untrained | 78 | 13 | 185 |
 | Version 2 | 81 | 0 | 201 |
+| Version 3 | 77 | 2 | 195 |
 
 - Version 1 made 14 more right decisions than stock (22 won, 8 lost, p 0.016). Neither column is clear alone (p 0.09 and 0.13), so this is a modest gain.
 - The version 2 instructions do nothing for an untrained model.
@@ -162,7 +163,7 @@ Results on its development half (120 complete and 120 incomplete drafts):
 
 ### What could come next
 
-- **Name first, quote second.** List the needed values from the question before looking at the draft, then find a quote for each. Not tried.
+- **Name first, quote second.** List the needed values from the question before looking at the draft, then find a quote for each. This became version 3.
 - **Ask when either version asks.** On these drafts that gives 97 gaps found and 2 needless questions, 215 right decisions. This was noticed after seeing the
   results, so it is a lead and not a result. It also needs a second model in memory.
 
@@ -176,12 +177,52 @@ python prompt-train.py model/Qwen3.5-4B data runs/ask-keep-v2 --plan
 npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v2 plan
 ```
 
+## Version 3: trained, not used
+
+**Result: 77 of 120 missing facts found, against 88 for version 1 (7 won, 18 lost, p 0.04).** Needless questions were the same, 2 of 120. Same rule as for
+version 2, so it failed, and again its rewrites and the final half were not tested.
+
+- **The change:** `work` first names every value the result depends on, then looks for a quote for each name. The complete and incomplete drafts of a problem share
+  the same names, so the difference between them is the hole:
+
+  ```
+  Needed: amount spent per store visit; number of store visits per month; initial amount in piggy bank
+  - amount spent per store visit: "he spends 2 dollars every time he"
+  - number of store visits per month: "he makees 4 trips to the sore"
+  - initial amount in piggy bank: not stated
+  Not all stated.
+  ```
+- **The names** were written by untrained Qwen from the complete problem and checked by rules: every value named once, and no name gives its value away. 5,104 of
+  5,539 problems passed.
+- **Quotes follow the names.** When a number is in a draft twice, the place that shares most words with the name is quoted. Incomplete drafts where the removed
+  sentence shares a number with the rest were left out, because the quote could be about something else.
+- **Training:** 14,001 lessons (2,618 ask, 5,783 have nothing missing, 5,600 rewrites), 876 steps, 10.5 GB of GPU memory. Held-out error 0.232 to 0.140, levelled off.
+- **Why it failed:** it still names mostly what it sees in the draft. For the thorns example it lists "number of thorns per rose bush" and quotes "Each rose has 8
+  thorns". It decides that all is stated before it calculates. Version 1 calculates first, and the hole seems to show up there. That explanation was not tested.
+
+### How much is left to gain
+
+The 32 gaps that version 1 misses on the development half were read by hand, by one reader:
+
+- **19 cannot be noticed.** The draft makes sense and has an answer without the removed sentence, such as "Charlie had 10 stickers" before a list of what he bought.
+- **13 can be noticed.** Version 1 therefore finds about 88 of 101.
+
+So the rule "clearly more gaps than version 1" left very little room, and this reading should have come before training versions 2 and 3. A better maths version is
+not worth more training. Dates, places, audiences and other gaps outside maths have not been measured in the same way.
+
+```bash
+python prompt-train-names.py model/Qwen3.5-4B data/examples.jsonl data/names.jsonl     # vllm environment
+python prompt-train.py model/Qwen3.5-4B data runs/ask-keep-v3 --needs
+npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v3 needs
+```
+
 ## Files and use
 
 The model (2.7 GB) and the training result (130 MB) are kept outside the repository, in `/mnt/d/router-data/ask-keep-v1/`. Model checksum (SHA-256):
 `3dc3f478f72f73c75263b5a851bda7848dfc6c824102562d3fecfac7945af357`.
 Version 2 is kept in `/mnt/d/router-data/ask-keep-v2/` but is not installed in Ollama. Its checksum:
-`6cc1e9437b4ceb7e5f055b26c96c55a1426d111e924376fcf4e5ca8e47be8485`.
+`6cc1e9437b4ceb7e5f055b26c96c55a1426d111e924376fcf4e5ca8e47be8485`. Version 3 is in `ask-keep-v3/` beside it:
+`12a492f2c0d045c9c5d40260f0569e79dac74580f88a30ca1d5c16350cc72514`.
 
 ```bash
 ollama create router-prompt:4b-v1 -f training/ollama/router-prompt.Modelfile

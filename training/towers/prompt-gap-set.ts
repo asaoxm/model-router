@@ -5,10 +5,10 @@
  * for one last check of a finished model.
  *
  *   npx tsx training/towers/prompt-gap-set.ts build /mnt/d/router-data/gsm8k-test/test.jsonl
- *   OLLAMA_ORIGIN=http://127.0.0.1:11435 npx tsx training/towers/prompt-gap-set.ts run dev MODEL [plan]
+ *   OLLAMA_ORIGIN=http://127.0.0.1:11435 npx tsx training/towers/prompt-gap-set.ts run dev MODEL [plan|needs]
  *   npx tsx training/towers/prompt-gap-set.ts report dev
  *
- * `plan` uses the version 2 instructions. LIMIT=n uses the first n problems.
+ * `plan` uses the version 2 instructions and `needs` version 3's. LIMIT=n uses the first n problems.
  */
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,8 +17,9 @@ import { fileURLToPath } from "node:url";
 import { FACT_SYSTEM } from "../../server/adapters/ollama-optimizer";
 import { mcnemarExact } from "../../server/bench/stats/mcnemar";
 import { messyDraft, PROMPT_SET, seeded, type PromptSet } from "./prompt-set-data";
-import { FACT_PLAN_SYSTEM, gaps, overlapTest, sentences } from "./prompt-train-data";
+import { FACT_NEEDS_SYSTEM, FACT_PLAN_SYSTEM, gaps, overlapTest, sentences } from "./prompt-train-data";
 
+const SYSTEMS = { "": FACT_SYSTEM, plan: FACT_PLAN_SYSTEM, needs: FACT_NEEDS_SYSTEM };
 const DIR = "training/data/exports/prompt-gap-set", SIZE = 120;
 export interface GapTask { id: string; split: "dev" | "final"; complete: string; incomplete: string; omitted: string }
 interface Reply { id: string; model: string; kind: "complete" | "incomplete"; asked: boolean; question: string | null; work: string | null }
@@ -54,17 +55,17 @@ function build(source: string): void {
   console.log(count, "sha256", createHash("sha256").update(body).digest("hex").slice(0, 16));
 }
 
-async function run(tasks: GapTask[], model: string, plan: boolean): Promise<void> {
+async function run(tasks: GapTask[], model: string, variant: keyof typeof SYSTEMS): Promise<void> {
   const origin = process.env.OLLAMA_ORIGIN ?? "http://127.0.0.1:11434";
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)) throw new Error("OLLAMA_ORIGIN must be a loopback origin.");
-  const file = join(DIR, "replies.jsonl"), name = model + (plan ? "+plan" : "");
+  const file = join(DIR, "replies.jsonl"), name = model + (variant && `+${variant}`);
   const done = new Set(readLines<Reply>(file).map((row) => `${row.id}\n${row.model}\n${row.kind}`));
   const jobs = tasks.flatMap((task) => (["complete", "incomplete"] as const).map((kind) => ({ task, kind }))).filter(({ task, kind }) => !done.has(`${task.id}\n${name}\n${kind}`));
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const response = await fetch(`${origin}/api/chat`, { method: "POST", signal: AbortSignal.timeout(280_000), body: JSON.stringify({
         model, stream: false, think: false, format, keep_alive: "5m", options: { temperature: 0, seed: 0, num_ctx: 4096, num_predict: 700 },
-        messages: [{ role: "system", content: plan ? FACT_PLAN_SYSTEM : FACT_SYSTEM }, { role: "user", content: JSON.stringify({ prompt: job.task[job.kind] }) }] }) });
+        messages: [{ role: "system", content: SYSTEMS[variant] }, { role: "user", content: JSON.stringify({ prompt: job.task[job.kind] }) }] }) });
       if (!response.ok) throw new Error(`Ollama answered ${response.status}.`);
       let reply: { work?: string; unstated?: string | null; question?: string | null } = {};
       // A reply that was cut off asks nothing, as in the live optimizer.
@@ -87,11 +88,14 @@ function report(tasks: GapTask[]): void {
 }
 
 async function main(): Promise<void> {
-  const [command, split = "", model = "", plan] = process.argv.slice(2);
+  const [command, split = "", model = "", variant = ""] = process.argv.slice(2);
   if (command === "build") return build(split || "/mnt/d/router-data/gsm8k-test/test.jsonl");
   const tasks = (JSON.parse(readFileSync(join(DIR, "tasks.json"), "utf8")) as GapTask[]).filter((task) => task.split === split).slice(0, Number(process.env.LIMIT ?? Infinity));
-  if (!tasks.length) throw new Error("Usage: prompt-gap-set.ts <build|run|report> <dev|final> [model] [plan]");
-  if (command === "run") await run(tasks, model, plan === "plan");
+  if (!tasks.length) throw new Error("Usage: prompt-gap-set.ts <build|run|report> <dev|final> [model] [plan|needs]");
+  if (command === "run") {
+    if (!(variant in SYSTEMS)) throw new Error("Instructions are plan, needs or left out.");
+    await run(tasks, model, variant as keyof typeof SYSTEMS);
+  }
   report(tasks);
 }
 

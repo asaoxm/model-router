@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GAP, gaps, inputsOf, mathsExamples, overlapTest, planOf, quoteFor, roughen, sentences, statedNumbers } from "./prompt-train-data";
+import { GAP, gaps, inputsOf, mathsExamples, needsOf, overlapTest, planOf, quoteFor, roughen, sentences, statedNumbers } from "./prompt-train-data";
 
 const question = "Tom buys 3 pens. Each pen costs $2. A book costs $15. How much does he pay for the pens and a book?";
 const answer = "The pens cost 3*2=$<<3*2=6>>6.\nIn total he pays 6+15=$<<6+15=21>>21.\n#### 21";
@@ -29,11 +29,25 @@ describe("prompt training examples", () => {
 
   it("quotes the draft for every value before solving, and stops at the missing one", () => {
     expect(quoteFor("0.2", "She saves 20% of her pay. Then rests.")).toBe("She saves 20% of her pay");
-    expect(planOf("tom buys three pens, Each pen costs $2, how much", "3*2=<<3*2=6>>6", null)).toBe('- "tom buys three pens"\n- "Each pen costs $2"\nAll stated.');
-    expect(planOf("Tom buys 3 pens. How much does he pay?", "3*2=<<3*2=6>>6", "Each pen costs $2.")).toBe(`- "Tom buys 3 pens"\n- ${GAP}: not stated\nNot all stated.`);
+    expect(planOf(needsOf("tom buys three pens, Each pen costs $2, how much", "3*2=<<3*2=6>>6", null))).toBe('- "tom buys three pens"\n- "Each pen costs $2"\nAll stated.');
+    expect(planOf(needsOf("Tom buys 3 pens. How much does he pay?", "3*2=<<3*2=6>>6", "Each pen costs $2."))).toBe(`- "Tom buys 3 pens"\n- ${GAP}: not stated\nNot all stated.`);
     // A value found nowhere can't be traced, so there is no lesson.
-    expect(planOf("Tom buys 3 pens.", "3*9=<<3*9=27>>27", null)).toBeNull();
+    expect(needsOf("Tom buys 3 pens.", "3*9=<<3*9=27>>27", null)).toBeNull();
     for (let at = 0; at < 40; at++) for (const { draft, plan } of mathsExamples(`p/${at}`, question, answer)) for (const [, quote] of (plan ?? "").matchAll(/^- "(.*)"$/gm)) expect(draft).toContain(quote);
+  });
+
+  it("needs the same values with and without the gap", () => {
+    const [whole, gap] = mathsExamples("x/1", question, answer);
+    expect(gap!.needs!.map(({ value }) => value)).toEqual(whole!.needs!.map(({ value }) => value));
+    expect(whole!.needs!.every(({ quote }) => quote)).toBe(true);
+    expect(gap!.needs!.filter(({ quote }) => !quote)).toHaveLength(1);
+  });
+
+  it("keeps every place that states a number and marks quotes that may be about something else", () => {
+    const steps = "3*2=<<3*2=6>>6\n6*5=<<6*5=30>>30";
+    expect(needsOf("In 3 hours Tom fills 2 bags, 3 pens each.", "3*2=<<3*2=6>>6", null)![0]).toEqual({ value: "3", quote: "In 3 hours Tom fills 2", others: ["3 pens each"] });
+    const needs = needsOf("Tom has 3 bags for 2 days.", steps, "Each bag holds 5 pens in 2 colors.")!;
+    expect(needs.map(({ value, unclear }) => [value, Boolean(unclear)])).toEqual([["3", false], ["2", true], ["5", false]]);
   });
 
   it("roughens repeatably without touching numbers, names or quotes", () => {
