@@ -1,6 +1,6 @@
 # ModelRouter
 
-ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,711 canonical models across 202 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
+ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,277 models across 298 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
 
 You can browse the catalog and explain a route without any provider API key.
 
@@ -24,6 +24,7 @@ For a local model, install Ollama in Ubuntu WSL2, run `ollama serve`, then pull 
 
 ## Documentation
 
+- [Project report, setup page and demo script](docs/report/README.md)
 - [Complete setup and everyday commands](docs/run-local.md)
 - [Static routing, data sources, rules, and recommendations](docs/static-routing.md)
 - [Static-routing implementation internals](docs/static-routing-internals.md)

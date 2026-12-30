@@ -4,6 +4,7 @@ This directory contains the operating and design record for the local-first Mode
 
 ## Start here
 
+- **[Project report](report/README.md)** — the problem, the system, both studies, what failed and the limits. With a [one-page setup](report/setup.md) and a [demo script](report/demo.md).
 - [Pick the right model and prompt for your task](pick-model-and-prompt.md) — the five-step workflow: shortlist, compare top 3, test prompts on examples, benchmark, cheap-first replay.
 - [Project setup](../README.md) — install, configure, verify, and start the app on a new computer.
 - [Static routing](static-routing.md) — the production-default deterministic router, its gates, policy, data, and trace.
