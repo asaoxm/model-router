@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PromptOptimizationInput } from "../../src/lib/api/schemas";
 import { createOllamaEditorCatalog, createOllamaPromptOptimizer, createOllamaPromptRepairer } from "./ollama-optimizer";
-import { baselineRewrite, dominantLanguage, needsModelRewrite, asksForAmount, leansOnUser, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
+import { agentCanLook, baselineRewrite, dominantLanguage, needsModelRewrite, asksForAmount, asksForCode, leansOnUser, leavesOpen, preservesPromptDetails, promptDetailProblems } from "../router/prompt-optimize";
 
 type Fixture = {
   id: string;
@@ -173,6 +173,33 @@ describe("local Ollama prompt editor", () => {
     expect((await ask(draft, "qwen3.5:2b")).details).toBe(false);
     expect((await ask("Why is the sky blue?", "router-prompt:4b-v1")).details).toBe(false);
     for (const prompt of ["Write a function that reverses my string.", "Calculate our average speed.", "Find the largest number in a list of numbers I give you."]) expect(leansOnUser(prompt)).toBe(false);
+  });
+
+  it("asks which one a small piece of code should use, only about words that stand in the draft and leave it open", async () => {
+    const ask = async (prompt: string, vagueWords: string | null) => {
+      const models: string[] = [];
+      const send = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+        const body = JSON.parse(String(init!.body)) as { model: string; format: { properties: object } };
+        models.push(body.model);
+        if ("answerable" in body.format.properties) return answerable();
+        return Response.json({ done: true, message: { content: JSON.stringify("vagueWords" in body.format.properties
+          ? { goal: "numbers", vagueWords, question: "Which numbers?" } : { optimizedPrompt: prompt, changes: [], clarifyingQuestion: null }) } });
+      });
+      const result = await createOllamaPromptOptimizer({ fetchImpl: send })({ prompt }, undefined, { model: "router-prompt:4b-v1" });
+      return { question: result.clarifyingQuestion, models };
+    };
+    const draft = "Write a fnuction that returns some of the numbres in a list.";
+    expect(await ask(draft, "some of the numbers")).toEqual({ question: "Which numbers?", models: ["router-prompt:4b-v1", "qwen3.5:4b-q4_K_M"] });
+    for (const words of [null, "the numbers", "a given list", "some of the words"]) expect((await ask(draft, words)).question).toBeNull();
+    expect((await ask("Write an email to my landlord about the heating.", "some of the numbers")).models).toEqual(["router-prompt:4b-v1", "router-prompt:4b-v1"]);
+    // An agent can open the project, so a described job in a repository is not questioned.
+    const job = "Write unit tests for the auth module and get coverage above 80%.";
+    expect(await ask(job, "some of the numbers")).toEqual({ question: null, models: ["router-prompt:4b-v1"] });
+    expect(agentCanLook({ prompt: job, work: "chat" })).toBe(false);
+    for (const prompt of ["Our shop will fix 12 bikes and replace 3 wheels this week. How much is the total cost?", "fix the bug in my code", "Make a plan for next week.", "Why does my React effect run twice in development, and how do I stop it?"]) expect(agentCanLook({ prompt })).toBe(false);
+    for (const prompt of ["Write a funtcion to sort a list.", "I need two regexes.", "write a sql query for this"]) expect(asksForCode(prompt)).toBe(true);
+    for (const prompt of ["Build an admin page.", "Why is the sky blue?", "Write an email to my landlord.", "The pool is open every day."]) expect(asksForCode(prompt)).toBe(false);
+    expect(leavesOpen("a certain mark", "text betwen a certian mrk")).toBe(false);
   });
 
   it("continues to the rewrite when the answerability check fails", async () => {

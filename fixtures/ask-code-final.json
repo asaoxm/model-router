@@ -1,0 +1,312 @@
+{
+ "gaps": [
+  {
+   "id": 560,
+   "cut": "the union of the elements",
+   "put": "the right elements",
+   "tell": "The union of the two."
+  },
+  {
+   "id": 228,
+   "cut": "all the bits are unset",
+   "put": "the bits are as they should be",
+   "tell": "All of them should be unset."
+  },
+  {
+   "id": 89,
+   "cut": "the closest smaller number than n",
+   "put": "a number near n",
+   "tell": "The closest smaller one."
+  },
+  {
+   "id": 475,
+   "cut": "by value",
+   "put": "",
+   "tell": "By value."
+  },
+  {
+   "id": 572,
+   "cut": "remove duplicate numbers",
+   "put": "remove some of the numbers",
+   "tell": "The duplicates."
+  },
+  {
+   "id": 749,
+   "cut": "numerically",
+   "put": "in a particular way",
+   "tell": "Numerically."
+  },
+  {
+   "id": 407,
+   "cut": "the next bigger number",
+   "put": "a different number",
+   "tell": "The next bigger one."
+  },
+  {
+   "id": 562,
+   "cut": "the length of the longest sublists",
+   "put": "a length from the sublists",
+   "tell": "Of the longest one."
+  },
+  {
+   "id": 640,
+   "cut": "the parenthesis and what is inbetween them",
+   "put": "the parts I don't need",
+   "tell": "The parentheses and what is between them."
+  },
+  {
+   "id": 450,
+   "cut": "specified size of strings",
+   "put": "the matching strings",
+   "tell": "Those with the size that is given."
+  },
+  {
+   "id": 273,
+   "cut": "subtracts the elements of the first tuple by",
+   "put": "does an operation between the elements of the first tuple and",
+   "tell": "Subtraction."
+  },
+  {
+   "id": 102,
+   "cut": "a snake case string to camel case string",
+   "put": "a string from one case to a different one",
+   "tell": "From snake case to camel case."
+  },
+  {
+   "id": 170,
+   "cut": "the sum of numbers",
+   "put": "a statistic of the numbers",
+   "tell": "The sum."
+  },
+  {
+   "id": 120,
+   "cut": "the maximum absolute product between",
+   "put": "a product of",
+   "tell": "The maximum absolute one."
+  },
+  {
+   "id": 397,
+   "cut": "the median of",
+   "put": "one of",
+   "tell": "The median."
+  },
+  {
+   "id": 19,
+   "cut": "contains any duplicate element",
+   "put": "has a problem",
+   "tell": "Whether it contains a duplicate."
+  },
+  {
+   "id": 625,
+   "cut": "the first and last element",
+   "put": "a pair of elements",
+   "tell": "The first and the last."
+  },
+  {
+   "id": 455,
+   "cut": "contains 31 days",
+   "put": "has the right length",
+   "tell": "31 days."
+  },
+  {
+   "id": 744,
+   "cut": "has any none value",
+   "put": "is fine",
+   "tell": "Whether it has any None value."
+  },
+  {
+   "id": 234,
+   "cut": "the volume of a cube given its side length",
+   "put": "a figure for a cube given its side length",
+   "tell": "The volume."
+  },
+  {
+   "id": 294,
+   "cut": "the maximum value",
+   "put": "one value",
+   "tell": "The maximum."
+  },
+  {
+   "id": 260,
+   "cut": "newman–shanks–williams prime number",
+   "put": "number of a special series",
+   "tell": "Newman-Shanks-Williams primes."
+  },
+  {
+   "id": 59,
+   "cut": "octagonal number",
+   "put": "number of a series",
+   "tell": "Octagonal numbers."
+  },
+  {
+   "id": 604,
+   "cut": "reverse words seperated by spaces in a given string",
+   "put": "change the order of words in a given string",
+   "tell": "Reverse it."
+  },
+  {
+   "id": 579,
+   "cut": "the dissimilar elements",
+   "put": "the interesting elements",
+   "tell": "The ones that are in only one of the two."
+  },
+  {
+   "id": 737,
+   "cut": "starting with a vowel",
+   "put": "starting with the right kind of letter",
+   "tell": "A vowel."
+  },
+  {
+   "id": 783,
+   "cut": "rgb color to hsv color",
+   "put": "rgb color to another color format",
+   "tell": "HSV."
+  },
+  {
+   "id": 582,
+   "cut": "is empty",
+   "put": "is in a certain state",
+   "tell": "Empty."
+  },
+  {
+   "id": 104,
+   "cut": "sort each sublist",
+   "put": "rearrange each sublist",
+   "tell": "Sort it."
+  },
+  {
+   "id": 119,
+   "cut": "that appears only once",
+   "put": "that stands out",
+   "tell": "The one that appears only once."
+  },
+  {
+   "id": 168,
+   "cut": "the number of occurrences of a number",
+   "put": "how often something occurs",
+   "tell": "A number that is given."
+  },
+  {
+   "id": 627,
+   "cut": "the smallest missing number",
+   "put": "a missing number",
+   "tell": "The smallest one."
+  },
+  {
+   "id": 105,
+   "cut": "true booleans",
+   "put": "one kind of booleans",
+   "tell": "The true ones."
+  },
+  {
+   "id": 610,
+   "cut": "the k'th element removed",
+   "put": "one element removed",
+   "tell": "The k'th."
+  },
+  {
+   "id": 311,
+   "cut": "set the left most unset bit",
+   "put": "change one of the bits of a number",
+   "tell": "Set the left most unset bit."
+  },
+  {
+   "id": 267,
+   "cut": "first n odd natural numbers",
+   "put": "first n natural numbers of some type",
+   "tell": "Odd ones."
+  },
+  {
+   "id": 242,
+   "cut": "the total number of characters",
+   "put": "the number of some things",
+   "tell": "All characters."
+  },
+  {
+   "id": 477,
+   "cut": "to lower case",
+   "put": "to a different case",
+   "tell": "Lower case."
+  },
+  {
+   "id": 603,
+   "cut": "lucid numbers",
+   "put": "special numbers",
+   "tell": "Lucid numbers."
+  },
+  {
+   "id": 421,
+   "cut": "by the delimiter",
+   "put": "using some separator",
+   "tell": "A delimiter: '-'."
+  }
+ ],
+ "complete": [
+  750,
+  132,
+  414,
+  250,
+  291,
+  741,
+  452,
+  738,
+  280,
+  769,
+  237,
+  567,
+  223,
+  300,
+  392,
+  439,
+  63,
+  286,
+  111,
+  757,
+  473,
+  734,
+  306,
+  778,
+  239,
+  635,
+  304,
+  140,
+  785,
+  124,
+  308,
+  788,
+  739,
+  592,
+  88,
+  559,
+  448,
+  444,
+  265,
+  568
+ ],
+ "requests": [
+  "Write a bash script that deletes log files older than 30 days in /var/log/myapp.",
+  "Write a Python function that returns one random item from a list.",
+  "I need a regex that matches a UK postcode.",
+  "Write a SQL query that returns the ten customers with the most orders in 2026. Tables: customers(id, name), orders(id, customer_id, created_at).",
+  "Write a function that takes a list and an index and removes the item at that index.",
+  "Write a JavaScript function that checks whether two objects have any keys in common.",
+  "Can you write a small script that renames every .jpeg file in a folder to .jpg?",
+  "Write a function that merges two sorted arrays into one sorted array.",
+  "Write a Rust function that reads a file and returns the number of lines.",
+  "Create a React hook that saves a value in localStorage and loads it on start.",
+  "Write a Python script that downloads a web page and prints all the links on it.",
+  "Refactor this function so it no longer uses a global variable: `total = 0\\ndef add(x):\\n    global total\\n    total += x`",
+  "Write unit tests for a function called slugify that turns a title into a URL slug.",
+  "Explain what a closure is in JavaScript with a short function as an example.",
+  "Write an Excel formula that shows \"late\" when the date in A2 is before today.",
+  "Write a function in Go that retries an HTTP request up to three times with a one second pause.",
+  "Add dark mode to our settings page and remember the choice.",
+  "Our checkout sometimes charges a customer twice. Find the cause and fix it.",
+  "Write a function that splits a string into chunks of n characters.",
+  "Write a Python function to convert a temperature from Celsius to Fahrenheit.",
+  "Write a program that plays rock paper scissors against a user in the terminal.",
+  "Write a method that returns true when a number is a power of two.",
+  "Write a query that finds rows in table users where the email column is null.",
+  "Write a CSS class that centers a box on the page."
+ ]
+}

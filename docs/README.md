@@ -17,6 +17,7 @@ This directory contains the operating and design record for the local-first Mode
 - [Recommendation check](recommendation-check.md) — how the three model picks are tested, and what they still get wrong.
 - [Does improving a prompt help?](prompt-test-set.md) — the test set for the prompt optimizer, scored by the final answer.
 - [Missing details in everyday requests](everyday-gaps.md) — how often the optimizer asks for a forgotten date, place or reason.
+- [When to ask about a programming request](asking-about-code.md) — how often the app now asks for a missing detail in code tasks, and how often needlessly.
 - [Our own prompt model](prompt-model.md) — the fine-tuned Qwen3.5 4B: data, training, results and how to install it.
 - [Use another PC's GPU through WSL2](remote-gpu-wsl2.md) — connect a second machine safely for bigger models or fine-tuning.
 - [Local admin user CLI (`auth:create-user`)](auth-create-user.md) — local SQLite admin account creation and common pitfalls.

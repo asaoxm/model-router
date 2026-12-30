@@ -46,6 +46,7 @@ certain index values" became "a list of indices" (the user meant the odd ones). 
 ### The app today
 
 On maths the app asked about 96 of 120 drafts and did as well as a question on every draft. **On programming it asked about only 3 of 97**, so most of the possible gain is lost there.
+This was improved afterwards, see [asking about code](asking-about-code.md); the numbers here are from before.
 This does not show that it should always ask: no complete drafts were tested here, and needless questions annoy people.
 
 ## Does it hold up?

@@ -1,3 +1,4 @@
+import { guessWork } from "./work";
 import type { PromptOptimization, PromptOptimizationInput } from "../../src/lib/api/schemas";
 
 export type PromptRewrite = Omit<PromptOptimization, "original" | "optimized">;
@@ -61,6 +62,44 @@ const WORKED_OUT = /\b(?:calculate|compute|predict|count|find the|substrings?|su
 /** True when the draft may promise a detail that only the user knows, such as "tell them the new time". */
 export function leansOnUser(prompt: string): boolean {
   return PERSONAL.test(prompt) && !WORKED_OUT.test(prompt) && !PROGRAM.test(prompt);
+}
+
+const WRITTEN_CODE = ["function", "script", "program", "regex", "query", "method", "macro", "formula"];
+/** Words that leave open which one is meant. "The given list" and "a specified number" are inputs, and "what else" is small talk. */
+const LEAVES_OPEN = /\b(?:some|certain|one|two|another|other|a|an|any|right|correct|n)\b/i;
+const NOT_OPEN = /\b(?:given|specified|else)\b/i;
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+
+/** The same word, or a typo of it: up to two letters differ, in words of four letters or more. */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 2) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, at) => at);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1]! + 1, row[j]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length]! <= 2;
+}
+
+/** True when the draft wants a small piece of code written. Work in a repository is left out: the project itself holds the details. English only. */
+export function asksForCode(prompt: string): boolean {
+  return wordsOf(prompt).some((word) => WRITTEN_CODE.some((kind) => word[0] === kind[0] && (sameWord(word, kind) || sameWord(word, `${kind}s`))));
+}
+
+/** An agent opens the project itself, so "What is the auth module?" helps nobody. Shorter drafts, such as "fix the bug", still get a question. */
+const DESCRIBED_JOB_WORDS = 10;
+export function agentCanLook(input: Pick<PromptOptimizationInput, "prompt" | "work">): boolean {
+  // A calculation about a shop or an order can look like work on software.
+  return !asksForAmount(input.prompt) && (input.work ?? guessWork(input.prompt)) === "agent" && wordsOf(input.prompt).length >= DESCRIBED_JOB_WORDS;
+}
+
+/** True when `words` stand in the draft, typos allowed, and leave open which thing is meant, such as "some of the numbers". */
+export function leavesOpen(words: string, draft: string): boolean {
+  if (!LEAVES_OPEN.test(words) || NOT_OPEN.test(words)) return false;
+  const wanted = wordsOf(words), all = wordsOf(draft);
+  return all.some((_, at) => wanted.every((word, offset) => all[at + offset] !== undefined && sameWord(word, all[at + offset]!)));
 }
 
 const LITERALS = /(`{3,}|~{3,})[\s\S]*?\1|`[^`\r\n]+`|https?:\/\/[^\s<>"'\x60]+|"[^"\r\n]+"|“[^”\r\n]+”/gu;
