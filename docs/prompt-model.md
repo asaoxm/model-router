@@ -1,6 +1,7 @@
 # Our own prompt model: Qwen3.5 4B, fine-tuned
 
-Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: **the default for Optimize prompt** when installed, until version 2.
+Date: 2026-12-29. Model name in Ollama: `router-prompt:4b-v1`. Status: **the default for Optimize prompt** when installed.
+Version 2 was trained on 2026-12-30 and [did not beat it](#version-2-trained-not-used).
 
 **Short answer: it is a much safer editor, and at best slightly better at spotting gaps.** It keeps almost every fact in a rewrite. On the prompt test set it
 asked about as many missing facts as the untrained model, and on a second, larger test it did a little better. Neither gave clearly more right answers.
@@ -97,14 +98,17 @@ As before, right answers after a question assume that the user then supplies the
 
 ## Limits
 
-- The final-check half has now been used. Version 2 needs new tasks for a clean check; the second test below provides them for gaps.
+- The final-check half has now been used. A later version needs new tasks for a clean check; the second test below provides them for gaps, and its final half is still unused.
 - English only. Gaps were trained on maths alone.
 - The new model was not trained to repair prompts from failed answers. There it made 3 of 6 usable fixes, which passes the optimizer gate.
 - The answering model is one small local model.
 
-## Version 2: ready to train
+## Version 2: trained, not used
 
-Prepared on 2026-12-29, not trained yet. It needs a computer with a GPU for about 2 to 3 hours.
+**Result: it asked about fewer missing facts than version 1 (81 against 88 of 120), so version 1 stays the default.** Trained on 2026-12-30: 987 steps,
+70 minutes, 9.2 GB of GPU memory. The error on held-out lessons fell from 0.200 to 0.147 and had levelled off.
+
+### The idea
 
 - **One change: quote first, solve second.** Version 1 starts calculating and rarely stops. Version 2 first lists every value that the result needs, each with
   the words of the draft that state it. A value with no words is written as "not stated". Example:
@@ -119,6 +123,8 @@ Prepared on 2026-12-29, not trained yet. It needs a computer with a GPU for abou
 - **The quotes can be checked in code.** They are copied exactly, so a made-up quote can be spotted without another model call.
 - Only the maths lessons change, so a difference in results comes from this idea. Gaps outside maths come later.
 
+### Results
+
 A **second test** measures this skill alone: 120 development and 120 final maths problems, each with a complete and an incomplete messy draft. They come
 from GSM8K test questions (MIT) that the first test set does not use.
 
@@ -129,11 +135,36 @@ Results on its development half (120 complete and 120 incomplete drafts):
 | Stock | 79 | 7 | 192 |
 | **Version 1** | **88** | **2** | **206** |
 | Stock with the version 2 instructions, untrained | 78 | 13 | 185 |
+| Version 2 | 81 | 0 | 201 |
 
 - Version 1 made 14 more right decisions than stock (22 won, 8 lost, p 0.016). Neither column is clear alone (p 0.09 and 0.13), so this is a modest gain.
-- The version 2 instructions do nothing for an untrained model. Whether training on them helps is what version 2 will show.
+- The version 2 instructions do nothing for an untrained model.
 - In 20 questions of each read by hand, about 15 of version 1 and 13 of stock asked for the missing fact.
-- 32 of 120 gaps are still missed. That is the number for version 2 to beat.
+- **Version 2 against version 1:** 9 more gaps found and 16 lost (p 0.23), and 2 fewer needless questions (p 0.5). No clear difference. The rule set before
+  the test was "clearly more gaps found, about as few needless questions", so it failed.
+- Because it failed here, its rewrites were not tested, its questions were not checked by hand, and the final half was not touched.
+
+### Why it did not work
+
+- **It lists what the draft says, not what the answer needs.** In 38 of its 39 misses it quoted the values that were there, wrote "All stated." and then
+  filled the hole with a guess. The other reply was cut off. Example, with "Each rose bush has 25 roses" taken out:
+
+  ```
+  - "Dan plants 3 rose bushes and How"
+  - "Each rose has 8 thorns and thanks!!"
+  All stated.
+  There are 3 x 8 = 24 thorns in total.
+  ```
+- **The likely cause is the lesson format.** A stated value is only a quote, with no name, so the model never has to say what it is looking for. Only a missing
+  value gets a name.
+- **The quotes themselves are reliable:** 704 of 718 are in the draft word for word. Correct quotes do not show that the list is complete.
+- Some gaps can hardly be noticed, for example a removed "Charlie had 10 stickers" in a draft that still makes sense. 23 of the 120 were missed by both versions.
+
+### What could come next
+
+- **Name first, quote second.** List the needed values from the question before looking at the draft, then find a quote for each. Not tried.
+- **Ask when either version asks.** On these drafts that gives 97 gaps found and 2 needless questions, 215 right decisions. This was noticed after seeing the
+  results, so it is a lead and not a result. It also needs a second model in memory.
 
 ```bash
 curl -L -o /mnt/d/router-data/gsm8k-test/test.jsonl https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
@@ -141,7 +172,7 @@ npx tsx training/towers/prompt-gap-set.ts build                       # the seco
 npx tsx training/towers/prompt-train-data.ts                          # lessons with quotes
 # copy examples.jsonl, systems.json, questions.jsonl and prompt-train.py to the PC, then there:
 python prompt-train.py model/Qwen3.5-4B data runs/ask-keep-v2 --plan
-# convert as below, then on the laptop:
+# merge, convert and register it as below, with the version 2 names; then on the laptop:
 npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v2 plan
 ```
 
@@ -149,6 +180,8 @@ npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v2 plan
 
 The model (2.7 GB) and the training result (130 MB) are kept outside the repository, in `/mnt/d/router-data/ask-keep-v1/`. Model checksum (SHA-256):
 `3dc3f478f72f73c75263b5a851bda7848dfc6c824102562d3fecfac7945af357`.
+Version 2 is kept in `/mnt/d/router-data/ask-keep-v2/` but is not installed in Ollama. Its checksum:
+`6cc1e9437b4ceb7e5f055b26c96c55a1426d111e924376fcf4e5ca8e47be8485`.
 
 ```bash
 ollama create router-prompt:4b-v1 -f training/ollama/router-prompt.Modelfile
