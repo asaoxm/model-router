@@ -1,6 +1,6 @@
 # Study 2: scoring a model on its release day
 
-Date: 2026-12-30. The [rules](study-2-plan.md) were committed before the first result (commit `5f84a20`). The study was run once and nothing was changed.
+Date: 2026-12-30. The [rules](study-2-plan.md) were committed before the first result (commit `5f84a20`). The study was run once and nothing in it was changed.
 This is the part that looks back. The part that looks forward has started and has no result yet.
 
 **In short:** from price, size, kind and release date alone, our estimate misses the later score by **3.8 points** on average. Two simple rules miss by 7.6 and 5.7. But
@@ -66,7 +66,8 @@ These are exploratory numbers.
 - Epoch scores well-known models. The estimate may do worse on the little-known ones that need it most.
 - Six models have neither a price nor a size and could not be placed: Grok 4 Fast, Muse Spark, Tencent Hy4, GPT-Ada, and the previews of Mistral 5 Flash and Nano.
 - One number for general ability does not say who is best at one person's task.
-- We have not yet searched for earlier papers on this question, so we don't claim that the idea is new.
+- Predicting later models from their release date is not new. See [earlier work](earlier-work-new-models.md) for what is, and for a comparison with date alone that was added
+  afterwards: date alone misses by 5.6 points, and date with price by 3.4, about as well as our full estimate.
 
 ## Looking forward
 

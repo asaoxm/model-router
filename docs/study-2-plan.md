@@ -65,4 +65,5 @@ again from the facts in each row and the weights in `router-value.v1.json`. It i
 
 ## Changes
 
-None yet.
+- **2026-12-30, after the result:** release date alone was added as a comparison, because the literature search showed that it is the known baseline. It is exploratory and in its own
+  script. The main tests and claims stay as they were. See [earlier work](earlier-work-new-models.md).

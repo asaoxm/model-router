@@ -12,7 +12,7 @@ This directory contains the operating and design record for the local-first Mode
 - [The guide on Home](guide.md) — from a rough idea to a ready prompt and a model, and what is kept.
 - [Let friends use the guide](friends.md) — accounts, consent, saved tasks and the public address.
 - [New models](new-models.md) — the daily check, what waits for your answer, and how new models get a first score.
-- [Study 2: scoring a model on its release day](scoring-new-models.md) — how good the first guess is, and why it does not change the picks. [Rules fixed in advance](study-2-plan.md).
+- [Study 2: scoring a model on its release day](scoring-new-models.md) — how good the first guess is, and why it does not change the picks. [Rules fixed in advance](study-2-plan.md), and [earlier work](earlier-work-new-models.md).
 - [Recommendation check](recommendation-check.md) — how the three model picks are tested, and what they still get wrong.
 - [Does improving a prompt help?](prompt-test-set.md) — the test set for the prompt optimizer, scored by the final answer.
 - [Missing details in everyday requests](everyday-gaps.md) — how often the optimizer asks for a forgotten date, place or reason.
