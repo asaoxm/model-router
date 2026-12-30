@@ -17,7 +17,7 @@ The gateway never runs or controls your agent.
 ## What is kept, and where
 
 - The start of each used task, the suggestions and your answer to "Did it work?" stay in this browser. **Clear** removes them.
-- The gateway does not save the text. It is read by the local prompt model on this computer.
+- The gateway saves the text only for people with an account who agreed to it. They can see, download and delete it. See [friends](friends.md).
 - A prompt opened in Playground goes only to the models you then send it to.
 
 ## How it was checked
@@ -31,6 +31,6 @@ The gateway never runs or controls your agent.
 
 - The first prompt after a pause can take up to a minute, while the model loads. After that it takes about 5 to 10 seconds.
 - The question can be missed or needless. See [how often](everyday-gaps.md).
-- The local model works on one draft at a time. A second person gets a basic edit, without a question, until it is free.
+- The local model works on one draft at a time. Others wait their turn, about 5 to 10 seconds each.
 - On Cloudflare there is no local model, so only basic edits are shown.
 - Whether the agent layout gives better results than a plain prompt has not been measured.

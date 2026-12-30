@@ -64,13 +64,13 @@ export class SqlAuthStore implements AuthStore {
     const email = normaliseEmail(input.email);
     const existing = await this.findUserByEmail(email);
     if (existing) {
-      await this.db.run("UPDATE admin_users SET password_hash = ?, role = ?, updated_at = ? WHERE id = ?", [
+      await this.db.run("UPDATE admin_users SET password_hash = ?, role = ?, updated_at = ?, disabled_at = NULL WHERE id = ?", [
         input.passwordHash,
         input.role,
         input.now,
         existing.id,
       ]);
-      return { user: { ...existing, passwordHash: input.passwordHash, role: input.role, updatedAt: input.now }, created: false };
+      return { user: { ...existing, passwordHash: input.passwordHash, role: input.role, updatedAt: input.now, disabledAt: null }, created: false };
     }
     const id = `usr_${randomId()}`;
     await this.db.run(
@@ -85,6 +85,10 @@ export class SqlAuthStore implements AuthStore {
 
   async updatePasswordHash(id: string, passwordHash: string, at: number): Promise<void> {
     await this.db.run("UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?", [passwordHash, at, id]);
+  }
+
+  async disableUser(id: string, at: number): Promise<void> {
+    await this.db.run("UPDATE admin_users SET disabled_at = ?, updated_at = ? WHERE id = ?", [at, at, id]);
   }
 
   async countUsers(): Promise<number> {

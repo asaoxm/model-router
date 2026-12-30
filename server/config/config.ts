@@ -25,6 +25,8 @@ export const configSchema = z.object({
     passwordIterations: z.number().int().min(100_000).max(4_000_000).default(600_000),
     accessTtlSeconds: z.number().int().min(60).max(3_600).default(900),
     refreshTtlDays: z.number().int().min(1).max(30).default(7),
+    /** The one address people reach this gateway by from outside, such as a tunnel. Only its pages may sign in. */
+    publicOrigin: z.string().refine((value) => URL.canParse(value) && new URL(value).protocol === "https:" && new URL(value).origin === value, "Use an https address without a path.").nullable().default(null),
   })
     .default({
       adminToken: null,
@@ -38,6 +40,7 @@ export const configSchema = z.object({
       passwordIterations: 600_000,
       accessTtlSeconds: 900,
       refreshTtlDays: 7,
+      publicOrigin: null,
     }),
   logging: z
     .object({
@@ -131,6 +134,7 @@ export function envToConfig(env: Record<string, string | undefined>): DeepPartia
   const passwordIterations = pick(env, "PASSWORD_ITERATIONS");
   const accessTtlSeconds = pick(env, "ACCESS_TOKEN_TTL_SECONDS");
   const refreshTtlDays = pick(env, "REFRESH_TOKEN_TTL_DAYS");
+  const publicOrigin = pick(env, "PUBLIC_ORIGIN");
   const authEnv = {
     adminToken,
     behindAccess,
@@ -143,10 +147,12 @@ export function envToConfig(env: Record<string, string | undefined>): DeepPartia
     passwordIterations,
     accessTtlSeconds,
     refreshTtlDays,
+    publicOrigin,
   };
   if (Object.values(authEnv).some((value) => value !== undefined)) {
     result.auth = {
       ...(adminToken ? { adminToken } : {}),
+      ...(publicOrigin ? { publicOrigin } : {}),
       ...(behindAccess !== undefined ? { behindAccess: parseBoolean("ADMIN_BEHIND_ACCESS", behindAccess) } : {}),
       ...(jwtSecret ? { jwtSecret } : {}),
       ...(jwtSecretPrevious ? { jwtSecretPrevious } : {}),

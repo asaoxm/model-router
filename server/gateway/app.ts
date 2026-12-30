@@ -1,3 +1,8 @@
+import { bodyLimit } from "hono/body-limit";
+import { assertMemberRoute, isLoopbackHost, isRemote, onPublicHost, type Caller } from "./caller";
+import { createGuideApi } from "./guide-api";
+import type { GuideStore } from "../guide/store";
+import { TokenBucketRateLimiter } from "./limits";
 import { Hono, type Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -75,6 +80,8 @@ export interface AppDeps {
    * promise before the app sees them.
    */
   auth?: AuthDeps;
+  /** Tasks that people agreed to save. The runtime fills in `store` once the file is open; null saves nothing. */
+  guide?: { store: GuideStore | null };
 }
 
 const PUBLIC_ADMIN_PATHS = new Set([
@@ -83,8 +90,16 @@ const PUBLIC_ADMIN_PATHS = new Set([
   "/admin/api/logout",
 ]);
 
+/** Previews a member may ask for in a minute. Each may keep the local model busy for some seconds. */
+const MEMBER_PREVIEWS_PER_MINUTE = 30;
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
+  const memberLimit = new TokenBucketRateLimiter(MEMBER_PREVIEWS_PER_MINUTE, () => deps.clock.now());
+  const memberBody = bodyLimit({
+    maxSize: 128 * 1024,
+    onError: () => { throw GatewayError.payloadTooLarge("This request is too large."); },
+  });
 
   app.get("/health", (c) => c.json({ ok: true, at: deps.clock.now() }));
 
@@ -139,14 +154,21 @@ export function createApp(deps: AppDeps): Hono {
   // itself and must stay reachable without an access token.
   app.route(
     "/admin/api/auth",
-    createAuthRoutes(deps.auth ?? { service: null, demo: { enabled: false, reason: "off" }, clock: deps.clock }),
+    createAuthRoutes(deps.auth ?? { service: null, demo: { enabled: false, reason: "off" }, clock: deps.clock }, { publicOrigin: deps.config.auth.publicOrigin, runtime: deps.config.runtime }),
   );
 
   app.use("/admin/api/*", async (c, next) => {
     const path = new URL(c.req.url).pathname;
     if (PUBLIC_ADMIN_PATHS.has(path) || path.startsWith("/admin/api/auth/")) return next();
-    await requireAdmin(deps, c);
-    await next();
+    const caller = await requireAdmin(deps, c);
+    c.set("caller", caller);
+    if (caller.role === "admin") return next();
+    assertMemberRoute(c);
+    if (c.req.method === "POST") {
+      const decision = await memberLimit.consume(caller.id ?? c.req.header("cf-connecting-ip") ?? "shared");
+      if (!decision.allowed) throw GatewayError.tooManyRequests("That was a lot of requests. Wait a minute and try again.", decision.retryAfterMs);
+    }
+    return memberBody(c, next);
   });
 
   app.get("/admin/api/status", (c) => {
@@ -313,6 +335,7 @@ export function createApp(deps: AppDeps): Hono {
     ...(deps.pricing ? { pricing: deps.pricing } : {}),
   }));
 
+  app.route("/", createGuideApi({ guide: deps.guide ?? { store: null }, clock: deps.clock }));
   app.route("/", createLabelsApi({
     store: deps.bench,
     clock: deps.clock,
@@ -383,11 +406,13 @@ async function authorizeApiCall(deps: AppDeps, c: Context): Promise<AccessKey | 
     if (!key) throw GatewayError.unauthorized("This access key is invalid or revoked.");
     return key;
   }
-  await requireAdmin(deps, c);
+  const caller = await requireAdmin(deps, c);
+  // These calls can spend the owner's money, and the logs behind them are the owner's.
+  if (caller.role !== "admin") throw GatewayError.forbidden("This account cannot call models. Use an access key from the owner.");
   return null;
 }
 
-async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
+async function requireAdmin(deps: AppDeps, c: Context): Promise<Caller> {
   const authorization = c.req.header("authorization");
   const cookie = c.req.header("cookie") ?? "";
   const host = c.req.header("host") ?? "";
@@ -395,29 +420,35 @@ async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
   const service = deps.auth?.service ?? null;
   const configured = deps.config.auth.adminToken;
 
-  assertCookieWriteAllowed(c, authorization, cookie, deps.config.runtime === "local");
+  const shared: Caller = { id: null, role: "admin" };
+
+  assertCookieWriteAllowed(c, authorization, cookie, deps.config.auth.publicOrigin);
 
   if (service) {
     if (bearer) {
       try {
-        await service.authenticate(bearer);
-        return;
+        const { sub, role } = await service.authenticate(bearer);
+        // Everyone who sees the sign-in page can use the demo account, so from outside it opens the guide only.
+        if (sub === deps.auth?.demoUserId) return isRemote(c, deps.config.runtime) ? { id: null, role: "member" } : { id: null, role };
+        // A member's account is looked up each time, so removing a friend takes effect at once.
+        if (role !== "admin") await service.profile(sub);
+        return { id: sub, role };
       } catch (error) {
         // The old shared token stays a documented fallback during a migration.
         if (!configured || bearer !== configured) {
           throw GatewayError.unauthorized(error instanceof AuthError ? error.message : undefined);
         }
-        return;
+        return shared;
       }
     }
     const fromCookie = /(?:^|;\s*)mr_admin=([^;]+)/.exec(cookie)?.[1];
-    if (configured && fromCookie === configured) return;
+    if (configured && fromCookie === configured) return shared;
     throw GatewayError.unauthorized("Sign in to continue.");
   }
 
   if (configured) {
     const fromCookie = /(?:^|;\s*)mr_admin=([^;]+)/.exec(cookie)?.[1];
-    if (bearer === configured || fromCookie === configured) return;
+    if (bearer === configured || fromCookie === configured) return shared;
     throw GatewayError.unauthorized();
   }
 
@@ -433,6 +464,7 @@ async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
   if (!isLoopbackHost(host)) {
     throw GatewayError.forbidden("The admin API only accepts loopback connections in local mode.");
   }
+  return shared;
 }
 
 /**
@@ -441,8 +473,7 @@ async function requireAdmin(deps: AppDeps, c: Context): Promise<void> {
  * simply refused. A cookie-authenticated request with no `Origin` (curl, a
  * script) has to opt in with the custom header.
  */
-function assertCookieWriteAllowed(c: Context, authorization: string | undefined, cookie: string, _local: boolean): void {
-  void _local;
+function assertCookieWriteAllowed(c: Context, authorization: string | undefined, cookie: string, publicOrigin: string | null): void {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) return;
   const origin = c.req.header("origin");
   const url = new URL(c.req.url);
@@ -451,18 +482,13 @@ function assertCookieWriteAllowed(c: Context, authorization: string | undefined,
   // the browser connected to 127.0.0.1. Accept matching loopback Host headers.
   const sameLoopbackOrigin = Boolean(host) && isLoopbackHost(host!) && isLoopbackHost(url.host)
     && origin === url.protocol + "//" + host;
-  if (origin && origin !== url.origin && !sameLoopbackOrigin) {
+  if (origin && origin !== url.origin && !sameLoopbackOrigin && !(origin === publicOrigin && onPublicHost(c, publicOrigin))) {
     throw GatewayError.forbidden("Cross-origin admin requests are refused.");
   }
   const cookieAuth = !authorization && /(?:^|;\s*)(?:mr_admin|mr_rt|__Host-mr_rt)=/.test(cookie);
   if (cookieAuth && !origin && c.req.header("x-mr-csrf") !== "1") {
     throw GatewayError.forbidden("Cookie-authenticated writes need the x-mr-csrf: 1 header.");
   }
-}
-
-export function isLoopbackHost(host: string): boolean {
-  const hostname = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
-  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "";
 }
 
 async function sessionFor(deps: AppDeps, c: Context): Promise<{ authenticated: boolean; authRequired: boolean }> {

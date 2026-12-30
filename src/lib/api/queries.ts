@@ -5,6 +5,7 @@ import { bootstrapSession, signIn, signOut } from "@/lib/auth/session";
 import { ApiError, USE_MOCKS, apiGet, apiSend, encodeId } from "./client";
 import { catalogWorkflowSchema } from "../../../server/catalog/schema";
 import {
+  guideMeSchema, savedGuideTasksSchema, type GuideOutcome, type GuideTaskInput,
   accessKeySchema,
   catalogExportSchema,
   createdKeySchema,
@@ -727,6 +728,46 @@ export function useSuggestPrompts() {
 export function useOptimizePrompt() {
   return useMutation({
     mutationFn: (input: PromptOptimizationInput) => apiSend("POST", "/routing/optimize", input, promptOptimizationSchema),
+  });
+}
+
+const GUIDE_ME = ["guide", "me"] as const;
+const okSchema = z.object({ ok: z.literal(true) });
+
+export function useGuideMe() {
+  return useQuery({ queryKey: GUIDE_ME, queryFn: ({ signal }) => apiGet("/guide/me", guideMeSchema, signal), staleTime: 60_000, retry });
+}
+
+export function useSetGuideConsent() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (agreed: boolean) => apiSend("PUT", "/guide/consent", { agreed }, guideMeSchema),
+    onSuccess: (me) => client.setQueryData(GUIDE_ME, me),
+  });
+}
+
+/** Sent only after the person agreed; the server checks that again. */
+export function useSaveGuideTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...task }: GuideTaskInput & { id: string }) => apiSend("PUT", `/guide/tasks/${encodeId(id)}`, task, okSchema),
+    onSuccess: () => client.invalidateQueries({ queryKey: GUIDE_ME }),
+  });
+}
+
+export function useSaveGuideOutcome() {
+  return useMutation({
+    mutationFn: ({ id, ...result }: GuideOutcome & { id: string }) => apiSend("PUT", `/guide/tasks/${encodeId(id)}/outcome`, result, okSchema),
+  });
+}
+
+export const fetchGuideTasks = () => apiGet("/guide/tasks", savedGuideTasksSchema);
+
+export function useClearGuideTasks() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend("DELETE", "/guide/tasks", undefined, okSchema),
+    onSuccess: () => client.invalidateQueries({ queryKey: GUIDE_ME }),
   });
 }
 

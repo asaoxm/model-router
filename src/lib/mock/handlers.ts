@@ -676,6 +676,9 @@ export const handlers = [
     return json(smartRoutingSchema.parse(mockPromptRecommendations(parsed.data)));
   }),
 
+  // The demo has no accounts, so nothing can be saved.
+  http.get("/admin/api/guide/me", () => denied() ?? json({ canSave: false, consent: null, saved: 0 })),
+
   http.post("/admin/api/routing/optimize", async ({ request }) => {
     const auth = denied();
     if (auth) return auth;

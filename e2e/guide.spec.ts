@@ -46,7 +46,7 @@ for (const mode of ["light", "dark"] as const) for (const width of [390, 720, 12
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toContain("## Goal");
     expect(text).toContain("## How to work");
-    await page.getByRole("button", { name: "Yes" }).click();
+    await page.getByRole("button", { name: "Yes", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Which model did you use?" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: `e2e/__screenshots__/guide-${mode}-${width}.png` });

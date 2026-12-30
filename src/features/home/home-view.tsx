@@ -22,6 +22,8 @@ import { ErrorState } from "@/components/error-state";
 import { HomeTabs } from "@/components/shell/home-tabs";
 import { Guide } from "@/features/guide/guide";
 import { EMPTY_REQUEST_FILTERS, useRequests, useStats, useStatus } from "@/lib/api/queries";
+import { useIsMember } from "@/lib/auth/role";
+import { useAuthSnapshot } from "@/lib/auth/token-store";
 import { useGreeting } from "@/lib/hooks/use-greeting";
 import { formatCost, formatLatency, formatNumber, formatRelativeTime } from "@/lib/utils/format";
 import type { GatewayStatus } from "@/lib/api/schemas";
@@ -66,7 +68,22 @@ reply = client.chat.completions.create(
   };
 }
 
+/** The owner sees the whole gateway; a friend sees the guide. */
 export function HomeView() {
+  const hello = useGreeting();
+  const member = useIsMember();
+  const { ready } = useAuthSnapshot();
+  // Who is here is known after one request. Showing the owner's page first would flash it at a friend.
+  if (!ready) return <Skeleton className="h-64" />;
+  return member ? (
+    <div className="space-y-6">
+      <h2 className="type-headline-small text-on-surface">{hello}</h2>
+      <Guide />
+    </div>
+  ) : <OwnerHome />;
+}
+
+function OwnerHome() {
   const status = useStatus();
   const stats = useStats("24h");
   const requests = useRequests(EMPTY_REQUEST_FILTERS);

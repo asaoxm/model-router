@@ -23,6 +23,7 @@ const DRIFT_TICK_MS = 5 * 60 * 1000;
 import { createApp, type AppDeps, type CatalogStatus } from "./gateway/app";
 import type { AuthDeps } from "./auth/routes";
 import type { AuthStore } from "./auth/store";
+import type { GuideStore } from "./guide/store";
 import { MemoryAuthStore } from "./auth/store";
 import { AuthService } from "./auth/service";
 import { assertTokenConfig, type TokenConfig } from "./auth/tokens";
@@ -102,6 +103,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     // `||`: an empty variable counts as unset, as it does when providers are listed.
     return (typeof supplied === "string" ? supplied : process.env[provider.auth.envVar]) || savedKeys.current?.get(providerId) || null;
   };
+  const guide: { store: GuideStore | null } = { store: null };
   const savedKeys: { current: ProviderKeyStore | null } = { current: null };
   const providerKeys: ProviderKeyStore | undefined = config.runtime === "local" ? {
     get: (providerId) => savedKeys.current?.get(providerId) ?? null,
@@ -225,6 +227,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
     inlineFinalize: config.runtime !== "worker",
     hfToken: config.bench.hfToken,
     auth,
+    guide,
     providerKeyFor,
     ...(providerKeys ? { providerKeys } : {}),
   });
@@ -237,7 +240,7 @@ export function getRuntime(env?: Record<string, unknown>): Runtime {
   });
 
   // Winner rules go in front of the policy, so they wait for it to load.
-  const ready = initialize({ savedKeys, routing, catalogStatus, versions, bench, auth, config, clock, env })
+  const ready = initialize({ savedKeys, guide, routing, catalogStatus, versions, bench, auth, config, clock, env })
     .then(() => refreshWinnerRules(bench, routing)
       .catch((error: unknown) => console.error(`[routing] could not apply benchmark winner rules: ${(error as Error).message}`)));
   if (driftRunner && config.probes.enabled && config.probes.dailyBudgetUsd > 0) {
@@ -280,6 +283,7 @@ function localPromptRepairer() {
 }
 
 async function initialize(input: {
+  guide: { store: GuideStore | null };
   savedKeys: { current: ProviderKeyStore | null };
   routing: RoutingDeps;
   catalogStatus: CatalogStatus;
@@ -305,6 +309,13 @@ async function initialize(input: {
   }
 
   await initializeAuth({ auth: input.auth, config: input.config, clock: input.clock, env: effectiveEnv, workerEnv });
+  // Saving needs an account, so there is nothing to open without sign-in.
+  if (input.config.runtime === "local" && input.auth.service) {
+    input.guide.store = await openGuideStore().catch((error: unknown) => {
+      console.error(`[guide] tasks cannot be saved: ${(error as Error).message}`);
+      return null;
+    });
+  }
   await input.bench.ready;
   await seedBuiltinSuite(input.bench);
   await refreshPreferences(input.bench, input.routing).catch((error: unknown) => {
@@ -559,6 +570,16 @@ function queueBindingFrom(env: Record<string, unknown> | undefined): QueueBindin
  * Workers the same SQL store runs over the D1 binding when one is configured;
  * without it the Worker keeps the memory store.
  */
+async function openGuideStore(): Promise<GuideStore> {
+  const path = await import("node:path");
+  const dbPath = process.env.GUIDE_DB_PATH || path.resolve(process.cwd(), "data/guide.db");
+  const { openSqliteGuideStore } = await import("./guide/local/sqlite");
+  const store = openSqliteGuideStore(dbPath);
+  await store.migrate();
+  console.log(`[guide] saved tasks at ${dbPath}`);
+  return store;
+}
+
 async function openBenchStore(runtime: Config["runtime"], env?: Record<string, unknown>): Promise<BenchStore> {
   const configured = process.env.BENCH_DB_PATH;
   if (runtime === "worker") {
@@ -575,7 +596,7 @@ async function openBenchStore(runtime: Config["runtime"], env?: Record<string, u
   if (configured === "memory") return new MemoryBenchStore();
 
   const path = await import("node:path");
-  const dbPath = configured ?? path.resolve(process.cwd(), "data/bench.db");
+  const dbPath = configured || path.resolve(process.cwd(), "data/bench.db");
   const { openSqliteBenchStore } = await import("./bench/core/local/sqlite");
   const store = openSqliteBenchStore(dbPath);
   await store.migrate();
@@ -665,6 +686,7 @@ async function initializeAuth(input: {
     if (demo.enabled) {
       console.warn(`[auth] ${demo.warning}`);
       await seedDemoUser({
+        auth: input.auth,
         store,
         demo,
         config: input.config,
@@ -703,7 +725,8 @@ async function openAuthStore(
     return { store: new MemoryAuthStore(), migrate: async () => {} };
   }
   const path = await import("node:path");
-  const dbPath = configured ?? path.resolve(process.cwd(), "data/auth.db");
+  // `||`: SQLite opens an empty path as a temporary file, which would forget every account.
+  const dbPath = configured || path.resolve(process.cwd(), "data/auth.db");
   const { openSqliteAuthStore } = await import("./auth/local/sqlite");
   const store = openSqliteAuthStore(dbPath);
   console.log(`[auth] SQLite store at ${dbPath}`);
@@ -711,6 +734,7 @@ async function openAuthStore(
 }
 
 async function seedDemoUser(input: {
+  auth: AuthDeps;
   store: AuthStore;
   demo: { enabled: true; credentials: { email: string; password: string } };
   config: Config;
@@ -725,10 +749,14 @@ async function seedDemoUser(input: {
     minIterations: input.minIterations,
   });
   try {
-    await input.store.upsertUser({ email, passwordHash, role: "admin", now: input.clock.now() });
+    input.auth.demoUserId = (await input.store.upsertUser({ email, passwordHash, role: "admin", now: input.clock.now() })).user.id;
     console.log(`[auth] demo account ${email} seeded`);
   } catch (error) {
-    if (await input.store.findUserByEmail(email)) return;
+    const existing = await input.store.findUserByEmail(email);
+    if (existing) {
+      input.auth.demoUserId = existing.id;
+      return;
+    }
     throw error;
   }
 }

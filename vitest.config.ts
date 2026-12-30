@@ -10,6 +10,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Whole-page tests can pass 5 seconds when the machine is busy.
+    testTimeout: 20_000,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "server/**/*.test.ts", "apps/web/src/**/*.test.ts", "training/**/*.test.ts"],

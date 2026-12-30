@@ -28,9 +28,9 @@ export const titleOf = (draft: string): string => {
   return text.length > TITLE_CHARS ? `${text.slice(0, TITLE_CHARS - 1)}…` : text;
 };
 
-/** Tasks whose prompt was copied or opened. Kept in this browser only; nothing is sent anywhere. */
-export function useGuideTasks() {
-  const { value, setValue, remove } = useLocalSetting<unknown>("mr.guide.tasks.v1", NONE);
+/** Tasks whose prompt was copied or opened, kept in this browser. Each account has its own list. */
+export function useGuideTasks(userId: string | null) {
+  const { value, setValue, remove } = useLocalSetting<unknown>(userId ? `mr.guide.tasks.v1.${userId}` : "mr.guide.tasks.v1", NONE);
   const read = (raw: unknown): GuideTask[] => guideTaskSchema.array().safeParse(raw).data ?? [];
   return {
     tasks: read(value),

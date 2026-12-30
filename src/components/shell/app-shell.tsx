@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/api/queries";
 import { loginHref } from "@/lib/auth/session";
+import { useIsMember } from "@/lib/auth/role";
 import { getAccessToken } from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils/cn";
 import { NavigationBar } from "./navigation-bar";
@@ -25,7 +26,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const bare = pathname === "/control";
   // First-run setup hides the navigation chrome around it.
-  const focused = pathname.startsWith("/dashboard/welcome");
+  // A member has the guide on Home and nothing else.
+  const member = useIsMember();
+  const lost = member && !bare && pathname !== "/dashboard";
+  const focused = member || pathname.startsWith("/dashboard/welcome");
   const needsLogin = Boolean(
     session.data?.authRequired && !session.data.authenticated && !getAccessToken() && !bare,
   );
@@ -37,6 +41,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [needsLogin, pathname, router]);
 
   useEffect(() => {
+    if (lost) router.replace("/dashboard");
+  }, [lost, router]);
+
+  useEffect(() => {
+    if (member) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing =
@@ -51,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [member]);
 
   if (bare) {
     return <main className="min-h-dvh">{children}</main>;
@@ -74,13 +83,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       {!focused ? <NavigationRail /> : null}
-      <TopAppBar onOpenSearch={() => setSearchOpen(true)} />
+      <TopAppBar member={member} onOpenSearch={() => setSearchOpen(true)} />
       <OfflineBanner />
       <main id="main" className={cn("min-w-0 pb-24 nav:pb-10", !focused && "nav:pl-20")}>
-        <div className="mx-auto w-full min-w-0 max-w-[1120px] page-gutter py-5 md:py-7">{children}</div>
+        <div className="mx-auto w-full min-w-0 max-w-[1120px] page-gutter py-5 md:py-7">{lost ? null : children}</div>
       </main>
       {!focused ? <NavigationBar /> : null}
-      {searchOpen ? (
+      {searchOpen && !member ? (
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       ) : null}
     </div>

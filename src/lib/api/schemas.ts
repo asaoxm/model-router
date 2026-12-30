@@ -660,6 +660,40 @@ export const promptOptimizationInputSchema = z.object({
 }).strict();
 export type PromptOptimizationInput = z.infer<typeof promptOptimizationInputSchema>;
 
+export const guideConsentInputSchema = z.object({ agreed: z.boolean() }).strict();
+const guideConsentSchema = z.object({ agreed: z.boolean(), at: z.number() });
+export type GuideConsent = z.infer<typeof guideConsentSchema>;
+/** What the signed-in person chose about saving. `canSave` is false without an account or a database. */
+export const guideMeSchema = z.object({ canSave: z.boolean(), consent: guideConsentSchema.nullable(), saved: z.number() });
+export type GuideMe = z.infer<typeof guideMeSchema>;
+
+export const guideOutcomeSchema = z.object({
+  outcome: z.enum(["yes", "partly", "no"]).nullable(),
+  used: z.string().max(200).nullable(),
+}).strict();
+export type GuideOutcome = z.infer<typeof guideOutcomeSchema>;
+
+/** One task as the guide showed it. Sent only after the person agreed, and checked again on the server. */
+export const guideTaskInputSchema = z.object({
+  draft: z.string().min(1).max(MAX_PROMPT_OPTIMIZATION_CHARS),
+  question: z.string().max(1_000).nullable(),
+  asked: z.enum(["no", "answered", "skipped"]),
+  answer: z.string().max(4_000).nullable(),
+  /** The improved prompt as suggested, and which model wrote it; null for the basic editor. */
+  suggested: z.string().max(4 * MAX_PROMPT_OPTIMIZATION_CHARS),
+  editor: z.string().max(200).nullable(),
+  /** The text that was copied; null while the prompt has not been used. */
+  final: z.string().max(4 * MAX_PROMPT_OPTIMIZATION_CHARS).nullable(),
+  work: workKindSchema,
+  access: z.array(accessSchema).max(6),
+  picks: z.array(z.object({ kind: z.enum(["best", "value", "free"]), id: z.string().max(200), name: z.string().max(200), chance: z.number().nullable(), costUsd: z.number().nullable() }).strict()).max(3),
+}).strict();
+export type GuideTaskInput = z.infer<typeof guideTaskInputSchema>;
+export const savedGuideTasksSchema = z.object({
+  tasks: z.array(guideTaskInputSchema.extend({ id: z.string(), createdAt: z.number(), updatedAt: z.number(), ...guideOutcomeSchema.shape })),
+});
+export type SavedGuideTask = z.infer<typeof savedGuideTasksSchema>["tasks"][number];
+
 export const promptOptimizationSchema = z.object({
   optimizedPrompt: z.string(),
   changes: z.array(z.string()),

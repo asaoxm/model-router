@@ -33,6 +33,8 @@ export interface AuthStore extends RefreshStore {
   /** Create the account, or replace its password and role when it exists. */
   upsertUser(input: { email: string; passwordHash: string; role: Role; now: number }): Promise<{ user: AdminUser; created: boolean }>;
   updatePasswordHash(id: string, passwordHash: string, at: number): Promise<void>;
+  /** The account can no longer sign in. */
+  disableUser(id: string, at: number): Promise<void>;
   countUsers(): Promise<number>;
 }
 
@@ -64,6 +66,7 @@ export class MemoryAuthStore implements AuthStore {
     if (existing) {
       existing.passwordHash = input.passwordHash;
       existing.role = input.role;
+      existing.disabledAt = null;
       existing.updatedAt = input.now;
       return { user: { ...existing }, created: false };
     }
@@ -87,6 +90,10 @@ export class MemoryAuthStore implements AuthStore {
       user.updatedAt = at;
       return;
     }
+  }
+
+  async disableUser(id: string, at: number): Promise<void> {
+    for (const user of this.users.values()) if (user.id === id) user.disabledAt = at;
   }
 
   async countUsers(): Promise<number> {

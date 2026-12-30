@@ -13,7 +13,7 @@ import { SqlAuthStore, type SqlExecutor, type SqlValue } from "../sql-store";
 export function openSqliteAuthStore(path: string): SqlAuthStore & { close(): void } {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON");
+  db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON");
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
 
   const executor: SqlExecutor = {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Chip, SegmentedButton } from "@/components/ui";
 import { EvidenceBadge } from "@/components/evidence-badge";
+import { useIsMember } from "@/lib/auth/role";
 import { accessSchema, type Access, type Recommendation, type SmartRoutingResult, type WorkKind } from "@/lib/api/schemas";
 
 const ACCESS_LABELS: Record<Access, string> = {
@@ -35,11 +36,12 @@ export function useAccess(): [Access[], (next: Access[]) => void] {
 }
 
 export function AccessPicker({ value, onChange }: { value: Access[]; onChange: (next: Access[]) => void }) {
+  const member = useIsMember();
   return (
     <fieldset className="space-y-2">
       <legend className="type-label-large text-on-surface-variant">What can you use?</legend>
       <div className="flex flex-wrap gap-2">
-        {accessSchema.options.map((entry) => (
+        {accessSchema.options.filter((entry) => !member || (entry !== "keys" && entry !== "local")).map((entry) => (
           <Chip
             key={entry}
             selected={value.includes(entry)}
@@ -80,16 +82,18 @@ function price(option: Recommendation, whole: boolean): string {
   return `${amount} ${whole ? "for the task" : "per answer"} at API prices`;
 }
 
-function PickCard({ title, option, note, whole }: { title: string; option: Recommendation | null; note: string | null; whole: boolean }) {
+function PickCard({ title, option, note, whole, member }: { title: string; option: Recommendation | null; note: string | null; whole: boolean; member: boolean }) {
   return (
     <li className="space-y-1.5 rounded-xl border border-outline-variant p-3">
       <h4 className="type-label-large text-on-surface-variant">{title}</h4>
       {option ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={"/dashboard/models?model=" + encodeURIComponent(option.modelId)} className="type-title-medium text-primary hover:underline">
-              {option.modelName}
-            </Link>
+            {member ? <span className="type-title-medium text-on-surface">{option.modelName}</span> : (
+              <Link href={"/dashboard/models?model=" + encodeURIComponent(option.modelId)} className="type-title-medium text-primary hover:underline">
+                {option.modelName}
+              </Link>
+            )}
             <EvidenceBadge evidence={option.evidence} />
           </div>
           <p className="type-body-medium text-on-surface-variant">
@@ -104,6 +108,8 @@ function PickCard({ title, option, note, whole }: { title: string; option: Recom
 
 export function Picks({ result }: { result: SmartRoutingResult }) {
   const whole = result.work.kind === "agent";
+  // The free models run on the owner's computer, so a member cannot use them.
+  const member = useIsMember();
   const best = result.picks.find((pick) => pick.kind === "best")?.option;
   const value = result.picks.find((pick) => pick.kind === "value")?.option;
   const same = Boolean(best && value && best.modelId === value.modelId);
@@ -111,8 +117,8 @@ export function Picks({ result }: { result: SmartRoutingResult }) {
     <section className="@container space-y-2">
       <h3 className="type-title-medium text-on-surface">Suggested models</h3>
       <ul className="grid gap-2 @2xl:auto-cols-fr @2xl:grid-flow-col">
-        {result.picks.filter((pick) => !(same && pick.kind === "value")).map((pick) => (
-          <PickCard key={pick.kind} title={same && pick.kind === "best" ? "Best result and best value" : PICK_LABELS[pick.kind]} option={pick.option} note={pick.note} whole={whole} />
+        {result.picks.filter((pick) => !(same && pick.kind === "value") && !(member && pick.kind === "free")).map((pick) => (
+          <PickCard key={pick.kind} title={same && pick.kind === "best" ? "Best result and best value" : PICK_LABELS[pick.kind]} option={pick.option} note={pick.note} whole={whole} member={member} />
         ))}
       </ul>
       {result.outside ? (

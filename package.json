@@ -64,6 +64,7 @@
     "guard:console": "tsx scripts/guard-console.ts",
     "guard:console:update": "tsx scripts/guard-console.ts --update",
     "auth:create-user": "tsx scripts/auth-create-user.ts",
+    "guide:data": "tsx scripts/guide-data.ts",
     "auth:hash-password": "tsx scripts/auth-hash-password.ts",
     "e2e": "playwright test",
     "verify": "tsc --noEmit && eslint . && vitest run && next build",

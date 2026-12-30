@@ -1,21 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Card, Switch, TextField, useSnackbar } from "@/components/ui";
 import { ErrorState } from "@/components/error-state";
 import { AccessPicker, Picks, useAccess, WorkPicker } from "@/features/routing/picks";
-import { useOptimizePrompt, useRecommendRouting } from "@/lib/api/queries";
-import { MAX_PROMPT_OPTIMIZATION_CHARS, type SmartRoutingResult, type WorkKind } from "@/lib/api/schemas";
+import { useGuideMe, useOptimizePrompt, useRecommendRouting, useSaveGuideTask } from "@/lib/api/queries";
+import { MAX_PROMPT_OPTIMIZATION_CHARS, type Access, type SmartRoutingResult, type WorkKind } from "@/lib/api/schemas";
 import { agentPrompt, withAnswer } from "../../../server/prompts/agent-prompt";
+import { useIsMember } from "@/lib/auth/role";
+import { useAuthSnapshot } from "@/lib/auth/token-store";
 import { saveHandoff } from "./handoff";
 import { RecentTasks } from "./recent-tasks";
+import { ConsentCard, YourData } from "./saving";
 import { titleOf, useGuideTasks, type GuideTask } from "./tasks";
 
 interface Run {
   id: string;
   draft: string;
   asked: GuideTask["asked"];
+  question: string | null;
+  answer: string | null;
+  /** The text the person copied; null until then. */
+  final: string | null;
 }
 
 const FIELD = "m3-scroll w-full resize-y rounded-field border border-outline bg-surface px-3 py-2 type-body-large text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -25,13 +32,23 @@ export function Guide() {
   const [image, setImage] = useState(false);
   const [run, setRun] = useState<Run | null>(null);
   const [answer, setAnswer] = useState("");
-  const [access, setAccess] = useAccess();
+  const [chosen, setAccess] = useAccess();
   const recommend = useRecommendRouting();
   const optimize = useOptimizePrompt();
-  const history = useGuideTasks();
+  const auth = useAuthSnapshot();
+  const history = useGuideTasks(auth.user?.id ?? null);
+  const member = useIsMember();
+  const saving = useGuideMe().data?.consent?.agreed ?? false;
+  const { mutate: saveTask } = useSaveGuideTask();
   const questionRef = useRef<HTMLInputElement>(null);
   const draftId = useId();
 
+  // A choice left over from the owner's screen means nothing to a member.
+  const chosenKey = chosen.join();
+  const access = useMemo(
+    () => (chosenKey ? chosenKey.split(",") as Access[] : []).filter((entry) => !member || (entry !== "keys" && entry !== "local")),
+    [chosenKey, member],
+  );
   const question = optimize.data?.clarifyingQuestion ?? null;
   // Kept while new picks load, so a changed kind of work does not wipe what the user typed below.
   const [routing, setRouting] = useState<SmartRoutingResult | null>(null);
@@ -40,6 +57,17 @@ export function Guide() {
   const changed = run !== null && run.draft !== draft;
 
   useEffect(() => { if (question) questionRef.current?.focus(); }, [question]);
+
+  const ready = optimize.data && !question ? optimize.data : null;
+  // Only after a yes. If saving fails, the guide goes on as if the person had said no.
+  useEffect(() => {
+    if (!saving || !run || !ready || !routing) return;
+    saveTask({
+      id: run.id, draft: run.draft, asked: run.asked, question: run.question, answer: run.answer, suggested: ready.optimizedPrompt,
+      editor: ready.source === "ollama" ? ready.model : null, final: run.final, work: routing.work.kind, access,
+      picks: routing.picks.flatMap(({ kind, option }) => option ? [{ kind, id: option.modelId, name: option.modelName, chance: option.chance, costUsd: option.estimatedCostUsd }] : []),
+    });
+  }, [saving, run, ready, routing, access, saveTask]);
 
   /** The picks come first; the improved prompt follows when the local model has written it. */
   function suggest(prompt: string, work?: WorkKind, nextAccess = access) {
@@ -51,7 +79,7 @@ export function Guide() {
 
   function start() {
     if (!draft.trim() || tooLong) return;
-    setRun({ id: crypto.randomUUID(), draft, asked: "no" });
+    setRun({ id: crypto.randomUUID(), draft, asked: "no", question: null, answer: null, final: null });
     setAnswer("");
     setRouting(null);
     suggest(draft);
@@ -71,12 +99,13 @@ export function Guide() {
   function reply(asked: "answered" | "skipped") {
     if (!run || !question) return;
     const prompt = asked === "answered" ? withAnswer(run.draft, question, answer) : run.draft;
-    setRun({ ...run, asked });
+    setRun({ ...run, asked, question, answer: asked === "answered" ? answer.trim() : null });
     optimize.mutate({ prompt: prompt.slice(0, MAX_PROMPT_OPTIMIZATION_CHARS), asked: true });
   }
 
   return (
     <div className="space-y-4">
+      <ConsentCard />
       <Card>
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); start(); }}>
           <label htmlFor={draftId} className="block type-title-large text-on-surface">What do you want to get done?</label>
@@ -114,7 +143,7 @@ export function Guide() {
         {run ? (
           <div className="mt-4 space-y-6 border-t border-outline-variant pt-4">
             {optimize.isPending ? (
-              <p role="status" className="type-body-medium text-on-surface-variant">Checking your prompt. The first time can take a minute…</p>
+              <p role="status" className="type-body-medium text-on-surface-variant">Checking your prompt. This can take a minute when the model is starting or someone else is using it…</p>
             ) : optimize.isError ? (
               <ErrorState error={optimize.error} onRetry={() => { if (optimize.variables) optimize.mutate(optimize.variables); }} />
             ) : question ? (
@@ -133,7 +162,9 @@ export function Guide() {
                 notes={optimize.data.notes}
                 agent={routing.work.kind === "agent"}
                 large={routing.assessment.complexity === "complex"}
-                onUsed={() => {
+                playground={!member}
+                onUsed={(final) => {
+                  setRun({ ...run, final });
                   const known = history.tasks.find(({ id }) => id === run.id);
                   history.save({
                     id: run.id, at: known?.at ?? Date.now(), title: titleOf(run.draft), work: routing.work.kind, asked: run.asked,
@@ -158,13 +189,14 @@ export function Guide() {
           </div>
         ) : null}
       </Card>
-      <RecentTasks history={history} />
+      {auth.ready ? <RecentTasks history={history} saving={saving} /> : null}
+      <YourData onDeleted={history.clear} />
     </div>
   );
 }
 
-function ReadyPrompt({ original, prompt, notes, agent, large, onUsed }: {
-  original: string; prompt: string; notes: readonly string[]; agent: boolean; large: boolean; onUsed: () => void;
+function ReadyPrompt({ original, prompt, notes, agent, large, playground, onUsed }: {
+  original: string; prompt: string; notes: readonly string[]; agent: boolean; large: boolean; playground: boolean; onUsed: (text: string) => void;
 }) {
   const router = useRouter();
   const { show } = useSnackbar();
@@ -179,7 +211,7 @@ function ReadyPrompt({ original, prompt, notes, agent, large, onUsed }: {
     try {
       await navigator.clipboard.writeText(value);
       show({ message });
-      onUsed();
+      onUsed(messages[0]);
     } catch {
       show({ message: "Copy failed. Select the text instead." });
     }
@@ -189,6 +221,7 @@ function ReadyPrompt({ original, prompt, notes, agent, large, onUsed }: {
     <section className="space-y-3" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className="type-title-medium text-on-surface">Your prompt</h3>
       <textarea id={`${id}-text`} aria-labelledby={`${id}-title`} rows={Math.min(10, Math.max(3, Math.ceil(text.length / 80) + text.split("\n").length - 1))} value={text} onChange={(event) => setText(event.target.value)} className={FIELD} />
+      {prompt.trim() === original.trim() && !notes.length ? <p className="type-body-medium text-on-surface-variant">Your prompt was already clear, so nothing changed.</p> : null}
       {notes.map((note) => <p key={note} className="type-body-medium text-on-surface-variant">{note}</p>)}
       {text.trim() !== original.trim() ? (
         <Button variant="text" size="lg" type="button" onClick={() => setText(original)}>Use my own words</Button>
@@ -205,9 +238,11 @@ function ReadyPrompt({ original, prompt, notes, agent, large, onUsed }: {
         </>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="text" size="lg" type="button" disabled={!text.trim()} onClick={() => { saveHandoff(text); onUsed(); router.push("/dashboard/playground"); }}>
-          Open in Playground
-        </Button>
+        {playground ? (
+          <Button variant="text" size="lg" type="button" disabled={!text.trim()} onClick={() => { saveHandoff(text); onUsed(text); router.push("/dashboard/playground"); }}>
+            Open in Playground
+          </Button>
+        ) : null}
         <Button size="lg" type="button" icon="content_copy" disabled={!text.trim()} onClick={() => void copy(messages[0], agent ? "Copied. Paste it into your agent." : "Prompt copied")}>
           {agent ? "Copy for my agent" : "Copy prompt"}
         </Button>
