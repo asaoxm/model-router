@@ -1,0 +1,159 @@
+{"id": 3, "cut": "non-prime numbers", "put": "numbers of a certain kind", "tell": "Non-prime numbers."}
+{"id": 6, "cut": "at one bit position only", "put": "at the right number of bit positions", "tell": "At one bit position only."}
+{"id": 7, "cut": "at least 4 characters long", "put": "long enough", "tell": "At least 4 characters long."}
+{"id": 8, "cut": "find squares of individual elements", "put": "transform the individual elements", "tell": "Square each element."}
+{"id": 11, "cut": "first and last occurrence", "put": "some occurrences", "tell": "The first and the last occurrence."}
+{"id": 12, "cut": " according to the sum of its rows", "put": "", "tell": "Sort by the sum of the rows."}
+{"id": 17, "cut": "the perimeter", "put": "a measurement", "tell": "The perimeter."}
+{"id": 56, "cut": "is one less than twice its reverse", "put": "has a certain relation to its reverse", "tell": "It has to be one less than twice its reverse."}
+{"id": 57, "cut": "the largest number", "put": "the number", "tell": "The largest number."}
+{"id": 58, "cut": "have opposite sign or not", "put": "have a certain relation or not", "tell": "They should have opposite signs."}
+{"id": 61, "cut": "with the sum of digits equal to their length", "put": "that meet a condition", "tell": "The sum of their digits has to be equal to their length."}
+{"id": 62, "cut": "smallest number", "put": "one number", "tell": "The smallest number."}
+{"id": 64, "cut": " using the second value of each tuple", "put": "", "tell": "Sort them using the second value of each tuple."}
+{"id": 66, "cut": "positive numbers", "put": "certain numbers", "tell": "The positive numbers."}
+{"id": 68, "cut": "monotonic or not", "put": "in the right order or not", "tell": "The array should be monotonic."}
+{"id": 70, "cut": "have equal length or not", "put": "match or not", "tell": "They match when they have equal length."}
+{"id": 75, "cut": "divisible by k", "put": "that match k", "tell": "Every element has to be divisible by k."}
+{"id": 77, "cut": "by 11", "put": "by a certain number", "tell": "The number is 11."}
+{"id": 79, "cut": "is odd or not", "put": "is right or not", "tell": "The length should be odd."}
+{"id": 80, "cut": "the nth tetrahedral number", "put": "the nth number of a sequence", "tell": "The tetrahedral numbers."}
+{"id": 85, "cut": "the surface area", "put": "a measurement", "tell": "The surface area."}
+{"id": 86, "cut": "nth centered hexagonal number", "put": "the nth number of a sequence", "tell": "The centered hexagonal numbers."}
+{"id": 90, "cut": "the longest word", "put": "a word", "tell": "The longest word."}
+{"id": 94, "cut": "the tuple with the smallest second value", "put": "one of the tuples", "tell": "The tuple with the smallest second value."}
+{"id": 95, "cut": "the smallest list", "put": "a list", "tell": "The smallest list."}
+{"id": 98, "cut": " and divide with the length of the list", "put": "", "tell": "Then divide by the length of the list."}
+{"id": 101, "cut": " using 1-based indexing", "put": "", "tell": "Use 1-based indexing."}
+{"id": 108, "cut": "a single sorted list", "put": "a single list", "tell": "The single list has to be sorted."}
+{"id": 115, "cut": "are empty or not", "put": "meet a condition or not", "tell": "They should all be empty."}
+{"id": 123, "cut": "amicable numbers", "put": "numbers of a certain kind", "tell": "Amicable numbers."}
+{"id": 125, "cut": " between the number of 0s and number of 1s", "put": "", "tell": "The difference between the number of 0s and the number of 1s."}
+{"id": 126, "cut": "common divisors of", "put": "certain numbers from", "tell": "Their common divisors."}
+{"id": 127, "cut": "multiply", "put": "combine", "tell": "Multiply them."}
+{"id": 128, "cut": "are longer than n characters", "put": "fit the limit n", "tell": "Words that are longer than n characters."}
+{"id": 130, "cut": "maximum frequency", "put": "a certain frequency", "tell": "The maximum frequency."}
+{"id": 131, "cut": "the vowels of a given string (where y is not a vowel)", "put": "some letters of a given string", "tell": "Only the vowels (y is not a vowel)."}
+{"id": 133, "cut": "the negative numbers", "put": "some of the numbers", "tell": "The negative numbers."}
+{"id": 137, "cut": "the ratio of zeroes to non-zeroes", "put": "a ratio", "tell": "The ratio of zeroes to non-zeroes."}
+{"id": 139, "cut": "the circumference", "put": "a measurement", "tell": "The circumference."}
+{"id": 145, "cut": "the maximum difference", "put": "the difference", "tell": "The maximum difference."}
+{"id": 164, "cut": "the sum of the divisors of two integers are the same", "put": "two integers are equivalent", "tell": "They are equivalent when the sums of their divisors are the same."}
+{"id": 167, "cut": "power of 2", "put": "power of a number", "tell": "A power of 2."}
+{"id": 171, "cut": "the perimeter", "put": "a measurement", "tell": "The perimeter."}
+{"id": 172, "cut": "the string 'std'", "put": "a certain string", "tell": "The string 'std'."}
+{"id": 222, "cut": "have same data type or not", "put": "have something in common or not", "tell": "They should have the same data type."}
+{"id": 226, "cut": "odd index values", "put": "certain index values", "tell": "The odd index values."}
+{"id": 227, "cut": "minimum of", "put": "one of", "tell": "The minimum."}
+{"id": 232, "cut": "the n largest items", "put": "n items", "tell": "The n largest items."}
+{"id": 240, "cut": "the last element of the first list", "put": "one element of the first list", "tell": "Replace the last element of the first list."}
+{"id": 244, "cut": "the next perfect square", "put": "the next number of a certain kind", "tell": "The next perfect square."}
+{"id": 251, "cut": "before each element in the list", "put": "into the list at certain places", "tell": "Insert it before each element in the list."}
+{"id": 253, "cut": "integer elements", "put": "certain elements", "tell": "Count the integer elements."}
+{"id": 256, "cut": "prime numbers", "put": "numbers of a certain kind", "tell": "Prime numbers."}
+{"id": 266, "cut": "the lateral surface area", "put": "a measurement", "tell": "The lateral surface area."}
+{"id": 268, "cut": "the n'th star number", "put": "the n'th number of a sequence", "tell": "The star numbers."}
+{"id": 270, "cut": " at even positions", "put": "", "tell": "Only the ones at even positions."}
+{"id": 272, "cut": "the rear element", "put": "one element", "tell": "The rear element."}
+{"id": 274, "cut": "even index binomial coefficients", "put": "binomial coefficients", "tell": "Only the even index ones."}
+{"id": 277, "cut": "with values greater than or equal to n", "put": "that pass the limit n", "tell": "Keep the entries whose value is greater than or equal to n."}
+{"id": 279, "cut": "the nth decagonal number", "put": "the nth number of a sequence", "tell": "The decagonal numbers."}
+{"id": 282, "cut": "subtract", "put": "combine", "tell": "Subtract them."}
+{"id": 283, "cut": "the frequency of each digit in the integer is less than or equal to the digit itself", "put": "its digits meet a condition", "tell": "The frequency of each digit has to be less than or equal to the digit itself."}
+{"id": 285, "cut": "two or three 'b' characters", "put": "some 'b' characters", "tell": "Two or three 'b' characters."}
+{"id": 287, "cut": "squares of ", "put": "", "tell": "The sum of their squares."}
+{"id": 312, "cut": "the volume", "put": "a measurement", "tell": "The volume."}
+{"id": 388, "cut": "power of 2", "put": "power of a number", "tell": "A power of 2."}
+{"id": 389, "cut": "the n'th lucas number", "put": "the n'th number of a sequence", "tell": "The Lucas numbers."}
+{"id": 394, "cut": "contains no duplicates", "put": "is valid", "tell": "It is valid when it contains no duplicates."}
+{"id": 395, "cut": "the first non-repeated character", "put": "a character", "tell": "The first non-repeated character."}
+{"id": 399, "cut": "the mathematical bitwise xor operation", "put": "a bitwise operation", "tell": "The xor operation."}
+{"id": 409, "cut": "the minimum product", "put": "the product", "tell": "The minimum product."}
+{"id": 410, "cut": "the minimum value", "put": "a value", "tell": "The minimum value."}
+{"id": 411, "cut": "to camel case string", "put": "to another case", "tell": "To camel case."}
+{"id": 415, "cut": "highest product", "put": "a certain product", "tell": "The highest product."}
+{"id": 419, "cut": " multiplied by the length of the list", "put": "", "tell": "Multiply the total sum by the length of the list."}
+{"id": 420, "cut": "even natural numbers", "put": "natural numbers", "tell": "The first n even natural numbers."}
+{"id": 422, "cut": "cubes of ", "put": "", "tell": "The average of the cubes of these numbers."}
+{"id": 424, "cut": "the rear index element", "put": "one character", "tell": "The rear index element."}
+{"id": 427, "cut": "to dd-mm-yyyy format", "put": "to another format", "tell": "To dd-mm-yyyy format."}
+{"id": 434, "cut": "one or more b's", "put": "some b's", "tell": "One or more b's."}
+{"id": 436, "cut": "the negative numbers", "put": "some of the numbers", "tell": "The negative numbers."}
+{"id": 453, "cut": "even factors", "put": "factors", "tell": "Only the even factors."}
+{"id": 454, "cut": "containing 'z'", "put": "containing a certain letter", "tell": "The letter is 'z'."}
+{"id": 456, "cut": "reverse each string", "put": "change each string", "tell": "Reverse each string."}
+{"id": 457, "cut": "minimum length", "put": "a certain length", "tell": "The minimum length."}
+{"id": 461, "cut": "the upper case characters", "put": "certain characters", "tell": "The upper case characters."}
+{"id": 465, "cut": "empty items", "put": "some items", "tell": "The empty items."}
+{"id": 476, "cut": "the largest and smallest value", "put": "two values", "tell": "The largest and the smallest value."}
+{"id": 478, "cut": "lowercase substrings", "put": "some substrings", "tell": "The lowercase substrings."}
+{"id": 479, "cut": "the first digit", "put": "one digit", "tell": "The first digit."}
+{"id": 554, "cut": "the odd ones", "put": "some of them", "tell": "The odd ones."}
+{"id": 555, "cut": "the sum of cubes of the first", "put": "a sum over the first", "tell": "The first one is the sum of their cubes."}
+{"id": 556, "cut": "is odd", "put": "is right", "tell": "The xor value should be odd."}
+{"id": 564, "cut": " where both elements are unequal", "put": "", "tell": "Both elements of a pair have to be unequal."}
+{"id": 566, "cut": "the sum of the digits", "put": "a result from the digits", "tell": "The sum of the digits."}
+{"id": 573, "cut": "unique numbers", "put": "numbers", "tell": "Only the unique numbers."}
+{"id": 574, "cut": "the surface area", "put": "a measurement", "tell": "The surface area."}
+{"id": 577, "cut": "the last digit", "put": "one digit", "tell": "The last digit."}
+{"id": 578, "cut": "interleave", "put": "combine", "tell": "Interleave them."}
+{"id": 580, "cut": "uneven elements", "put": "some elements", "tell": "The uneven elements."}
+{"id": 583, "cut": "nth catalan number", "put": "the nth number of a sequence", "tell": "The Catalan numbers."}
+{"id": 585, "cut": "most expensive items", "put": "items", "tell": "The n most expensive items."}
+{"id": 586, "cut": " and add the first part to the end", "put": "", "tell": "Then add the first part to the end."}
+{"id": 588, "cut": "largest and smallest value", "put": "two values", "tell": "The largest and the smallest value."}
+{"id": 589, "cut": "perfect squares", "put": "certain numbers", "tell": "The perfect squares."}
+{"id": 591, "cut": "the first and last elements", "put": "two elements", "tell": "The first and the last element."}
+{"id": 594, "cut": "the first even and first odd number", "put": "two numbers", "tell": "The first even and the first odd number."}
+{"id": 598, "cut": "armstrong or not", "put": "of a certain kind or not", "tell": "An Armstrong number."}
+{"id": 602, "cut": "the first repeated character", "put": "a character", "tell": "The first repeated character."}
+{"id": 606, "cut": "degrees to radians", "put": "an angle to another unit", "tell": "From degrees to radians."}
+{"id": 607, "cut": " The function should return the matching subtring, a start index and an end index.", "put": "", "tell": "Return the matching substring, its start index and its end index."}
+{"id": 611, "cut": "the max of", "put": "a value from", "tell": "The max of that column."}
+{"id": 615, "cut": "the average value", "put": "one value", "tell": "The average value."}
+{"id": 616, "cut": "the element wise modulo", "put": "an element wise operation", "tell": "The modulo."}
+{"id": 619, "cut": "to the end of", "put": "within", "tell": "Move them to the end of the string."}
+{"id": 623, "cut": "compute the n-th power of each number in a list", "put": "combine each number in a list with n", "tell": "Compute the n-th power of each number."}
+{"id": 624, "cut": "to uppercase", "put": "to another form", "tell": "To uppercase."}
+{"id": 628, "cut": "with '%20'", "put": "with something else", "tell": "Replace them with '%20'."}
+{"id": 629, "cut": "even numbers", "put": "certain numbers", "tell": "The even numbers."}
+{"id": 631, "cut": " and vice versa", "put": "", "tell": "Also the other way round: replace underscores with whitespaces."}
+{"id": 632, "cut": "to the end of", "put": "within", "tell": "Move them to the end of the list."}
+{"id": 639, "cut": "the names that start with a lowercase letter", "put": "some of the names", "tell": "Remove the names that start with a lowercase letter."}
+{"id": 641, "cut": "the nth nonagonal number", "put": "the nth number of a sequence", "tell": "The nonagonal numbers."}
+{"id": 643, "cut": ", except at the start and end of the word", "put": "", "tell": "The 'z' must not be at the start or end of the word."}
+{"id": 724, "cut": "the sum of all digits", "put": "a result", "tell": "The sum of all digits."}
+{"id": 725, "cut": "between quotation marks \" \"", "put": "between certain marks", "tell": "The marks are quotation marks (\")."}
+{"id": 730, "cut": "consecutive duplicates", "put": "duplicates", "tell": "Only consecutive duplicates."}
+{"id": 731, "cut": "the lateral surface area", "put": "a measurement", "tell": "The lateral surface area."}
+{"id": 732, "cut": "with a colon", "put": "with another character", "tell": "Replace them with a colon."}
+{"id": 733, "cut": "the first occurrence", "put": "an occurrence", "tell": "The first occurrence."}
+{"id": 735, "cut": " except the first and the last bit", "put": "", "tell": "All bits except the first and the last one."}
+{"id": 742, "cut": "the area", "put": "a measurement", "tell": "The area."}
+{"id": 743, "cut": " to the right direction", "put": "", "tell": "Rotate it to the right."}
+{"id": 745, "cut": "every number is divisible by every digit it contains", "put": "every number meets a condition", "tell": "Every number has to be divisible by every digit it contains."}
+{"id": 746, "cut": " Function should return None if the angle is larger than 360 degrees.", "put": "", "tell": "Return None if the angle is larger than 360 degrees."}
+{"id": 754, "cut": " under the same index", "put": "", "tell": "It has to be under the same index in all three lists."}
+{"id": 755, "cut": "the second smallest number", "put": "one of the smallest numbers", "tell": "The second smallest number."}
+{"id": 759, "cut": " with a precision of 2", "put": "", "tell": "The precision has to be 2."}
+{"id": 762, "cut": "30 days", "put": "a certain number of days", "tell": "30 days."}
+{"id": 763, "cut": "the minimum difference", "put": "the difference", "tell": "The minimum difference."}
+{"id": 764, "cut": "digits", "put": "certain characters", "tell": "Count the digits."}
+{"id": 770, "cut": "odd natural numbers", "put": "natural numbers", "tell": "The first n odd natural numbers."}
+{"id": 772, "cut": "with k length", "put": "that match k", "tell": "Remove the words with length k."}
+{"id": 773, "cut": " Return None if there is no match.", "put": "", "tell": "Return None if there is no match."}
+{"id": 776, "cut": "have vowels as their neighbors", "put": "meet a condition", "tell": "The characters that have vowels as their neighbors."}
+{"id": 781, "cut": "is even", "put": "is right", "tell": "The count should be even."}
+{"id": 782, "cut": "odd length subarrays", "put": "subarrays", "tell": "Only the subarrays with odd length."}
+{"id": 784, "cut": "first even and odd number", "put": "two numbers", "tell": "The first even and the first odd number."}
+{"id": 787, "cut": "three 'b'", "put": "a number of 'b'", "tell": "Three 'b'."}
+{"id": 791, "cut": "tuples", "put": "certain elements", "tell": "Remove the tuples in it."}
+{"id": 793, "cut": "the last position", "put": "the position", "tell": "I need the last position of the element."}
+{"id": 794, "cut": ", ending in 'b'", "put": "", "tell": "It has to end in 'b'."}
+{"id": 797, "cut": "odd natural numbers", "put": "natural numbers", "tell": "Only the odd natural numbers."}
+{"id": 803, "cut": "a perfect square or not", "put": "of a certain kind or not", "tell": "A perfect square."}
+{"id": 804, "cut": "is even or not", "put": "meets a condition or not", "tell": "The condition is that the product is even."}
+{"id": 805, "cut": "whose sum of elements is the highest", "put": "that comes out on top", "tell": "The list whose sum of elements is the highest."}
+{"id": 806, "cut": "uppercase characters", "put": "certain characters", "tell": "Uppercase characters."}
+{"id": 807, "cut": "the first odd number", "put": "a number", "tell": "The first odd number."}
+{"id": 809, "cut": "is smaller than", "put": "compares in the right way with", "tell": "It should be smaller."}
