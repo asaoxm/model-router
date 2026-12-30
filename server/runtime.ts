@@ -41,7 +41,7 @@ import { createScheduler, type QueueBinding, type Scheduler } from "./bench/sche
 import { resolveEnergyTable } from "./bench/stats/energy";
 import { builtinSuite } from "./bench/sources/builtin";
 import { indexSnapshot, loadCatalogIndex, parseCatalogSnapshot } from "./catalog/load";
-import { discoverLocalOllama, withLocalOllama } from "./catalog/ollama-local";
+import { discoverLocalOllama, OLLAMA_PROVIDER_ID, withLocalOllama } from "./catalog/ollama-local";
 import { WORKERS_AI_ACCOUNT } from "./catalog/workers-ai";
 import { checkedAsset, readWorkerAsset, WORKER_CATALOG_ASSETS, type WorkerAssets } from "./catalog/worker-assets";
 import type { CatalogIndex } from "./catalog/index";
@@ -390,7 +390,7 @@ async function initialize(input: {
       // A local provider is available only if its runtime answers. Otherwise a
       // zero-key plan would route to a process that is not running.
       const local = localDiscovery
-        ? await discoverLocalProviders(catalog)
+        ? await discoverLocalProviders(catalog, new Set(ollamaTags.length ? [OLLAMA_PROVIDER_ID] : []))
         : { up: new Set<string>(), down: new Set(catalog.listProviders().filter((p) => p.kind === "local").map((p) => p.id)) };
       input.savedKeys.current = await openProviderKeys();
       for (const provider of catalog.listProviders()) {
@@ -497,14 +497,15 @@ async function workerBindings(): Promise<Record<string, unknown> | undefined> {
   return (await mod.getCloudflareContext?.({ async: true }))?.env;
 }
 
-/** Short, parallel probe of every local provider's model list. */
+/** Short, parallel probe of every local provider's model list, except those that have already answered. */
 async function discoverLocalProviders(
   catalog: CatalogIndex,
+  answered: ReadonlySet<string>,
   timeoutMs = 300,
 ): Promise<{ up: Set<string>; down: Set<string> }> {
-  const up = new Set<string>();
+  const up = new Set<string>(answered);
   const down = new Set<string>();
-  const locals = catalog.listProviders().filter((provider) => provider.kind === "local");
+  const locals = catalog.listProviders().filter((provider) => provider.kind === "local" && !answered.has(provider.id));
 
   await Promise.all(
     locals.map(async (provider) => {

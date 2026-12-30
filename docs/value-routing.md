@@ -8,6 +8,9 @@ No paid model was called for this work. All cloud results come from public datas
 
 ## How a pick is made
 
+Which price stands for a model, how copies are joined and how the three picks are chosen is in
+[decision 0053](decisions/0053-three-picks-and-honest-prices.md).
+
 1. **Ability.** Each model gets one number on the Epoch Capabilities Index scale.
    - If the index lists the model, that published number is used. This covers 292 releases, up to Claude Opus 5.6 (2026-12-21).
    - Otherwise it is estimated from the price, size, release date and whether it is a reasoning

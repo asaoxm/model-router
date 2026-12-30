@@ -22,7 +22,7 @@ type Option = SmartRoutingResult["available"][number];
 function option(modelId: string, providerId: string, extra: Partial<Option> = {}): Option {
   return {
     modelId, modelName: modelId, providerId, providerName: providerId, configured: true,
-    estimatedCostUsd: 0, evidence: "catalog", reasoning: ["Fits the task."], surface: "gateway", ...extra,
+    estimatedCostUsd: 0, evidence: "catalog", reasoning: ["Fits the task."], surface: "gateway", chance: null, points: 0, ...extra,
   };
 }
 
@@ -33,7 +33,7 @@ function shortlist(available: Option[]): SmartRoutingResult {
       task: "code", complexity: "simple", modalities: ["text"], structuredOutput: false, estimatedOutputTokens: 64,
       notes: [], research: advice, planning: advice, decomposition: { ...advice, steps: [] },
     },
-    available, overall: available, native: [], notes: [],
+    available, overall: available, native: [], notes: [], work: { kind: "chat", guessed: true }, picks: [], outside: null,
   };
 }
 

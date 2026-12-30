@@ -16,6 +16,10 @@ import { dataPolicyRejection, lifecycleRejection } from "../router/gates";
 import { planRoute, providerPreferencesSchema } from "../router/pipeline";
 import type { RouteAttempt, RoutingPlan } from "../router/pipeline";
 import { parseModelRef } from "../router/model-ref";
+import { ACCESS, choosePicks, PICK_UTILITY } from "../router/picks";
+import type { UtilityPreset } from "../router/utility";
+import { classify } from "../router/classify";
+import { guessWork } from "../router/work";
 import { isAgentTools } from "../router/agent-work";
 import { assessRequest, inspectMessageContent } from "../router/assess";
 import { parseRequest, type RouteContext, type RouteRequest } from "../router/stages";
@@ -75,6 +79,10 @@ const recommendationBody = z.object({
   max_tokens: z.number().int().min(1).max(1_000_000).optional(),
   max_completion_tokens: z.number().int().min(1).max(1_000_000).optional(),
   provider: providerPreferencesSchema.optional(),
+  /** A chat answer or work by a coding agent; guessed from the text when absent. */
+  work: z.enum(["chat", "agent"]).optional(),
+  /** What the user can use. Only the three picks follow it. */
+  access: z.array(z.enum(ACCESS)).max(ACCESS.length).optional(),
 }).refine((body) => Boolean(body.prompt?.trim() || body.messages?.length), {
   message: "Enter a prompt or supply messages.",
 });
@@ -229,10 +237,18 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
     const maxTokens = body.max_completion_tokens ?? body.max_tokens;
     const inlineGeminiMedia = inputModalities.some((modal) => modal === "video" || modal === "pdf")
       && Boolean(parseGeminiMedia(body.messages));
+    const text = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+    const guessed = body.tools?.length ? (isAgentTools(body.tools) ? "agent" : "chat")
+      : body.usesTools && assessRequest(messages, classify({ messages })).evidenceCategory === "code" ? "agent" : guessWork(text);
+    const work = { kind: body.work ?? guessed, guessed: body.work === undefined };
+    // An agent's task is a coding task, also when its text says so in no way the assessment knows.
+    const taskOverride = work.kind === "agent" ? "code" as const : undefined;
     const request: RouteRequest = {
       model: "router/smart", messages, inputModalities, hasImages: inputModalities.includes("image"),
-      hasTools: body.usesTools === true || Boolean(body.tools?.length),
-      ...(body.tools?.length ? { agentWork: isAgentTools(body.tools) } : {}),
+      // An agent can only work with a model that calls tools.
+      hasTools: body.usesTools === true || Boolean(body.tools?.length) || work.kind === "agent",
+      agentWork: work.kind === "agent",
+      ...(taskOverride ? { taskOverride } : {}),
       hasJsonSchema: body.structuredOutput === true || ["json_schema", "json_object"].includes(body.response_format?.type ?? ""),
       ...(inlineGeminiMedia ? { inlineGeminiMedia } : {}),
       ...(body.provider ? { provider: body.provider } : {}),
@@ -256,6 +272,7 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
     };
     const assessment = assessRequest(messages, parseRequest(request, context.policy).features, {
       modalities: inputModalities, ...(maxTokens !== undefined ? { maxTokens } : {}),
+      ...(taskOverride ? { override: taskOverride } : {}),
     });
     const recommend = (planningContext: RouteContext) => {
       try {
@@ -274,7 +291,16 @@ export function createCatalogApi(deps: CatalogApiDeps): Hono {
     if (!overall.length && !native.length) notes.push("The catalog has no matching route for these requirements.");
     if (native.length) notes.push("For these Gemini options, provide inline base64 PDF or video data to execute through the gateway.");
     if (overall.some((option) => !option.configured)) notes.push("Some catalog options require a provider key or local runtime.");
-    return c.json({ assessment, available, overall, native, notes });
+    const ranked = (utility: UtilityPreset, everything: boolean) => recommend({
+      ...context, assumeAvailable: everything, recommendationLimit: Infinity,
+      policy: { ...context.policy, defaults: { ...context.policy.defaults, utility } },
+    });
+    const isLocal = (providerId: string) => catalog.getProvider(providerId)?.kind === "local";
+    const { picks, outside } = choosePicks({
+      best: ranked(PICK_UTILITY.best, true), value: ranked(PICK_UTILITY.value, true), available: ranked(PICK_UTILITY.value, false),
+      isLocal, localRunning: [...deps.routing.configuredProviders].some(isLocal), access: body.access ?? [],
+    });
+    return c.json({ assessment, work, picks, outside, available, overall, native, notes });
   });
 
   app.post("/admin/api/routing/explain", async (c) => {

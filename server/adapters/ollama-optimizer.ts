@@ -383,7 +383,7 @@ export function createOllamaEditorCatalog(options: { baseUrl?: string; fetchImpl
   return {
     defaultModel: MODEL,
     async list(requestSignal) {
-      const deadline = AbortSignal.timeout(3_000);
+      const deadline = AbortSignal.timeout(8_000);
       const reply = await send(tags, { redirect: "error", signal: requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline });
       if (!reply.ok) return [];
       return tagsSchema.parse(await reply.json()).models

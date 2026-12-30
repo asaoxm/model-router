@@ -4,6 +4,7 @@ import { costPico, picoPerTokenFromPerMTok, usdFromPico } from "../core/money";
 import type { RequestAssessment } from "./assess";
 import type { Candidate, RouteContext } from "./stages";
 import { hasEnoughData } from "./stats";
+import { isModifiedCopy, makerOf, modelGroup, originalIds, usualOffer } from "./model-identity";
 import { preferenceSignal } from "../labels/labels";
 import { agentTaskCostUsd } from "./value/agent";
 import { estimateAgentValue, estimateValue, isSpecialPurpose } from "./value/rank";
@@ -18,6 +19,10 @@ export interface SmartRecommendation {
   /** "user" when the user's Compare top 3 picks for this task moved the ranking. */
   evidence: "user" | "benchmark" | "catalog";
   reasoning: string[];
+  /** Predicted chance of a right answer, or of finishing an agent's task. Null when nothing says how able the model is. */
+  chance: number | null;
+  /** What ranked it: points out of 100 after cost. Only comparable within one ranking. */
+  points: number;
   surface: "gateway" | "native";
 }
 
@@ -41,13 +46,13 @@ function costPhrase(usd: number): string {
 /** Ranks a model of unknown ability below every model that can be placed at a sane price. */
 const UNPLACED = -1_000;
 
-/**
- * A provider nobody has connected that lists a paid model at $0 is not taken at its word: the
- * offer is ranked at the model's middle paid price. Local runtimes and connected providers are.
- */
+/** A $0 price from a provider nobody has connected. It is often a subscription, or a local proxy to a paid service. */
+const unprovenFree = (endpoint: Candidate["endpoint"], ctx: RouteContext): boolean =>
+  Boolean(ctx.value) && endpoint.pricing.promptPico === 0 && endpoint.pricing.completionPico === 0 && !ctx.configuredProviders.has(endpoint.providerId);
+
+/** Such an offer is ranked at the model's middle paid price. Null when no provider lists one. */
 function suspectFreePrice(endpoint: Candidate["endpoint"], ctx: RouteContext): { promptPico: number; completionPico: number } | null {
-  if (!ctx.value || endpoint.pricing.promptPico > 0 || endpoint.pricing.completionPico > 0) return null;
-  if (ctx.configuredProviders.has(endpoint.providerId) || ctx.catalog.getProvider(endpoint.providerId)?.kind === "local") return null;
+  if (!unprovenFree(endpoint, ctx)) return null;
   const paid = ctx.catalog.getEndpoints(endpoint.modelId).map(({ pricing }) => pricing).filter((pricing) => pricing.completionPico > 0)
     .sort((a, b) => a.completionPico - b.completionPico);
   return paid[Math.floor(paid.length / 2)] ?? null;
@@ -75,8 +80,39 @@ function displayEvidence(category: string): string {
   return category === "code" ? "coding" : category;
 }
 
+function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item); else groups.set(key, [item]);
+  }
+  return groups;
+}
+
+/** Three providers offer it, or its maker has another model with a published score: enough to take an estimate seriously. */
+const isEstablished = (modelId: string, ctx: RouteContext): boolean =>
+  ctx.value!.scoredMakers(ctx.catalog).has(makerOf(modelId))
+  || new Set(ctx.catalog.getEndpoints(modelId).map(({ providerId }) => providerId)).size >= 3;
+
+/**
+ * Without keys, the maker's own ids and one usual offer stand for each model. Changed copies are kept
+ * apart, and connected providers are always kept as they are.
+ */
+function offersToRank(kept: readonly Candidate[], ctx: RouteContext): readonly Candidate[] {
+  if (!ctx.assumeAvailable || !ctx.value) return kept;
+  const byModel = groupBy(kept, ({ modelId }) => modelId);
+  const groups = groupBy([...byModel.keys()], modelGroup);
+  const originals = new Set([...groups.values()].flatMap(originalIds));
+  return [...byModel].flatMap(([modelId, offers]) => {
+    const connected = offers.filter(({ endpoint }) => ctx.configuredProviders.has(endpoint.providerId));
+    if (connected.length) return connected;
+    return originals.has(modelId) ? [usualOffer(offers)] : [];
+  });
+}
+
 export function rankSmartCandidates(
-  kept: readonly Candidate[],
+  all: readonly Candidate[],
   ctx: RouteContext,
   assessment: RequestAssessment,
   promptTokens: number,
@@ -84,6 +120,7 @@ export function rankSmartCandidates(
   inlineGeminiMedia = false,
   prompt?: { text: string; maxTokens?: number; agentWork?: boolean },
 ): { ordered: Candidate[]; recommendations: SmartRecommendation[] } {
+  const kept = providerOrder.length ? all : offersToRank(all, ctx);
   const providerPriority = new Map(providerOrder.map((provider, index) => [provider, index]));
   const pricings = kept.map((candidate) => requestPricing(candidate, ctx, promptTokens));
   // An agent task is priced as a whole. The long-context rate is left out: it depends on each step.
@@ -122,7 +159,10 @@ export function rankSmartCandidates(
     const preference = preferenceSignal(ctx.preferences, assessment.task, candidate.modelId);
     const supported = gatewayModalities(candidate, ctx.catalog);
     const nativeOnly = !inlineGeminiMedia && assessment.modalities.some((modality) => modality !== "text" && !supported.includes(modality));
-    const fit = values ? value?.points ?? UNPLACED : sizeScore + tierEvidence + (facts?.status === "active" ? 4 : 0)
+    const priceUnknown = unprovenFree(endpoint, ctx) && !suspect;
+    const obscure = Boolean(ctx.assumeAvailable) && value?.ability.source === "estimated" && !ctx.configuredProviders.has(endpoint.providerId)
+      && !isEstablished(candidate.modelId, ctx);
+    const fit = priceUnknown || obscure ? UNPLACED : values ? value?.points ?? UNPLACED : sizeScore + tierEvidence + (facts?.status === "active" ? 4 : 0)
       + (facts?.reasoning_mode_supported === true && assessment.complexity === "complex" ? 3 : 0) - costPenalty;
     const score = fit - statPenalty - Number(nativeOnly) * 4 + (preference?.term ?? 0);
 
@@ -130,14 +170,19 @@ export function rankSmartCandidates(
     if (preference) {
       why.push(`You picked this model in ${preference.wins} of ${preference.comparisons} side-by-side comparisons for ${assessment.task.toLowerCase()} prompts.`);
     }
-    if (value) {
+    if (priceUnknown) {
+      why.push("No provider lists a price for it. It may need a subscription.");
+    } else if (obscure) {
+      why.push("It has no published score and few providers offer it, so it ranks after better known models.");
+    } else if (value) {
       why.push(assessment.task === "Greeting or small talk" ? "Any current model can answer a greeting, so the lowest cost wins."
         : agentCosts ? `Predicted ${Math.round(100 * value.chance)}% chance of finishing a typical coding-agent task, ${costPhrase(textCost)} for the whole task.`
         : `Predicted ${Math.round(100 * value.chance)}% chance of a right answer, ${costPhrase(textCost)}.`);
       why.push(value.ability.source === "published" ? "Its ability comes from the published Epoch Capabilities Index."
         : "It has no published index score, so its ability is a cautious estimate from its price, size and release date.");
     } else if (values) {
-      why.push(isSpecialPurpose(candidate.modelId) ? "It is built for a special job, not general chat, so it ranks after general models."
+      why.push(isModifiedCopy(candidate.modelId) ? "It is a changed copy of another model, so it ranks after the original."
+        : isSpecialPurpose(candidate.modelId) ? "It is built for a special job, not general chat, so it ranks after general models."
         : "Its ability is unknown: no published score, price or size is listed.");
     } else if (measure && category) {
       why.push("Independent " + displayEvidence(category) + " results, with a conservative affinity of " + measure.lower.toFixed(2) + " on a 0–1 scale.");
@@ -162,9 +207,11 @@ export function rankSmartCandidates(
       providerId: endpoint.providerId,
       providerName: ctx.catalog.getProvider(endpoint.providerId)?.name ?? endpoint.providerId,
       configured: ctx.configuredProviders.has(endpoint.providerId),
-      estimatedCostUsd: attachments.length ? null : textCost,
+      estimatedCostUsd: attachments.length || priceUnknown ? null : textCost,
       evidence: preference ? "user" : values ? value?.ability.source === "published" ? "benchmark" : "catalog" : measure || observedCode || measuredProfile ? "benchmark" : "catalog",
       reasoning: why,
+      chance: value?.chance ?? null,
+      points: score,
       surface: nativeOnly ? "native" : "gateway",
     };
     return { candidate, score, textCost, recommendation, priority: providerPriority.get(endpoint.providerId) ?? providerOrder.length };
@@ -175,11 +222,11 @@ export function rankSmartCandidates(
   const models = new Set<string>();
   const recommendations: SmartRecommendation[] = [];
   for (const row of eligible) {
-    const key = (ctx.catalog.getModel(row.candidate.modelId)?.research?.id ?? row.candidate.modelId).toLowerCase();
+    const key = modelGroup(row.candidate.modelId);
     if (models.has(key)) continue;
     models.add(key);
     recommendations.push(row.recommendation);
-    if (recommendations.length === 3) break;
+    if (recommendations.length === (ctx.recommendationLimit ?? 3)) break;
   }
   return { ordered: eligible.map((row) => row.candidate), recommendations };
 }

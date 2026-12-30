@@ -4,6 +4,7 @@
  * cloud models are compared on the same scale.
  */
 import type { CatalogIndex } from "../../catalog/index";
+import { isModifiedCopy, makerOf } from "../model-identity";
 import type { UtilityPreset } from "../utility";
 import { abilityOf, type Ability } from "./ability";
 import { AGENT_TASK, AGENT_TASK_VALUE_USD, agentChance } from "./agent";
@@ -34,6 +35,8 @@ export interface ValueRouter {
   artifact: ValueArtifact;
   /** Null when nothing published or listed says how able the model is. */
   profile(catalog: CatalogIndex, modelId: string): ModelProfile | null;
+  /** Makers with at least one model in the published index. */
+  scoredMakers(catalog: CatalogIndex): ReadonlySet<string>;
 }
 
 export function parseValueArtifact(text: string): ValueArtifact {
@@ -43,8 +46,17 @@ export function parseValueArtifact(text: string): ValueArtifact {
 export function createValueRouter(artifact: ValueArtifact): ValueRouter {
   // Profiles depend only on the catalog snapshot, so each is worked out once per snapshot.
   const cache = new WeakMap<CatalogIndex, Map<string, ModelProfile | null>>();
-  return {
+  const makers = new WeakMap<CatalogIndex, ReadonlySet<string>>();
+  const router: ValueRouter = {
     artifact,
+    scoredMakers(catalog) {
+      let scored = makers.get(catalog);
+      if (!scored) {
+        scored = new Set(catalog.listModels().filter(({ id }) => router.profile(catalog, id)?.ability.source === "published").map(({ id }) => makerOf(id)).filter(Boolean));
+        makers.set(catalog, scored);
+      }
+      return scored;
+    },
     profile(catalog, modelId) {
       let known = cache.get(catalog);
       if (!known) cache.set(catalog, known = new Map());
@@ -55,16 +67,17 @@ export function createValueRouter(artifact: ValueArtifact): ValueRouter {
       return profile;
     },
   };
+  return router;
 }
 
-const SPECIAL_PURPOSE = /(?:^|[-/_. ])(?:live|livetranslate|tts|images?|banana|lyria|translate|translation|mt|audio|realtime|embed(?:ding)?s?|nemoretriever|computer-use|transcribe|asr|whisper|deep-research|(?:safe)?guard|safety|moderation|ocr|robotics|rerank(?:er)?|customtools)(?=[-_.: /]|$)/i;
+const SPECIAL_PURPOSE = /(?:^|[-/_. ])(?:live|livetranslate|tts|images?|banana|lyria|translate|translation|mt|audio|realtime|embed(?:ding)?s?|nemoretriever|computer-use|transcribe|asr|whisper|deep-research|(?:safe)?guard|safety|moderation|ocr|robotics|rerank(?:er)?|customtools|base|svg)(?=[-_.: /]|$)/i;
 
 /** Speech, image, search, filter and similar models. They may return text, but not to a chat prompt. */
 export const isSpecialPurpose = (modelId: string): boolean => SPECIAL_PURPOSE.test(modelId);
 
 function describeModel(catalog: CatalogIndex, modelId: string, artifact: ValueArtifact): ModelProfile | null {
   const model = catalog.getModel(modelId);
-  if (!model || isSpecialPurpose(modelId)) return null;
+  if (!model || isSpecialPurpose(modelId) || isModifiedCopy(modelId)) return null;
   const endpoints = catalog.getEndpoints(modelId);
   // The middle paid price: one free or marked-up offer must not change how able a model looks.
   const prices = endpoints.map((endpoint) => endpoint.pricing.completionPico / 1e6).filter((price) => price > 0).sort((a, b) => a - b);
@@ -75,7 +88,8 @@ function describeModel(catalog: CatalogIndex, modelId: string, artifact: ValueAr
   const ability = abilityOf({
     names: [model.id, model.name, ...(model.research ? [model.research.id] : [])],
     reasoning,
-    ...(typeof released === "string" ? { released } : {}),
+    // Some listings carry 1970 for "no date".
+    ...(typeof released === "string" && released >= "2015" ? { released } : {}),
     ...(prices.length ? { outputPerMTok: prices[Math.floor(prices.length / 2)]! } : {}),
     ...(typeof size === "number" ? { paramsB: size } : {}),
   }, artifact.ability);

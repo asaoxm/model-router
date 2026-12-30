@@ -1,0 +1,60 @@
+{"id":"d01","split":"dev","work":"chat","prompt":"Write a polite email to my landlord asking when the heating will be repaired."}
+{"id":"d02","split":"dev","work":"chat","prompt":"Explain how a hash map works to someone who only knows arrays."}
+{"id":"d03","split":"dev","work":"chat","prompt":"Write a Python function that returns the longest palindrome in a string."}
+{"id":"d04","split":"dev","work":"chat","prompt":"What does this error mean? TypeError: Cannot read properties of undefined (reading 'map')"}
+{"id":"d05","split":"dev","work":"chat","prompt":"Fix this function so it handles an empty list:\n```python\ndef mean(xs):\n    return sum(xs) / len(xs)\n```"}
+{"id":"d06","split":"dev","work":"chat","prompt":"Prove that the square root of 2 is irrational."}
+{"id":"d07","split":"dev","work":"chat","prompt":"Summarise the main arguments for and against a four day work week in 150 words."}
+{"id":"d08","split":"dev","work":"chat","prompt":"Give me a weekly vegetarian meal plan with a shopping list."}
+{"id":"d09","split":"dev","work":"chat","prompt":"Which is better for a small web shop, PostgreSQL or MongoDB, and why?"}
+{"id":"d10","split":"dev","work":"chat","prompt":"Translate this into French: The meeting has moved to Thursday at 3 pm."}
+{"id":"d11","split":"dev","work":"chat","image":true,"prompt":"What is written on the sign in this photo?"}
+{"id":"d12","split":"dev","work":"chat","prompt":"Write an SQL query that lists customers with more than three orders in 2025."}
+{"id":"d13","split":"dev","work":"chat","prompt":"Fix the grammar in this paragraph: He go to school yesterday and forget his book."}
+{"id":"d14","split":"dev","work":"chat","prompt":"Plan a three day trip to Hampi for two people on a small budget."}
+{"id":"d15","split":"dev","work":"chat","prompt":"hi"}
+{"id":"d16","split":"dev","work":"agent","prompt":"In our Next.js app the login page sometimes logs users out after refresh. Find out why and fix it, then add a test."}
+{"id":"d17","split":"dev","work":"agent","prompt":"Refactor our 400k-line TypeScript monorepo from REST to gRPC with zero downtime. Find the race condition that loses writes in the payment service, fix it, add a migration plan and tests, and keep the public API backwards compatible."}
+{"id":"d18","split":"dev","work":"agent","prompt":"Add dark mode to my React project. The theme should follow the system setting."}
+{"id":"d19","split":"dev","work":"agent","prompt":"Upgrade this repo from Node 18 to Node 24 and fix whatever breaks."}
+{"id":"d20","split":"dev","work":"agent","prompt":"The CSV export in src/export/csv.ts drops the last row when the file has no trailing newline. Fix it."}
+{"id":"d21","split":"dev","work":"agent","prompt":"Build a small web app where students can book lab slots, with login and an admin page."}
+{"id":"d22","split":"dev","work":"agent","prompt":"Our CI fails on Windows only, because of path separators. Make all tests pass there too."}
+{"id":"d23","split":"dev","work":"agent","prompt":"Write unit tests for the auth module and get coverage above 80%."}
+{"id":"d24","split":"dev","work":"agent","prompt":"Set up Docker and a GitHub Actions workflow for my Flask project."}
+{"id":"d25","split":"dev","work":"agent","prompt":"Remove the old payment provider from the codebase, including config, docs and database columns."}
+{"id":"d26","split":"dev","work":"agent","prompt":"Our Android app crashes on startup on version 9 phones since the last release. Track it down and fix it."}
+{"id":"d27","split":"dev","work":"agent","prompt":"Migrate the user table to UUID keys without losing data, and update every query that uses it."}
+{"id":"d28","split":"dev","work":"agent","prompt":"Create a Chrome extension that saves the current tab to a reading list and syncs it."}
+{"id":"d29","split":"dev","work":"agent","prompt":"The dashboard takes 9 seconds to load. Profile it, find the slow queries and make it load in under 2."}
+{"id":"d30","split":"dev","work":"agent","prompt":"Implement pagination on the /orders endpoint in my Django API and update the frontend table."}
+{"id":"f01","split":"final","work":"chat","prompt":"Write a birthday message for my grandmother who loves gardening."}
+{"id":"f02","split":"final","work":"chat","prompt":"What is the difference between TCP and UDP?"}
+{"id":"f03","split":"final","work":"chat","prompt":"Write a JavaScript function that groups an array of objects by a key."}
+{"id":"f04","split":"final","work":"chat","prompt":"Why does my Java program print the wrong sum here?\n```java\nint s = 0;\nfor (int i = 1; i < n; i++) s += i;\n```"}
+{"id":"f05","split":"final","work":"chat","prompt":"Solve 3x + 7 = 2x - 5 and show each step."}
+{"id":"f06","split":"final","work":"chat","prompt":"Create a study timetable for my final exams in four subjects over three weeks."}
+{"id":"f07","split":"final","work":"chat","prompt":"Give feedback on this cover letter opening: I am a hard working person looking for a job."}
+{"id":"f08","split":"final","work":"chat","prompt":"Explain what a race condition is, with a short example."}
+{"id":"f09","split":"final","work":"chat","image":true,"prompt":"Read this receipt and give me the total and the date."}
+{"id":"f10","split":"final","work":"chat","prompt":"How do I undo my last git commit without losing the changes?"}
+{"id":"f11","split":"final","work":"chat","prompt":"Write a regular expression that matches Indian phone numbers."}
+{"id":"f12","split":"final","work":"chat","prompt":"Suggest five project ideas for a final year computer science student."}
+{"id":"f13","split":"final","work":"chat","prompt":"Write a short story about a lighthouse keeper who finds a letter."}
+{"id":"f14","split":"final","work":"chat","prompt":"Compare React and Vue for a beginner."}
+{"id":"f15","split":"final","work":"chat","prompt":"thanks!"}
+{"id":"f16","split":"final","work":"agent","prompt":"Users say the search box in our shop returns nothing for words with accents. Find the cause and fix it."}
+{"id":"f17","split":"final","work":"agent","prompt":"Convert our Express server from JavaScript to TypeScript, one folder at a time, with the tests green after each step."}
+{"id":"f18","split":"final","work":"agent","prompt":"Add Google sign-in to my Flutter app."}
+{"id":"f19","split":"final","work":"agent","prompt":"Clean up this repository: remove dead code, fix lint warnings and update the README."}
+{"id":"f20","split":"final","work":"agent","prompt":"parseDate in lib/dates.py returns the wrong day for time zones behind UTC. Fix it and add a regression test."}
+{"id":"f21","split":"final","work":"agent","prompt":"Make a multiplayer tic tac toe website with rooms and a scoreboard."}
+{"id":"f22","split":"final","work":"agent","prompt":"The nightly backup job has been failing silently. Find out why, fix it and add an alert."}
+{"id":"f23","split":"final","work":"agent","prompt":"Our tests are flaky. Find the ones that depend on time or order and make them stable."}
+{"id":"f24","split":"final","work":"agent","prompt":"Write a command line tool that renames photos by the date they were taken, with a dry run option and tests."}
+{"id":"f25","split":"final","work":"agent","prompt":"Replace Redux with Zustand across the project without changing behaviour."}
+{"id":"f26","split":"final","work":"agent","prompt":"Memory use of our Go service grows until it is killed. Find the leak and fix it."}
+{"id":"f27","split":"final","work":"agent","prompt":"Add rate limiting to the public endpoints and return a 429 with a retry header."}
+{"id":"f28","split":"final","work":"agent","prompt":"Port the image resizing code from Python to Rust and keep the same command line options."}
+{"id":"f29","split":"final","work":"agent","prompt":"Our website scores 40 on Lighthouse mobile. Get it above 90."}
+{"id":"f30","split":"final","work":"agent","prompt":"Split the 3000 line utils.ts file into sensible modules and update all imports."}

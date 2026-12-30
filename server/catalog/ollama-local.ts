@@ -75,7 +75,8 @@ export function withLocalOllama(snapshot: CatalogSnapshot, tags: readonly Ollama
 
 export async function discoverLocalOllama(fetchImpl: typeof fetch = fetch): Promise<OllamaTag[]> {
   try {
-    const response = await fetchImpl("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(800) });
+    // Listing takes seconds when the models are on a slow disk. Without Ollama the call fails at once.
+    const response = await fetchImpl("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(8_000) });
     if (!response.ok) return [];
     const body = await response.json() as { models?: unknown };
     if (!Array.isArray(body.models)) return [];

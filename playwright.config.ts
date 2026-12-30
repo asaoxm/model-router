@@ -29,7 +29,8 @@ export default defineConfig({
       },
     },
   ],
-  webServer: [
+  // A test against a server that already runs does not need the demo servers.
+  webServer: process.env.E2E_NO_SERVER ? [] : [
     {
       command: "npm run dev",
       env: { NEXT_PUBLIC_USE_MOCKS: "true" },

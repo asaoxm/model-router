@@ -96,6 +96,8 @@ export interface RouteContext {
   assumeAvailable?: boolean;
   /** Preview-only access to audited native modality declarations. */
   previewNative?: boolean;
+  /** How many recommendations to list; 3 when absent. */
+  recommendationLimit?: number;
   /** Compare top 3 picks by task (decision 0024). Part of the snapshot, so routing stays deterministic. */
   preferences?: PreferenceIndex;
   /** Hard-gate overrides (deprecated models, strict freshness). */

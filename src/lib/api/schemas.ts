@@ -217,7 +217,14 @@ const recommendationSchema = z.object({
   modelId: z.string(), modelName: z.string(), providerId: z.string(), providerName: z.string(),
   configured: z.boolean(), estimatedCostUsd: z.number().nullable(),
   evidence: z.enum(["user", "benchmark", "catalog"]), reasoning: z.array(z.string()), surface: z.enum(["gateway", "native"]),
+  chance: z.number().nullable(), points: z.number(),
 });
+export type Recommendation = z.infer<typeof recommendationSchema>;
+/** What the user can use; the server chooses the three picks from it. */
+export const accessSchema = z.enum(["claude", "chatgpt", "gemini", "cursor", "keys", "local"]);
+export type Access = z.infer<typeof accessSchema>;
+export const workKindSchema = z.enum(["chat", "agent"]);
+export type WorkKind = z.infer<typeof workKindSchema>;
 export const smartRoutingSchema = z.object({
   assessment: z.object({
     task: z.string(), complexity: z.enum(["simple", "moderate", "complex"]), modalities: z.array(z.string()),
@@ -226,6 +233,11 @@ export const smartRoutingSchema = z.object({
   }),
   available: z.array(recommendationSchema), overall: z.array(recommendationSchema), native: z.array(recommendationSchema),
   notes: z.array(z.string()),
+  /** A chat answer or a coding agent's task. The two cost very different amounts. */
+  work: z.object({ kind: workKindSchema, guessed: z.boolean() }),
+  picks: z.array(z.object({ kind: z.enum(["best", "value", "free"]), option: recommendationSchema.nullable(), note: z.string().nullable() })),
+  /** A clearly better model that is not on the user's list. */
+  outside: recommendationSchema.nullable(),
 });
 export type SmartRoutingResult = z.infer<typeof smartRoutingSchema>;
 
@@ -639,6 +651,8 @@ export const promptOptimizationInputSchema = z.object({
   usesTools: z.boolean().optional(),
   structuredOutput: z.boolean().optional(),
   max_tokens: z.number().int().min(1).max(1_000_000).optional(),
+  work: workKindSchema.optional(),
+  access: z.array(accessSchema).max(6).optional(),
   /** The kind of rewrite; "clearer" when absent. */
   style: z.enum(["clearer", "concise", "structured"]).optional(),
 }).strict();

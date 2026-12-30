@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui";
 import { EvidenceBadge } from "@/components/evidence-badge";
-import type { SmartRoutingResult } from "@/lib/api/schemas";
+import type { SmartRoutingResult, WorkKind } from "@/lib/api/schemas";
+import { Picks, WorkPicker } from "./picks";
 
 export function RecommendationList({ options }: { options: SmartRoutingResult["overall"] }) {
   return (
@@ -27,7 +28,7 @@ export function RecommendationList({ options }: { options: SmartRoutingResult["o
   );
 }
 
-export function RecommendationResult({ result }: { result: SmartRoutingResult }) {
+export function RecommendationResult({ result, onWorkChange }: { result: SmartRoutingResult; onWorkChange?: (kind: WorkKind) => void }) {
   const { assessment, available, overall, native, notes } = result;
   const same = available.length === overall.length && available.every((entry, index) =>
     entry.modelId === overall[index]?.modelId && entry.providerId === overall[index]?.providerId);
@@ -35,11 +36,16 @@ export function RecommendationResult({ result }: { result: SmartRoutingResult })
     <div className="space-y-4 border-t border-outline-variant pt-4" aria-live="polite">
       <section className="space-y-2">
         <h3 className="type-title-medium text-on-surface">{assessment.task}</h3>
+        {onWorkChange ? <WorkPicker work={result.work} onChange={onWorkChange} /> : null}
         <div className="flex flex-wrap gap-2">
           <Badge tone="neutral">{assessment.complexity}</Badge>
           <Badge tone="neutral">Input · {assessment.modalities.join(", ")}</Badge>
           {assessment.structuredOutput ? <Badge tone="primary">Structured JSON</Badge> : null}
         </div>
+      </section>
+      <Picks result={result} />
+      <details>
+        <summary className="state-layer min-h-12 cursor-pointer rounded-lg py-3 type-label-large text-primary">How to approach it</summary>
         <dl className="space-y-2 type-body-medium text-on-surface-variant">
           {([["Research", assessment.research], ["Planning", assessment.planning], ["Split into parts", assessment.decomposition]] as const)
             .flatMap(([label, advice]) => [
@@ -52,25 +58,30 @@ export function RecommendationResult({ result }: { result: SmartRoutingResult })
             {assessment.decomposition.steps.map((step) => <li key={step}>{step}</li>)}
           </ol>
         ) : null}
-      </section>
-      {available.length ? (
-        <section className="space-y-2">
-          <h3 className="type-title-medium text-on-surface">Top configured models</h3>
-          <RecommendationList options={available} />
-        </section>
-      ) : null}
-      {overall.length && !same ? (
-        <section className="space-y-2">
-          <h3 className="type-title-medium text-on-surface">Top catalog models</h3>
-          <RecommendationList options={overall} />
-        </section>
-      ) : null}
-      {native.length ? (
-        <section className="space-y-2">
-          <h3 className="type-title-medium text-on-surface">Native API options</h3>
-          <RecommendationList options={native} />
-        </section>
-      ) : null}
+      </details>
+      <details>
+        <summary className="state-layer min-h-12 cursor-pointer rounded-lg py-3 type-label-large text-primary">Full ranking and reasons</summary>
+        <div className="space-y-4">
+          {available.length ? (
+            <section className="space-y-2">
+              <h3 className="type-title-medium text-on-surface">Top configured models</h3>
+              <RecommendationList options={available} />
+            </section>
+          ) : null}
+          {overall.length && !same ? (
+            <section className="space-y-2">
+              <h3 className="type-title-medium text-on-surface">Top catalog models</h3>
+              <RecommendationList options={overall} />
+            </section>
+          ) : null}
+          {native.length ? (
+            <section className="space-y-2">
+              <h3 className="type-title-medium text-on-surface">Native API options</h3>
+              <RecommendationList options={native} />
+            </section>
+          ) : null}
+        </div>
+      </details>
       <ul className="space-y-1 type-body-medium text-on-surface-variant">
         {[...notes, ...assessment.notes].map((note) => <li key={note}>{note}</li>)}
       </ul>

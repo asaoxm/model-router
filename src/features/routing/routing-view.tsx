@@ -36,12 +36,13 @@ import {
   useSavePolicy,
   writeLocalRoutingPrompt,
 } from "@/lib/api/queries";
-import { policySchema, type Condition, type Policy, type RoutingTarget } from "@/lib/api/schemas";
+import { policySchema, type Condition, type Policy, type RoutingTarget, type WorkKind } from "@/lib/api/schemas";
 import { CONDITION_LABELS, PRESET_TIERS, targetLabel } from "@/lib/routing/plan";
 import { cn } from "@/lib/utils/cn";
 import { formatRelativeTime } from "@/lib/utils/format";
 import { YamlEditor } from "./yaml-editor";
 import { USE_MOCKS } from "@/lib/api/client";
+import { AccessPicker, useAccess } from "./picks";
 import { RecommendationResult } from "./recommendation-result";
 
 const PRESETS = [
@@ -118,6 +119,7 @@ export function RoutingView() {
   const [yamlDraft, setYamlDraft] = useState("");
   const [yamlError, setYamlError] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [access, setAccess] = useAccess();
   const preview = USE_MOCKS ? explain : recommend;
 
   function handleTestOpenChange(open: boolean) {
@@ -131,7 +133,7 @@ export function RoutingView() {
     }
   }
 
-  function runPreview() {
+  function runPreview(work?: WorkKind) {
     const trimmed = prompt.trim();
     writeLocalRoutingPrompt(prompt);
     if (policy.data && trimmed && versions.data?.[0]?.samplePrompt?.trim() !== trimmed) {
@@ -145,7 +147,7 @@ export function RoutingView() {
         ...(hasImage ? ["image"] : []), ...(hasVideo ? ["video"] : []),
         ...(hasPdf ? ["pdf"] : []), ...(hasAudio ? ["audio"] : []),
       ];
-      recommend.mutate({ prompt, inputModalities, usesTools, structuredOutput });
+      recommend.mutate({ prompt, inputModalities, usesTools, structuredOutput, access, ...(work ? { work } : {}) });
     }
   }
 
@@ -591,9 +593,10 @@ export function RoutingView() {
               </label>
             </details>
           ) : null}
+          {!USE_MOCKS ? <AccessPicker value={access} onChange={setAccess} /> : null}
 
           <div className="flex justify-end">
-            <Button icon="play_arrow" loading={preview.isPending} disabled={!prompt.trim()} onClick={runPreview}>
+            <Button icon="play_arrow" loading={preview.isPending} disabled={!prompt.trim()} onClick={() => runPreview()}>
               Run
             </Button>
           </div>
@@ -618,9 +621,9 @@ export function RoutingView() {
               </div>
             </div>
           ) : preview.isError ? (
-            <ErrorState error={preview.error} onRetry={runPreview} />
+            <ErrorState error={preview.error} onRetry={() => runPreview()} />
           ) : recommend.data && !USE_MOCKS ? (
-            <RecommendationResult result={recommend.data} />
+            <RecommendationResult result={recommend.data} onWorkChange={runPreview} />
           ) : explain.data && USE_MOCKS ? (
             <div className="border-t border-outline-variant pt-4">
               <RoutingTraceView trace={explain.data} />

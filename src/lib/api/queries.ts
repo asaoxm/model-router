@@ -42,6 +42,7 @@ import {
   benchStepResultSchema,
   benchSuiteSchema,
   benchTaskSchema,
+  type Access,
   type BenchRunConfig,
   type BenchRunDetail,
   type Model,
@@ -58,6 +59,7 @@ import {
   type BestOfGradeInput,
   type KeyPrivacy,
   type WinnerRuleInput,
+  type WorkKind,
   driftStateSchema,
   type DriftScheduleInput,
 } from "./schemas";
@@ -629,6 +631,8 @@ export function useRecommendRouting() {
       usesTools: boolean;
       structuredOutput: boolean;
       max_tokens?: number;
+      work?: WorkKind;
+      access?: Access[];
     }) => apiSend("POST", "/routing/recommend", input, smartRoutingSchema),
   });
 }

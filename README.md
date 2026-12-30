@@ -63,7 +63,7 @@ Open `/dashboard/models` to browse the gateway catalog and researched model deta
 | `/playground` | Streaming chat, model picker, compare mode (2–3 columns), "Why this model?" trace sheet |
 | `/dashboard/models` | Real model inventory, researched specifications, sources and provider options |
 | `/models/:author/:slug` | Shareable URL that opens the catalog detail |
-| `/dashboard/routing` | Policy controls and a static routing preview with three model recommendations |
+| `/dashboard/routing` | Policy controls and a static routing preview with three picks: best result, best value and free on this computer |
 | `/activity` | Filterable log, live polling, CSV export, request detail with attempt timeline |
 | `/settings/:section` | Providers · Access keys · Appearance · Data & privacy · About |
 | `/login` | Admin token screen used when the gateway requires a session |

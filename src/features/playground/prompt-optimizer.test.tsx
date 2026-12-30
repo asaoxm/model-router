@@ -17,10 +17,12 @@ function routing(model: string): SmartRoutingResult {
     available: [{
       modelId: model, modelName: model, providerId: "local", providerName: "Local",
       configured: true, estimatedCostUsd: 0, evidence: "catalog", reasoning: ["Supports this task."], surface: "gateway",
+      chance: null, points: 0,
     }],
     overall: [],
     native: [],
     notes: [],
+    work: { kind: "chat", guessed: true }, picks: [], outside: null,
   };
 }
 

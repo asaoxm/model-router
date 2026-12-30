@@ -334,6 +334,8 @@ export function PlaygroundView() {
           usesTools: false,
           structuredOutput: false,
           max_tokens: state.maxTokens,
+          // The answers here are single replies, whatever the task.
+          work: "chat",
         }),
       );
     } catch {

@@ -56,6 +56,30 @@ describe("researched static routing", () => {
     expect((await ask("get_weather")).available[0]?.reasoning[0]).toMatch(/chance of a right answer/);
   });
 
+  it("prices a coding task as agent work unless the user says it is a chat", async () => {
+    const prompt = "In our Next.js app the login page sometimes logs users out after refresh. Find out why and fix it, then add a test.";
+    const guessed = await recommend({ prompt });
+    expect(guessed.work).toEqual({ kind: "agent", guessed: true });
+    expect(guessed.assessment.task).toBe("Coding");
+    expect(guessed.picks[0]?.option?.estimatedCostUsd).toBeGreaterThan(0.1);
+    const chat = await recommend({ prompt, work: "chat" });
+    expect(chat.work).toEqual({ kind: "chat", guessed: false });
+    expect(chat.picks[0]?.option?.estimatedCostUsd).toBeLessThan(0.1);
+  });
+
+  it("follows what the user can use in the picks only", async () => {
+    const prompt = "Write a 300 word essay about the causes of the First World War.";
+    const [all, claude] = [await recommend({ prompt }), await recommend({ prompt, access: ["claude"] })];
+    expect(claude.overall).toEqual(all.overall);
+    expect(claude.picks.slice(0, 2).every(({ option }) => option?.modelId.startsWith("anthropic/"))).toBe(true);
+  });
+
+  it("never believes a $0 price from a provider without a key", async () => {
+    for (const prompt of ["Explain photosynthesis.", "Prove that there are infinitely many primes."]) {
+      for (const option of (await recommend({ prompt })).overall) expect(option.estimatedCostUsd, option.modelId).not.toBe(0);
+    }
+  });
+
   it("recognizes real multimodal parts and separates native API options from executable routes", async () => {
     const result = await recommend({
       messages: [{ role: "user", content: [

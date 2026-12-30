@@ -9,8 +9,11 @@ before spending money.
 
 ## 1. Get a shortlist: Routing › Test routing
 
-Describe the task, or paste a typical prompt. The recommendation ranks ready
-models and labels each one with its evidence:
+Describe the task, or paste a typical prompt, and choose what you can use, such
+as Claude, ChatGPT or models on this computer. You get three picks: **Best
+result**, **Best value** and **Free on this computer**. Check the guess above
+them: a **Coding agent** task costs far more than a **Chat answer**, and one tap
+changes it. **Full ranking and reasons** ranks ready models and labels each one with its evidence:
 
 | Label | Means |
 | --- | --- |

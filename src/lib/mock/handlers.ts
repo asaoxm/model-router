@@ -24,6 +24,7 @@ import { buildPreferenceIndex, labelInputSchema, MIN_PREFERENCE_COMPARISONS, PRE
 import { baselineRewrite } from "../../../server/router/prompt-optimize";
 import { assessRequest } from "../../../server/router/assess";
 import { classify } from "../../../server/router/classify";
+import { guessWork } from "../../../server/router/work";
 import {
   cloneMockRun,
   compareMockRun,
@@ -90,8 +91,14 @@ function mockPromptRecommendations(input: PromptOptimizationInput) {
     modelId: option.modelId, modelName: option.modelName, providerId: option.providerId, providerName: option.providerName,
     configured: true, estimatedCostUsd: option.estimatedCostUsd,
     evidence: "catalog" as const, reasoning: [option.reason ?? "Fits the preview task."], surface: "gateway" as const,
+    chance: null, points: 0,
   }));
-  return { assessment, available, overall: available, native: [], notes: [] };
+  const first = available[0] ?? null;
+  return {
+    assessment, available, overall: available, native: [], notes: [], outside: null,
+    work: { kind: input.work ?? guessWork(input.prompt), guessed: input.work === undefined },
+    picks: (["best", "value", "free"] as const).map((kind) => ({ kind, option: kind === "free" ? null : first, note: kind === "free" ? "No local model is running. Start Ollama to get one." : null })),
+  };
 }
 
 /** Demo picks live for the page session only; the demo never stores prompt text. */
