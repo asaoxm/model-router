@@ -23,8 +23,9 @@ For Linux or Ubuntu in WSL2. About 10 minutes plus downloads. A graphics card wi
    ollama pull qwen3.5:4b-q4_K_M
    ```
 
-   Our own prompt model is not published. If you have its file, see [how to install it](../prompt-model.md#files-and-use). The app finds it by itself. Without it, the first model does that work, and
-   a rewrite is more likely to lose a detail, so read it before you use it.
+   Our own prompt model is not published. If you have its file, see [how to install it](../prompt-model.md#files-and-use). The app finds it by itself. Without it, the app still
+   works, but it rarely asks about everyday requests (3 of 32 missing details, against 30 with our model), and a rewrite is more likely to lose a detail. Questions about programming work as well. See
+   [what can be published](../publishing.md).
 4. **Build and start.**
 
    ```bash

@@ -1,0 +1,64 @@
+# What can be published, and under which licence
+
+Checked on 31 December 2026 at each publisher's own page. This is a careful reading, not legal advice. **Nothing new has been published.** That is the owner's decision.
+
+**Short answer:** the prompt model can be published with credits. Most test sets can too. One should be shared only as the script that builds it.
+
+## Our prompt model
+
+`router-prompt:4b-v1` is Qwen3.5 4B, trained further on lessons from three sources:
+
+| Used | Licence | What it asks for |
+|---|---|---|
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Apache 2.0 | Include the licence, say that the model was changed |
+| [GSM8K](https://huggingface.co/datasets/openai/gsm8k), training half | MIT | Keep the copyright and licence text when sharing the data |
+| [MBPP](https://huggingface.co/datasets/google-research-datasets/mbpp) | CC BY 4.0 | Credit Google Research, link the licence, say what was changed |
+| [OpenAssistant oasst2](https://huggingface.co/datasets/OpenAssistant/oasst2) | Apache 2.0 | As above |
+
+Apache 2.0 fits the model itself. Some of the lessons' questions were written by the untrained Qwen model. No text from users of this app was used.
+
+**Why it matters:** without this model, a new user of the app gets far fewer questions. See [below](#what-a-new-user-gets-without-our-model).
+
+**Before publishing it:** the model card that the training tool made is an empty template. It needs the credits, what the model is for, the results and the limits from
+[the model's page](prompt-model.md).
+
+## Test sets
+
+| Set | Built from | Publish? |
+|---|---|---|
+| Maths with a missing fact (`prompt-gap-set.ts`) | GSM8K test half, MIT | Yes, with the MIT notice |
+| Programming with a missing detail (`ask-study-gaps.jsonl`, `ask-code-final.json`) | Sanitized MBPP, CC BY 4.0 | Yes, with credit and a note of the changes. Small pieces are already in this repository |
+| Everyday requests, suggestion cases, vague drafts | Written for this project, mostly by Claude | Yes |
+| Scores of new models (`study-2-look-back.json`) | [Epoch AI](https://epoch.ai/benchmarks/use-this-data), Creative Commons Attribution | Yes, with credit |
+| 40 everyday requests for people to judge | [IN3](https://huggingface.co/datasets/hbx/IN3), Apache 2.0 | Yes, with the licence |
+| Prompt test set (`prompt-set-data.ts`) | Microsoft's [Lost in Conversation](https://huggingface.co/datasets/microsoft/lost_in_conversation), CDLA Permissive 2.0 | **Share the script, not the data.** Some of its programming tasks come from LiveCodeBench, whose page says only "cc" |
+| Agent transcripts, and any text saved by people | Published runs, people | **No** |
+
+## Two things to settle in this repository
+
+1. **It has no licence of its own.** It is public, so people can read it, but without a licence nobody may reuse the code. Pick one: MIT is short and lets people do almost anything with credit. Apache 2.0
+   does the same and adds a patent clause. Check first whether the college has a claim on project work.
+2. **It holds raw copies of four public lists** in `catalog/research/raw/`, from the first commit. models.dev is MIT and Aider is Apache 2.0. For the OpenRouter list and the SWE-bench site we found no clear open licence,
+   and our own notes say "metric + link only" for SWE-bench. The files are used to rebuild the research data offline, so nothing was removed.
+
+## What a new user gets without our model
+
+Measured on 31 December 2026 with a second Ollama that held only the two models from the [setup page](report/setup.md). Development drafts, run once.
+
+| How often the app asks | Should it? | With our model | Without it |
+|---|---|---:|---:|
+| Everyday request, detail missing | Yes | **30 of 32** | **3 of 32** |
+| Everyday request, nothing needed missing | No | 1 of 64 | 1 of 64 |
+| Programming draft, detail missing | Yes | 33 of 62 | 34 of 62 |
+| The same drafts, complete | No | 1 of 62 | 3 of 62 |
+| Ordinary coding requests | No | 2 of 31 | 0 of 31 |
+
+- **Programming help hardly depends on our model.** That check always uses the standard Qwen3.5 4B.
+- **Everyday help does.** The check for those details [works only with the trained model](everyday-gaps.md#what-was-tried): the standard ones asked needlessly or stopped asking.
+- The "with" column comes from the earlier tests of [everyday](everyday-gaps.md) and [programming](asking-about-code.md) drafts. It was not run again.
+
+## Next, once the owner agrees
+
+1. Choose the repository's licence and add a list of credits.
+2. Write the model card, then upload the model (2.7 GB) to a public model site.
+3. Change the [setup page](report/setup.md) so that it downloads the model.

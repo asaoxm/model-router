@@ -133,6 +133,7 @@ kind of work are useful ones.
 - The studies use small local models for answers. Larger ones may guess missing details better.
 - Public test sets may be in the models' training data.
 - Study 2's method was designed with the scores in view. Only the forward part is free of that.
+- Our prompt model is not published yet. Without it, a new user is rarely asked about everyday requests: [3 of 32 missing details, against 30](../publishing.md#what-a-new-user-gets-without-our-model).
 - The app's word rules know English only.
 - "No known mistake" in a suggestion doesn't prove that the best model was picked.
 

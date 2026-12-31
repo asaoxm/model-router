@@ -5,6 +5,7 @@
  *
  * Model calls are collected first and then made one model at a time, because two models don't fit in 8 GB
  * together. The rewrite itself is skipped: only the question matters here.
+ * EDITOR_MODEL=qwen3.5:2b shows what someone without our own model gets.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,7 +56,7 @@ const gateAsks = (draft: string) => [...answers].some(([body, reply]) => {
     && !(JSON.parse((JSON.parse(reply) as { message: { content: string } }).message.content) as { answerable: boolean }).answerable;
 });
 const all = items();
-const ask = (item: Item) => createOllamaPromptOptimizer({ fetchImpl: cached })({ prompt: item.draft }, undefined, { model: TRAINED_MODEL });
+const ask = (item: Item) => createOllamaPromptOptimizer({ fetchImpl: cached })({ prompt: item.draft }, undefined, { model: process.env.EDITOR_MODEL ?? TRAINED_MODEL });
 const started = Date.now();
 for (const step of ["gate", "code"]) {
   collecting = step;
