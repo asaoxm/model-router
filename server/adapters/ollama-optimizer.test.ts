@@ -160,19 +160,38 @@ describe("local Ollama prompt editor", () => {
 
   it("asks the trained model for a promised detail, but only on drafts that lean on the user", async () => {
     const ask = async (prompt: string, model: string) => {
-      let properties: object = {};
+      let properties: object | undefined;
       const send = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
-        properties = (JSON.parse(String(init!.body)) as { format: { properties: object } }).format.properties;
-        return Response.json({ done: true, message: { content: JSON.stringify({ ..."onlyTheUserKnows" in properties ? { onlyTheUserKnows: "the new time" } : {}, answerable: false, clarifyingQuestion: "What is the new time?" }) } });
+        const fields = (JSON.parse(String(init!.body)) as { format: { properties: object } }).format.properties;
+        properties ??= fields;
+        return Response.json({ done: true, message: { content: JSON.stringify({ ..."onlyTheUserKnows" in fields ? { onlyTheUserKnows: "the new time" } : {}, answerable: false, clarifyingQuestion: "What is the new time?" }) } });
       });
       const result = await createOllamaPromptOptimizer({ fetchImpl: send })({ prompt }, undefined, { model });
-      return { question: result.clarifyingQuestion, details: "onlyTheUserKnows" in properties };
+      return { question: result.clarifyingQuestion, details: "onlyTheUserKnows" in properties! };
     };
     const draft = "Tell my team the new time for the standup.";
     expect(await ask(draft, "router-prompt:4b-v1")).toEqual({ question: "What is the new time?", details: true });
     expect((await ask(draft, "qwen3.5:2b")).details).toBe(false);
     expect((await ask("Why is the sky blue?", "router-prompt:4b-v1")).details).toBe(false);
     for (const prompt of ["Write a function that reverses my string.", "Calculate our average speed.", "Find the largest number in a list of numbers I give you."]) expect(leansOnUser(prompt)).toBe(false);
+  });
+
+  it("asks about a messy everyday draft only when the tidied one lacks the detail too", async () => {
+    const messy = "hey typing fast lol, write a text to my landlord, teh tap leaks since 12 March", tidy = "Write a text to my landlord: the tap leaks since 12 March.";
+    const run = async (rewritten: string, stillAsks: boolean) => {
+      const send = vi.fn<typeof fetch>(async (_url, init) => {
+        const { messages, format } = JSON.parse(String(init!.body)) as { messages: { content: string }[]; format: { properties: object } };
+        if (!("answerable" in format.properties)) return Response.json({ done: true, message: { content: JSON.stringify({ optimizedPrompt: rewritten, changes: ["Removed small talk"], clarifyingQuestion: null }) } });
+        const asks = messages[1]!.content === JSON.stringify({ prompt: messy }) || stillAsks;
+        return Response.json({ done: true, message: { content: JSON.stringify({ onlyTheUserKnows: asks ? "the text" : null, answerable: !asks, clarifyingQuestion: asks ? "What should I write?" : null }) } });
+      });
+      const { clarifyingQuestion, optimizedPrompt } = await createOllamaPromptOptimizer({ fetchImpl: send })({ prompt: messy }, undefined, { model: "router-prompt:4b-v1" });
+      return { clarifyingQuestion, optimizedPrompt, calls: send.mock.calls.length };
+    };
+    expect(await run(tidy, false)).toEqual({ clarifyingQuestion: null, optimizedPrompt: tidy, calls: 3 });
+    expect(await run(tidy, true)).toEqual({ clarifyingQuestion: "What should I write?", optimizedPrompt: messy, calls: 3 });
+    // A rewrite that lost the date proves nothing, so the first answer stands.
+    expect(await run("Write a text to my landlord: the tap leaks.", false)).toEqual({ clarifyingQuestion: "What should I write?", optimizedPrompt: messy, calls: 2 });
   });
 
   it("asks which one a small piece of code should use, only about words that stand in the draft and leave it open", async () => {

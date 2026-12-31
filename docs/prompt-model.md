@@ -218,6 +218,8 @@ npx tsx training/towers/prompt-gap-set.ts run dev router-prompt:4b-v3 needs
 
 ## Files and use
 
+A folder that is ready to publish is described in [what can be published](publishing.md#our-prompt-model). It is not online yet.
+
 The model (2.7 GB) and the training result (130 MB) are kept outside the repository, in `/mnt/d/router-data/ask-keep-v1/`. Model checksum (SHA-256):
 `3dc3f478f72f73c75263b5a851bda7848dfc6c824102562d3fecfac7945af357`.
 Version 2 is kept in `/mnt/d/router-data/ask-keep-v2/` but is not installed in Ollama. Its checksum:

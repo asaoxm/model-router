@@ -47,7 +47,7 @@ A missing draft always points at the detail it lacks, so a person can notice eve
 - Small and written by one author, in English, with one gap in each draft that a person can see. Real drafts will be harder, so expect less than 31 of 32.
 - The code rule knows English words only. Other languages keep the old check.
 - Not every miss ruins the answer. A model may write "[address]" and leave it to the user. How often that happens was not measured.
-- The drafts are short and tidy. Long, messy ones may be harder.
+- The drafts here are short and tidy. **Messy ones are harder:** needless questions rose to 13 of 64, and a second step brought them down to 5 of 64 ([decision 0059](decisions/0059-tidy-before-asking.md)).
 
 ## After the change
 

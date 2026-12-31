@@ -1,0 +1,16 @@
+Router Prompt 4B v1
+Copyright 2026 the ModelRouter contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This model is a changed version of Qwen3.5-4B by the Qwen team, Alibaba Cloud,
+https://huggingface.co/Qwen/Qwen3.5-4B (Apache License 2.0). Changes: trained further with QLoRA, merged, and
+stored in 4 bits (Q4_K_M).
+
+Training data, changed by adding typos and small talk and by removing sentences:
+- GSM8K, Copyright (c) 2021 OpenAI, https://github.com/openai/grade-school-math (MIT License)
+- MBPP, Google Research, https://github.com/google-research/google-research/tree/master/mbpp
+  (Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/)
+- OpenAssistant Conversations 2 (oasst2), https://huggingface.co/datasets/OpenAssistant/oasst2 (Apache License 2.0)
+
+This is an independent student project. The people and companies named here do not endorse it.

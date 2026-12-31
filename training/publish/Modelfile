@@ -1,0 +1,6 @@
+# ollama create router-prompt:4b-v1 -f Modelfile
+FROM ./router-prompt-4b-v1-Q4_K_M.gguf
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER temperature 0

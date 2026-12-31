@@ -19,8 +19,12 @@ Apache 2.0 fits the model itself. Some of the lessons' questions were written by
 
 **Why it matters:** without this model, a new user of the app gets far fewer questions. See [below](#what-a-new-user-gets-without-our-model).
 
-**Before publishing it:** the model card that the training tool made is an empty template. It needs the credits, what the model is for, the results and the limits from
-[the model's page](prompt-model.md).
+**Ready to upload.** The folder `/mnt/d/router-data/publish/router-prompt-4b-v1/` holds the model, its description page, licence, credits, install file, instructions and a small example. Its sources are in
+`training/publish/`, and one command builds it again and checks that the model file is the tested one:
+
+```bash
+npx tsx training/towers/publish-prompt-model.ts /mnt/d/router-data/publish/router-prompt-4b-v1
+```
 
 ## Test sets
 
@@ -70,7 +74,8 @@ Measured on 31 December 2026 with a second Ollama that held only the two models 
 - **Everyday help does.** The check for those details [works only with the trained model](everyday-gaps.md#what-was-tried): the standard ones asked needlessly or stopped asking.
 - The "with" column comes from the earlier tests of [everyday](everyday-gaps.md) and [programming](asking-about-code.md) drafts. It was not run again.
 
-## Next, once the owner agrees
+## Next
 
-1. Write the model card, then upload the model (2.7 GB) to a public model site.
-2. Change the [setup page](report/setup.md) so that it downloads the model.
+1. The owner makes a free Hugging Face account and a model page named `router-prompt-4b-v1-GGUF`, then uploads the files of the folder.
+2. After the upload, `training/publish/github-readme-section.md` goes into the project README with the real account name, and the [setup page](report/setup.md) gets the same steps.
+3. Install once from the public page, to check that the download works for someone else.
