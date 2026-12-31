@@ -52,7 +52,7 @@ rewrite. Both calls use the same context size, because a different `num_ctx`
 makes Ollama reload the model. In one run that pushed the median edit time
 from about 1.8 s to 13 s.
 
-## Results (RTX 4070 Laptop, Ollama 0.40.22, qwen3.5:2b, temperature 0)
+## Results (laptop GPU, 8 GB, Ollama 0.40.22, qwen3.5:2b, temperature 0)
 
 | Set | Editor | Asked on vague | Asked on complete | Kept protected details | Median time |
 | --- | --- | ---: | ---: | ---: | ---: |

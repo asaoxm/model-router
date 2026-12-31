@@ -23,7 +23,7 @@ A small local model that helps with **draft prompts**. It does two things:
 1. **Finds a missing detail** and asks one short question about it.
 2. **Tidies a messy draft** without losing facts.
 
-It is Qwen3.5 4B, trained further with QLoRA for [ModelRouter](https://github.com/asaoxm/model-router), an independent student project. It does not answer prompts, and it is not a general chat model.
+It is Qwen3.5 4B, trained further with QLoRA for [ModelRouter](https://github.com/asaoxm/model-router), an independent project. It does not answer prompts, and it is not a general chat model.
 
 > Draft: "Write a text to my team telling them the new time for Friday's standup."
 > Question: "What is the new time for Friday's standup?"

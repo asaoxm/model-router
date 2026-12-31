@@ -4,7 +4,7 @@ const QUESTIONS = [
   {
     question: "Does this compete with OpenRouter?",
     answer:
-      "No. This is a student project that suggests a model for your task and improves your prompt. It sells no model access and is not affiliated with OpenRouter. It accepts the same request format, so you can use OpenRouter with your own key.",
+      "No. This is an independent project that suggests a model for your task and improves your prompt. It sells no model access and is not affiliated with OpenRouter. It accepts the same request format, so you can use OpenRouter with your own key.",
   },
   {
     question: "Where do model prices and limits come from?",

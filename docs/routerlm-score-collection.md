@@ -38,7 +38,7 @@ Copy each worker's `scores/` files to a separate staging folder on the coordinat
 
 ```powershell
 pnpm routerlm:collect merge --from worker-laptop\scores
-pnpm routerlm:collect merge --from worker-5070\scores
+pnpm routerlm:collect merge --from worker-2\scores
 pnpm routerlm:collect status
 ```
 

@@ -134,7 +134,7 @@ kind of work are useful ones.
 - Public test sets may be in the models' training data.
 - Study 2's method was designed with the scores in view. Only the forward part is free of that.
 - Messy everyday drafts still get needless questions: 3 of 32 in the [last check](../decisions/0059-tidy-before-asking.md), against 2 of 64 for tidy ones.
-- Our prompt model is not published yet. Without it, a new user is rarely asked about everyday requests: [3 of 32 missing details, against 30](../publishing.md#what-a-new-user-gets-without-our-model).
+- Everyday help depends on our prompt model, which is a [separate download](https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF). Without it, a new user is rarely asked about everyday requests: [3 of 32 missing details, against 30](../publishing.md#what-a-new-user-gets-without-our-model).
 - The app's word rules know English only.
 - "No known mistake" in a suggestion doesn't prove that the best model was picked.
 

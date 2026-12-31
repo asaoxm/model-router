@@ -13,7 +13,7 @@ For Linux or Ubuntu in WSL2. About 10 minutes plus downloads. A graphics card wi
    cd model-router && pnpm install --frozen-lockfile && cp .env.example .env.local
    ```
 
-3. **Get the local models**, about 6 GB together. The first writes and checks prompts, the second looks for missing details.
+3. **Get the local models**, about 9 GB together. The first writes and checks prompts, the second looks for missing details.
 
    ```bash
    ollama pull qwen3.5:2b
@@ -23,9 +23,21 @@ For Linux or Ubuntu in WSL2. About 10 minutes plus downloads. A graphics card wi
    ollama pull qwen3.5:4b-q4_K_M
    ```
 
-   Our own prompt model is not published. If you have its file, see [how to install it](../prompt-model.md#files-and-use). The app finds it by itself. Without it, the app still
-   works, but it rarely asks about everyday requests (3 of 32 missing details, against 30 with our model), and a rewrite is more likely to lose a detail. Questions about programming work as well. See
-   [what can be published](../publishing.md).
+   Then add [our own prompt model](https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF) (2.7 GB). The app finds it by its name.
+
+   ```bash
+   mkdir -p ~/router-prompt && cd ~/router-prompt && curl -L --fail --remote-name-all https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF/resolve/main/{Modelfile,SHA256SUMS,router-prompt-4b-v1-Q4_K_M.gguf}
+   ```
+
+   ```bash
+   sha256sum -c SHA256SUMS && ollama create router-prompt:4b-v1 -f Modelfile
+   ```
+
+   ```bash
+   cd -
+   ```
+
+   The app works without it, but then it [rarely asks about everyday requests](../publishing.md#what-a-new-user-gets-without-our-model).
 4. **Build and start.**
 
    ```bash

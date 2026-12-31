@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T09:25:34.504Z",
+  "generatedAt": "2026-12-31T10:50:37.757Z",
   "roots": [
     "src",
     "public"
@@ -135,7 +135,7 @@
     "src/features/guide/guide.tsx": "ecadf2339f8a5392667082b7b658c527a48eeb5818e558ce67df7b6ab746cd6a",
     "src/features/guide/handoff.ts": "20c058b94e4cc13eb485bf22e621262c9ed2051a2cc858f550af6d9b07115c3a",
     "src/features/guide/recent-tasks.tsx": "00e282914dc6a2a32539fa8cdca9464dd01930f9b0122e8429863cbc1a434be5",
-    "src/features/guide/saving.tsx": "0bdf94eb5dd7f26149ea569308e2cf09d592941c8dd3f2b3e7f0cdcf3b973384",
+    "src/features/guide/saving.tsx": "331abf76431e8d7ec0ba0f2cef5fcae391ea75f0c86d865c4ce0bcee156bfadd",
     "src/features/guide/tasks.ts": "f43f4401b73b50b2ce547969a176b51bb84110b686c55178d696ec77c21c4220",
     "src/features/home/home-view.tsx": "85f0ed956fcd5b8bb9910fce3521d80d7991351320eda09b71e5f275652fb984",
     "src/features/models/model-detail.tsx": "6a8d7ab75f802423f46aa0d80c6aa7626009fc9101d08f57466619b80e6661dc",

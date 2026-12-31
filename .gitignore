@@ -23,3 +23,8 @@ training/data/cache/
 
 # pnpm project: a root npm lockfile is always a stray (apps/web keeps its own)
 /package-lock.json
+
+# Model files, such as a download of our prompt model (docs/report/setup.md)
+*.gguf
+*.safetensors
+/router-prompt/

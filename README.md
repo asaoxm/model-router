@@ -22,6 +22,36 @@ Open <http://127.0.0.1:3000/dashboard>. The checked-in catalog and static routin
 
 For a local model, install Ollama in Ubuntu WSL2, run `ollama serve`, then pull the model you need, for example `ollama pull qwen3.5:2b`. Start Ollama before ModelRouter so the local gateway discovers its installed models. Set `PROMPT_OPTIMIZER_OLLAMA_URL=http://127.0.0.1:11434` in `.env.local` for the optional Playground prompt editor. Do not copy weights into the project. Pull the same tag and verify its digest, or transfer the Ollama model store separately when offline. See [local model portability](docs/local-model-portability.md).
 
+## Set up prompt help
+
+ModelRouter can improve your prompt and ask when a needed detail is missing. This runs on your own computer with [Ollama](https://ollama.com), for free. It needs about 9 GB of disk space. Run these commands in Linux or in Ubuntu on WSL2.
+
+1. Start Ollama, then get the two standard models:
+
+   ```bash
+   ollama pull qwen3.5:2b
+   ```
+
+   ```bash
+   ollama pull qwen3.5:4b-q4_K_M
+   ```
+
+2. Get [our own prompt model](https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF) (2.7 GB). It asks about far more missing details in everyday requests than the standard models: 30 of 32 against 3 of 32 in our test.
+
+   ```bash
+   mkdir -p ~/router-prompt && cd ~/router-prompt && curl -L --fail --remote-name-all https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF/resolve/main/{Modelfile,SHA256SUMS,router-prompt-4b-v1-Q4_K_M.gguf}
+   ```
+
+3. Check the download and install it. Keep the name `router-prompt:4b-v1`, because the app looks for it.
+
+   ```bash
+   sha256sum -c SHA256SUMS && ollama create router-prompt:4b-v1 -f Modelfile
+   ```
+
+4. Start ModelRouter and open Home. Type "Write a text to my team telling them the new time for Friday's standup." It should ask for the new time. The first question takes about a minute while the models load.
+
+You can delete the `~/router-prompt` folder afterwards. Ollama keeps its own copy.
+
 ## Documentation
 
 - [Project report, setup page and demo script](docs/report/README.md)
@@ -35,7 +65,7 @@ For a local model, install Ollama in Ubuntu WSL2, run `ollama serve`, then pull 
 
 ## Licence
 
-[Apache 2.0](LICENSE). Data from others keeps its own terms, listed in [NOTICE](NOTICE). This is an independent student project, not affiliated with OpenRouter or any provider named in it.
+[Apache 2.0](LICENSE). Data from others keeps its own terms, listed in [NOTICE](NOTICE). This is an independent project, not affiliated with any company or provider named in it.
 
 ---
 

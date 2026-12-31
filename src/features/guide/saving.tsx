@@ -17,7 +17,7 @@ export function ConsentCard() {
     <Card>
       <h2 className="type-title-large text-on-surface">May we keep your tasks for our study?</h2>
       <div className="mt-2 space-y-2 type-body-medium text-on-surface-variant">
-        <p>This is a final-year project. Your tasks show us whether the guide really helps.</p>
+        <p>Your tasks show us whether the guide really helps.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>What we keep:</strong> what you type here, our question and your answer, the finished prompt, the suggested models, and whether it worked. It is linked to your account.</li>
           <li><strong>Where:</strong> on the project owner&apos;s computer. Only the project team can read it. Our report shows totals, never your words. On the web address, your text passes through Cloudflare on its way.</li>

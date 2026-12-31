@@ -6,7 +6,7 @@ The Playground opens an opt-in rewrite preview for the current text draft. The l
 
 The local model tag is `qwen3.5:2b`. `PROMPT_OPTIMIZER_OLLAMA_URL` optionally sets a loopback HTTP origin and defaults to `http://127.0.0.1:11434`. Workers and the MSW demo can return a basic preview without a model call. [Ollama structured output](https://docs.ollama.com/capabilities/structured-outputs) · [Qwen model license](https://huggingface.co/Qwen/Qwen3.5-2B)
 
-The local Wave 2 test used a user-space Ollama 0.40.18 install in Ubuntu WSL2. It saw the RTX 4070 Laptop GPU, and Ollama reported about 2.2 GiB of GPU placement for the model with a 4,096-token context. The service is bound to loopback with Ollama cloud disabled. If needed, restart this task's WSL installation from PowerShell with the following command and leave its terminal open.
+The local Wave 2 test used a user-space Ollama 0.40.18 install in Ubuntu WSL2. It saw the laptop GPU, and Ollama reported about 2.2 GiB of GPU placement for the model with a 4,096-token context. The service is bound to loopback with Ollama cloud disabled. If needed, restart this task's WSL installation from PowerShell with the following command and leave its terminal open.
 
 ```powershell
 wsl.exe -d Ubuntu --exec sh -lc 'base="$HOME/.local/share/modelrouter/inference"; OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$base/models" OLLAMA_NO_CLOUD=1 "$base/ollama-v0.40.18/bin/ollama" serve'

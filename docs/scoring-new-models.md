@@ -1,6 +1,6 @@
 # Study 2: scoring a model on its release day
 
-Date: 2026-12-30. The [rules](study-2-plan.md) were committed before the first result (commit `5f84a20`). The study was run once and nothing in it was changed.
+Date: 2026-12-30. The [rules](study-2-plan.md) were committed before the first result (commit `61efdc6`). The study was run once and nothing in it was changed.
 This is the part that looks back. The part that looks forward has started and has no result yet.
 
 **In short:** from price, size, kind and release date alone, our estimate misses the later score by **3.8 points** on average. Two simple rules miss by 7.6 and 5.7. But

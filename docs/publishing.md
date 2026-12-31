@@ -1,8 +1,8 @@
 # What can be published, and under which licence
 
-Checked on 31 December 2026 at each publisher's own page. This is a careful reading, not legal advice. **Nothing new has been published.** That is the owner's decision.
+Checked on 31 December 2026 at each publisher's own page. This is a careful reading, not legal advice. The owner published the prompt model the same day.
 
-**Short answer:** the prompt model can be published with credits. Most test sets can too. One should be shared only as the script that builds it.
+**Short answer:** the prompt model is [online](https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF), with credits. Most test sets can be published too. One should be shared only as the script that builds it.
 
 ## Our prompt model
 
@@ -19,7 +19,7 @@ Apache 2.0 fits the model itself. Some of the lessons' questions were written by
 
 **Why it matters:** without this model, a new user of the app gets far fewer questions. See [below](#what-a-new-user-gets-without-our-model).
 
-**Ready to upload.** The folder `/mnt/d/router-data/publish/router-prompt-4b-v1/` holds the model, its description page, licence, credits, install file, instructions and a small example. Its sources are in
+**Published** on 31 December 2026 at [asaoxm/router-prompt-4b-v1-GGUF](https://huggingface.co/asaoxm/router-prompt-4b-v1-GGUF). The folder `/mnt/d/router-data/publish/router-prompt-4b-v1/` holds the model, its description page, licence, credits, install file, instructions and a small example. Its sources are in
 `training/publish/`, and one command builds it again and checks that the model file is the tested one:
 
 ```bash
@@ -73,9 +73,3 @@ Measured on 31 December 2026 with a second Ollama that held only the two models 
 - **Programming help hardly depends on our model.** That check always uses the standard Qwen3.5 4B.
 - **Everyday help does.** The check for those details [works only with the trained model](everyday-gaps.md#what-was-tried): the standard ones asked needlessly or stopped asking.
 - The "with" column comes from the earlier tests of [everyday](everyday-gaps.md) and [programming](asking-about-code.md) drafts. It was not run again.
-
-## Next
-
-1. The owner makes a free Hugging Face account and a model page named `router-prompt-4b-v1-GGUF`, then uploads the files of the folder.
-2. After the upload, `training/publish/github-readme-section.md` goes into the project README with the real account name, and the [setup page](report/setup.md) gets the same steps.
-3. Install once from the public page, to check that the download works for someone else.

@@ -34,7 +34,7 @@ The fixed ranking uses the three highest scoring models on training for its shor
 
 The new head trailed fixed Qwen3.5 4B on first-choice accuracy by 4.2 percentage points. Its paired 95% cluster bootstrap interval ran from −11.6 to +4.1 points. The category specialist's advantage over fixed Qwen was 1.4 points, with an interval from −7.4 to +10.8 points. The observed oracle exceeded the specialist by 12.5 points, with an interval from 5.4 to 20.6 points. Math accounted for five of those nine additional oracle passes. The results support keeping the checkpoint in offline evaluation.
 
-Collection took about 8.5 minutes of measured Ollama request time on the RTX 4070 laptop. At that rate, a complete 20,000-by-eight matrix would take about 13 hours of generation alone on these prompt lengths and settings. A release corpus needs broader tasks, reviewed exact-build identities, and room for independent development and test sets. [Release preflight and sources](../training/towers/README.md)
+Collection took about 8.5 minutes of measured Ollama request time on the laptop. At that rate, a complete 20,000-by-eight matrix would take about 13 hours of generation alone on these prompt lengths and settings. A release corpus needs broader tasks, reviewed exact-build identities, and room for independent development and test sets. [Release preflight and sources](../training/towers/README.md)
 
 ## Replay locally
 

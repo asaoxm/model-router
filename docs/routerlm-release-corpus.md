@@ -32,4 +32,4 @@ To replay, use `pnpm routerlm:release:inventory` once the pinned files are in `t
 
 ## One-machine collection plan
 
-Render runnable diagnostic jobs from the identity-checked inventory and freeze the exact objective scorers. Keep previous collection manifests replayable. Run a bounded sample across all eight builds on the RTX 4070 laptop, measure throughput, and leave the larger corpus available in resumable batches. Keep the released catalog and the diagnostic collection in separate locations. [Local runbook](routerlm-run-local-end-to-end.md)
+Render runnable diagnostic jobs from the identity-checked inventory and freeze the exact objective scorers. Keep previous collection manifests replayable. Run a bounded sample across all eight builds on the laptop, measure throughput, and leave the larger corpus available in resumable batches. Keep the released catalog and the diagnostic collection in separate locations. [Local runbook](routerlm-run-local-end-to-end.md)
