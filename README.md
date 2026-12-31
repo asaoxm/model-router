@@ -1,6 +1,6 @@
 # ModelRouter
 
-ModelRouter is a local-first multi-model gateway and console. It has a deterministic static router, a catalog of 1,277 models across 298 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
+ModelRouter suggests a suitable AI model for your task and improves your prompt. It runs on your own computer, and you use your own provider keys: it sells no model access. It has a deterministic static router, a catalog of 1,277 models across 298 providers, research-backed model profiles for 999 chat-capable models, and optional local Ollama tools. Source: [github.com/asaoxm/model-router](https://github.com/asaoxm/model-router). Test deployment: <https://staging.router.000577.xyz>.
 
 You can browse the catalog and explain a route without any provider API key.
 

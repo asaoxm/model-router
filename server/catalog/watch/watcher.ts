@@ -14,7 +14,6 @@ import type { CatalogIndex } from "../index";
 import type { CatalogSnapshot, Provider } from "../schema";
 import { applyUpdate, type UpdateRules } from "./compare";
 import { epochModels, familyDates, indexTable, releaseDates, updateScores, type ScoreTables } from "./epoch";
-import { parseOpenRouter, withOpenRouter, type OpenRouterModel } from "./openrouter";
 import { SOURCES, huggingFaceUrls, parseModelsDev, type Download, type SourceId } from "./sources";
 import { sizeFromFiles } from "./size";
 import type { NewModel, Prediction, WatchState, WatchStore } from "./state";
@@ -109,14 +108,10 @@ export class CatalogWatch {
         return null;
       }
     };
-    const [payload, openRouter, archive] = await Promise.all([
+    const [payload, archive] = await Promise.all([
       read("modelsDev", (bytes) => parseModelsDev(json(bytes))),
-      read("openRouter", (bytes) => parseOpenRouter(json(bytes))),
       read("epoch", (bytes) => ports.readEpochArchive(bytes)),
     ]);
-    if (openRouter) await ports.store.saveOpenRouter(openRouter);
-    // The last good list stands in, so that a failed download does not remove models.
-    const listed = openRouter ?? await ports.store.loadOpenRouter() ?? [];
 
     const { snapshot: live, scores: liveScores } = await this.start();
     const known = liveScores ?? ports.shippedScores;
@@ -133,7 +128,7 @@ export class CatalogWatch {
     }
     if (payload) {
       try {
-        await ports.store.saveCatalog("fetched", await this.build(payload, listed, live, state, now));
+        await ports.store.saveCatalog("fetched", await this.build(payload, live, state, now));
         // A day counts from the last list that could be read; a failed check is tried again sooner.
         state.checkedAt = now;
       } catch (error) {
@@ -147,23 +142,22 @@ export class CatalogWatch {
     if (state.auto || state.checkedAt === now) await this.settle(state); else await ports.store.saveState(state);
   }
 
-  private async build(payload: Payload, listed: readonly OpenRouterModel[], live: CatalogSnapshot, state: WatchState, now: number): Promise<CatalogSnapshot> {
-    const { snapshot } = buildSnapshot(withOpenRouter(payload, listed), new Date(now).toISOString());
+  private async build(payload: Payload, live: CatalogSnapshot, state: WatchState, now: number): Promise<CatalogSnapshot> {
+    const { snapshot } = buildSnapshot(payload, new Date(now).toISOString());
     const old = new Set(live.models.map(({ id }) => id));
-    const repository = new Map(listed.flatMap((model) => model.hugging_face_id ? [[model.id, model.hugging_face_id] as const] : []));
+    // Hugging Face sells models under the name of their official page.
+    const repository = new Map(snapshot.endpoints.flatMap((entry) => entry.providerId === "huggingface" ? [[entry.modelId, entry.upstreamModelId] as const] : []));
     let left = SIZES_PER_CHECK;
     for (const model of snapshot.models) {
       if (left === 0) break;
-      const offer = snapshot.endpoints.find((entry) => entry.modelId === model.id && repository.has(entry.upstreamModelId));
-      const repo = offer && repository.get(offer.upstreamModelId);
+      const repo = repository.get(model.id);
       if (!repo || old.has(model.id) || state.sizes[model.id] || state.sizesTried.includes(repo) || /\d+(?:\.\d+)?b\b/i.test(model.id)) continue;
       left -= 1;
       state.sizesTried.push(repo);
       const found = await this.readSize(repo);
       if (found) state.sizes[model.id] = found;
     }
-    const source = { ...snapshot.source, attribution: `${snapshot.source.attribution} With additions from OpenRouter's public model list.` };
-    return { ...snapshot, ...(listed.length ? { source } : {}), models: snapshot.models.map((model) => state.sizes[model.id] ? { ...model, paramsB: state.sizes[model.id]!.paramsB } : model) };
+    return { ...snapshot, models: snapshot.models.map((model) => state.sizes[model.id] ? { ...model, paramsB: state.sizes[model.id]!.paramsB } : model) };
   }
 
   /** The count in the model's files, or the official page in its own words. */

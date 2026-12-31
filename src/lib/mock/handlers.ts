@@ -261,7 +261,7 @@ function catalogWatch(): CatalogWatchStatus {
   const { catalogUpdatedAt, runtime } = getState();
   return {
     available: runtime !== "worker", auto: watchState.auto, checking: false, checkedAt: catalogUpdatedAt, canGoBack: true, unlisted: [], held: watchState.held,
-    sources: ["Epoch AI", "models.dev", "OpenRouter"].map((name) => ({ name, ok: true, message: "" })),
+    sources: ["Epoch AI", "models.dev"].map((name) => ({ name, ok: true, message: "" })),
     news: MODELS.slice(0, 2).map((model, at) => ({
       modelId: model.id, name: model.name, maker: model.id.split("/")[0]!, released: "2026-12-21", seenAt: catalogUpdatedAt,
       suggestedFor: at === 0 ? ["coding"] : [], evidence: at === 0 ? "published" as const : "estimated" as const, pricePerMTok: { input: 1, output: 5 },

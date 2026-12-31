@@ -38,8 +38,6 @@ Retrieved live from public sources; raw payloads are cached under \`catalog/rese
 | Vendors | ${index.counts.vendors} |
 | Provider offerings seen | ${stats.rawRows} |
 | Rows without a canonical id (skipped) | ${stats.rowsWithoutCanonicalId} |
-| OpenRouter entries matched to an existing model | ${stats.openrouterMatched} / ${stats.openrouterModels} |
-| Models added from OpenRouter only | ${stats.openrouterCreated} |
 | Aider rows matched | ${stats.aiderMatched} / ${stats.aiderRows} (${stats.aiderAmbiguous} ambiguous) |
 | SWE-bench Verified rows matched | ${stats.swebenchMatched} / ${stats.swebenchRows} (${stats.swebenchAmbiguous} ambiguous) |
 

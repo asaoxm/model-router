@@ -71,7 +71,7 @@ These are exploratory numbers.
 
 ## Looking forward
 
-The app writes down a dated guess for each new model. The first ten are in `fixtures/day-one-predictions-2026-12-30.jsonl`. They will be scored once 20 such models have a published score.
+The app writes down a dated guess for each new model. The first ten are in `fixtures/day-one-predictions-2026-12-30.jsonl`. They will be scored once 20 such models have a published score. One of them, Claude Mythos 5.2, will not be counted: its data came from a list that we [no longer read](decisions/0058-no-openrouter-list.md).
 **This is the stronger evidence**, because nobody can tune a guess that is already saved. The app must run regularly to collect them.
 
 ## Repeat it

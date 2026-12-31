@@ -38,8 +38,8 @@ Apache 2.0 fits the model itself. Some of the lessons' questions were written by
 
 1. **Its licence: settled.** Apache 2.0, the owner's choice on 31 December 2026: see `LICENSE`, and `NOTICE` for credits. It says that contributions come under the same licence. Each contributor still owns
    what they wrote, unless they agree otherwise in writing.
-2. **It holds raw copies of four public lists** in `catalog/research/raw/`, from the first commit. models.dev is MIT and Aider is Apache 2.0. For the OpenRouter list and the SWE-bench site we found no clear open licence,
-   and our own notes say "metric + link only" for SWE-bench. The files are used to rebuild the research data offline, so nothing was removed.
+2. **It holds a raw copy of the SWE-bench leaderboard** in `catalog/research/raw/`, from the first commit. We found no clear open licence for it, and our own notes say "metric + link only". The file is needed to
+   rebuild the research data offline, so it was not removed. The other two raw files are fine: models.dev is MIT and Aider is Apache 2.0.
 
 ## OpenRouter
 
@@ -49,7 +49,7 @@ Their [terms](https://openrouter.ai/terms) (section 7, updated 31 August 2026) f
 |---|---|
 | Name them, link to them, say that a model is available there | Fine. Their [brand page](https://openrouter.ai/brand) offers official logos, to be used unchanged |
 | Show their models and prices | Fine through models.dev (MIT), which lists 384 of them |
-| Read their list with our daily check, and keep a raw copy | **Not allowed without their permission.** Still in the project, waiting for the owner's decision |
+| Read their list with our daily check, and keep a raw copy | **Not allowed without their permission.** Stopped on 31 December 2026 ([decision 0058](decisions/0058-no-openrouter-list.md)) |
 | Let users connect their own key | Their normal use. Never resell access |
 
 Without their list, the daily check finds 1,345 models instead of 1,350.

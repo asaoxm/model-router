@@ -11,7 +11,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { buildResearch, type ModelsDevProvider, type OpenRouterModel, type SwebenchSplit } from "../server/research/build";
+import { buildResearch, type ModelsDevProvider, type SwebenchSplit } from "../server/research/build";
 import { renderResearchReport } from "../server/research/report";
 import { RESEARCH_SOURCES } from "./research-collect";
 
@@ -39,7 +39,6 @@ async function main(): Promise<void> {
   const meta = JSON.parse(await readFile(resolve(ROOT, "raw/_index.json"), "utf8")) as RawMeta[];
   const byId = new Map(meta.map((entry) => [entry.id, entry]));
   const modelsDev = JSON.parse(await readRaw("modelsdev.json")) as Record<string, ModelsDevProvider>;
-  const openrouter = JSON.parse(await readRaw("openrouter.json")) as { data?: OpenRouterModel[] };
   const aiderYaml = await readRaw("aider.yml");
   const swebenchHtml = await readRaw("swebench.json");
   const swebench = JSON.parse(swebenchHtml) as Record<string, SwebenchSplit>;
@@ -51,7 +50,6 @@ async function main(): Promise<void> {
 
   const result = buildResearch({
     modelsDev,
-    openrouter,
     aiderYaml,
     swebench: Object.entries(swebench)
       .sort(([a], [b]) => Number(a) - Number(b))

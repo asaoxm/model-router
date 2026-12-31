@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { CatalogSnapshot } from "../schema";
-import type { OpenRouterModel } from "./openrouter";
 
 const heldSchema = z.object({
   id: z.string(), about: z.string(), kind: z.enum(["everything", "address", "key", "price"]),
@@ -58,7 +57,5 @@ export interface WatchStore {
   loadCatalog(slot: CatalogSlot): Promise<CatalogSnapshot | null>;
   hasCatalog(slot: CatalogSlot): Promise<boolean>;
   saveCatalog(slot: CatalogSlot, snapshot: CatalogSnapshot): Promise<void>;
-  loadOpenRouter(): Promise<OpenRouterModel[] | null>;
-  saveOpenRouter(models: readonly OpenRouterModel[]): Promise<void>;
   addPredictions(rows: readonly Prediction[]): Promise<void>;
 }

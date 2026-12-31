@@ -56,19 +56,6 @@ export interface ModelsDevProvider {
   models?: Record<string, ModelsDevModel>;
 }
 
-export interface OpenRouterModel {
-  id: string;
-  name?: string;
-  context_length?: number;
-  pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string };
-  top_provider?: { max_completion_tokens?: number | null };
-  knowledge_cutoff?: string | null;
-  expiration_date?: string | null;
-  architecture?: { input_modalities?: string[]; output_modalities?: string[] };
-  supported_parameters?: string[];
-  reasoning?: { supported_efforts?: string[] } | null;
-}
-
 export interface AiderRow {
   model?: string;
   pass_rate_2?: number;
@@ -92,7 +79,6 @@ export interface SwebenchSplit {
 
 export interface BuildInput {
   modelsDev: Record<string, ModelsDevProvider>;
-  openrouter: { data?: OpenRouterModel[] };
   aiderYaml: string;
   swebench: SwebenchSplit[];
   retrievedAt: string;
@@ -103,9 +89,6 @@ export interface BuildStats {
   canonicalModels: number;
   chatModels: number;
   rowsWithoutCanonicalId: number;
-  openrouterModels: number;
-  openrouterMatched: number;
-  openrouterCreated: number;
   aiderRows: number;
   aiderMatched: number;
   aiderAmbiguous: number;
@@ -246,9 +229,6 @@ export function buildResearch(input: BuildInput): BuildResult {
     canonicalModels: 0,
     chatModels: 0,
     rowsWithoutCanonicalId: 0,
-    openrouterModels: input.openrouter.data?.length ?? 0,
-    openrouterMatched: 0,
-    openrouterCreated: 0,
     aiderRows: 0,
     aiderMatched: 0,
     aiderAmbiguous: 0,
@@ -360,7 +340,7 @@ export function buildResearch(input: BuildInput): BuildResult {
   stats.canonicalModels = aggregates.size;
   stats.chatModels = aggregates.size;
 
-  // 2. OpenRouter public list: enrich identity and provenance.
+  // 2. Names, to match the benchmark lists.
   const signatureIndex = new SignatureIndex(
     [...aggregates.values()].map((entry) => ({
       id: entry.id,
@@ -368,90 +348,6 @@ export function buildResearch(input: BuildInput): BuildResult {
       aliases: [...entry.aliases],
     })),
   );
-
-  for (const model of input.openrouter.data ?? []) {
-    const baseId = model.id.replace(/:(free|batch|thinking|extended)$/, "");
-    const direct = aggregates.get(model.id) ?? aggregates.get(baseId);
-    const match = direct ?? (signatureIndex.lookup(model.name ?? model.id) ?? null);
-    let aggregate = match ? aggregates.get(match.id) : undefined;
-
-    // A public entry with no models.dev twin is still a real, callable model.
-    // Create it only when it is chat-capable, and never for a catalog variant
-    // of an id we already have.
-    if (!aggregate) {
-      const outputs = model.architecture?.output_modalities ?? ["text"];
-      const inputs = model.architecture?.input_modalities ?? ["text"];
-      if (!outputs.includes("text") || !inputs.includes("text")) continue;
-      aggregate = {
-        id: baseId,
-        name: cleanName(model.name ?? baseId),
-        family: null,
-        vendor: vendorFromId(baseId, "openrouter"),
-        aliases: new Set(model.id !== baseId ? [model.id] : []),
-        providerIds: { openrouter: model.id },
-        modalitiesIn: new Set(inputs),
-        modalitiesOut: new Set(outputs),
-        context: Number(model.context_length ?? 0),
-        maxOutput: Number(model.top_provider?.max_completion_tokens ?? 0),
-        inputPrice: openRouterPrice(model.pricing?.prompt) ?? Number.POSITIVE_INFINITY,
-        outputPrice: openRouterPrice(model.pricing?.completion) ?? Number.POSITIVE_INFINITY,
-        cachedRead: null,
-        cachedWrite: null,
-        openWeights: false,
-        features: new Set(),
-        knowledge: model.knowledge_cutoff ?? null,
-        released: null,
-        lastUpdated: null,
-        offerings: [
-          {
-            providerId: "openrouter",
-            upstreamId: model.id,
-            inputPerMTok: openRouterPrice(model.pricing?.prompt),
-            outputPerMTok: openRouterPrice(model.pricing?.completion),
-            contextWindow: Number(model.context_length ?? 0),
-            maxOutput: model.top_provider?.max_completion_tokens ?? null,
-            quantization: null,
-            status: "active",
-          },
-        ],
-        restrictions: new Set(),
-        status: "active",
-      };
-      aggregates.set(baseId, aggregate);
-      stats.openrouterCreated++;
-    } else {
-      stats.openrouterMatched++;
-    }
-
-    if (model.context_length) aggregate.context = Math.max(aggregate.context, model.context_length);
-    if (model.top_provider?.max_completion_tokens) {
-      aggregate.maxOutput = Math.max(aggregate.maxOutput, model.top_provider.max_completion_tokens);
-    }
-    const prompt = Number(model.pricing?.prompt);
-    const completion = Number(model.pricing?.completion);
-    if (Number.isFinite(prompt) && prompt >= 0 && prompt * 1_000_000 < aggregate.inputPrice) {
-      aggregate.inputPrice = prompt * 1_000_000;
-      const cached = Number(model.pricing?.input_cache_read);
-      aggregate.cachedRead =
-        Number.isFinite(cached) && cached >= 0 && cached * 1_000_000 <= prompt * 1_000_000
-          ? cached * 1_000_000
-          : null;
-    }
-    if (Number.isFinite(completion) && completion >= 0) aggregate.outputPrice = addPrice(aggregate.outputPrice, completion * 1_000_000);
-    if (model.knowledge_cutoff && (!aggregate.knowledge || model.knowledge_cutoff > aggregate.knowledge)) {
-      aggregate.knowledge = model.knowledge_cutoff;
-    }
-    const params = new Set(model.supported_parameters ?? []);
-    if (params.has("tools")) aggregate.features.add("tools");
-    if (params.has("response_format") || params.has("structured_outputs")) aggregate.features.add("structuredOutputs");
-    if (params.has("reasoning") || params.has("include_reasoning")) aggregate.features.add("reasoning");
-    for (const modality of model.architecture?.input_modalities ?? []) aggregate.modalitiesIn.add(modality);
-    for (const modality of model.architecture?.output_modalities ?? []) aggregate.modalitiesOut.add(modality);
-    if (model.expiration_date && Date.parse(model.expiration_date) <= Date.parse(input.retrievedAt)) {
-      aggregate.status = "deprecated";
-    }
-    if (model.id !== aggregate.id) aggregate.aliases.add(model.id);
-  }
 
   // 3. Benchmark observations, matched by conservative name signature.
   const observations = new Map<string, Partial<Record<BenchmarkKey, { value: number; agent?: string; date?: string }>>>();
@@ -616,7 +512,7 @@ export function buildResearch(input: BuildInput): BuildResult {
       lifecycle: {
         status: aggregate.status,
         released: aggregate.released ? fact(aggregate.released, "S1", input.retrievedAt) : null,
-        deprecated: aggregate.status === "deprecated" ? fact(aggregate.lastUpdated ?? input.retrievedAt, "S2", input.retrievedAt) : null,
+        deprecated: aggregate.status === "deprecated" ? fact(aggregate.lastUpdated ?? input.retrievedAt, "S1", input.retrievedAt) : null,
         retired: null,
       },
       architecture: {
@@ -648,7 +544,7 @@ export function buildResearch(input: BuildInput): BuildResult {
       provenance: {
         createdAt: input.retrievedAt,
         updatedAt: input.retrievedAt,
-        sourceIds: ["S1", "S2"],
+        sourceIds: ["S1"],
       },
     });
   }
@@ -748,12 +644,6 @@ function finiteOrZero(value: number): number {
 }
 
 /** USD per token -> USD per 1M tokens, or null when the price is absent/sentinel. */
-function openRouterPrice(value: string | undefined): number | null {
-  if (value === undefined) return null;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return parsed * 1_000_000;
-}
 
 function formatInt(value: number): string {
   return Math.round(value).toLocaleString("en-US");

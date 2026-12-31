@@ -240,6 +240,16 @@ describe("the daily check", () => {
   }
   const withFresh = () => { const next = payload(); next.acme!.models!.fresh = model("fresh", { canonical_model_id: "acme/fresh", name: "Fresh", release_date: "2026-12-28" }); return next; };
 
+  it("reads the size of a new open model from the page that Hugging Face's own offer names", async () => {
+    const next = withFresh();
+    next.huggingface = { ...next.acme!, id: "huggingface", name: "Hugging Face", api: "https://router.huggingface.co/v1", env: ["HF_TOKEN"], models: { "Acme/Fresh": model("Acme/Fresh", { canonical_model_id: "acme/fresh" }) } };
+    files[SOURCES.modelsDev.url] = next;
+    files[huggingFaceUrls("Acme/Fresh")!.data] = { safetensors: { parameters: { BF16: 30_000_000_000 } } };
+    const { watch, store } = setup();
+    await watch.check();
+    expect((await store.loadCatalog("live"))!.models.find(({ id }) => id === "acme/fresh")?.paramsB).toBe(30);
+  });
+
   it("adds a new model, says what it changes, and can go back", async () => {
     files[SOURCES.modelsDev.url] = withFresh();
     const { watch, ids } = setup();
@@ -248,7 +258,7 @@ describe("the daily check", () => {
     expect(ids()).toContain("acme/fresh");
     const status = await watch.status();
     expect(status).toMatchObject({ checkedAt: T0, canGoBack: true, held: [], news: [{ modelId: "acme/fresh", name: "Fresh", maker: "acme", suggestedFor: ["coding"], pricePerMTok: { input: 1, output: 2 } }] });
-    expect(status.sources.map(({ name, ok }) => [name, ok])).toEqual([["Epoch AI", false], ["models.dev", true], ["OpenRouter", false]]);
+    expect(status.sources.map(({ name, ok }) => [name, ok])).toEqual([["Epoch AI", false], ["models.dev", true]]);
     expect(await watch.due()).toBe(false);
 
     await watch.back();

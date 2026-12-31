@@ -4,7 +4,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { buildResearch, type ModelsDevProvider, type OpenRouterModel, type SwebenchSplit } from "../server/research/build";
+import { buildResearch, type ModelsDevProvider, type SwebenchSplit } from "../server/research/build";
 import { renderResearchReport } from "../server/research/report";
 import { RESEARCH_SOURCES } from "./research-collect";
 
@@ -22,7 +22,6 @@ async function main(): Promise<void> {
 
   const result = buildResearch({
     modelsDev: JSON.parse(await read("modelsdev.json")) as Record<string, ModelsDevProvider>,
-    openrouter: JSON.parse(await read("openrouter.json")) as { data?: OpenRouterModel[] },
     aiderYaml: await read("aider.yml"),
     swebench: Object.entries(JSON.parse(await read("swebench.json")) as Record<string, SwebenchSplit>)
       .sort(([a], [b]) => Number(a) - Number(b))

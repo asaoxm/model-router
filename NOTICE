@@ -1,5 +1,5 @@
 ModelRouter
-Copyright 2026 asaoxm and the ModelRouter contributors
+Copyright 2026 the ModelRouter contributors
 
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
@@ -18,9 +18,10 @@ The Apache licence above covers our own work. Data from others keeps its own ter
   (Creative Commons Attribution 4.0). Short phrases in training/towers/ask-study-gaps.jsonl and
   fixtures/ask-code-final.json. One detail was removed from each task.
 - Aider polyglot leaderboard, https://github.com/Aider-AI/aider (Apache License 2.0). Used in catalog/research/.
-- SWE-bench leaderboard, https://www.swebench.com, and the OpenRouter model list, https://openrouter.ai.
-  Copies in catalog/research/raw/. We found no open licence for these, so they are NOT offered under the
-  licence above.
+- SWE-bench leaderboard, https://www.swebench.com. Copy in catalog/research/raw/. We found no open licence for
+  it, so it is NOT offered under the licence above.
+- OpenRouter: the research data of October 2026 in catalog/research/ was partly checked against its public model
+  list, and that part is NOT offered under the licence above either. The list is no longer read or kept here.
 
 Software packages that this project installs keep their own licences.
 

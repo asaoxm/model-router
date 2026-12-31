@@ -110,7 +110,7 @@ that Epoch AI published later. Scores run from 134 to 176.
 - **No gain in suggestions.** The app's picks equalled those of someone who waits, in 72 of 72 cases, because it caps estimates. Without the cap, picks were better 8 times and worse 19 times.
 - It guesses the strongest models too low: Claude Opus 5.6 at 164, later scored 176.
 
-**The part that looks forward** has begun. [Ten dated guesses](../../fixtures/day-one-predictions-2026-12-30.jsonl) are saved and will be scored when 20 such models have a published score.
+**The part that looks forward** has begun. [Ten dated guesses](../../fixtures/day-one-predictions-2026-12-30.jsonl) are saved and will be scored when 20 such models have a published score. One will not be counted, because its data came from [a list we no longer read](../decisions/0058-no-openrouter-list.md).
 
 ## What did not work
 

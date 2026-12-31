@@ -1,19 +1,18 @@
 # New models, found by themselves
 
-Date: 2026-12-30. Phase 3 of the research plan. Decision: [0056](decisions/0056-new-model-watcher.md).
+Date: 2026-12-30. Phase 3 of the research plan. Decisions: [0056](decisions/0056-new-model-watcher.md) and [0058](decisions/0058-no-openrouter-list.md).
 
-Once a day, while the local gateway is on, it reads three public lists, adds what is new and shows it under **Models → New models**. **Check now** does the
+Once a day, while the local gateway is on, it reads two public lists, adds what is new and shows it under **Models → New models**. **Check now** does the
 same at once (so does **Settings → About → Refresh catalog**). It takes about 4 seconds, calls no paid model, and needs no restart.
 
 | Source | Used for | Licence |
 | --- | --- | --- |
 | [models.dev](https://models.dev) | Models, providers, prices, limits, release dates | MIT |
-| [OpenRouter's model list](https://openrouter.ai/api/v1/models) | Models that models.dev lacks, and OpenRouter's own prices | Public list |
 | [Epoch Capabilities Index](https://epoch.ai/benchmarks) | Published ability scores | CC BY 4.0 |
-| Hugging Face | The size of a new open model, only when its name does not give it | Model page |
+| Hugging Face | The size of a new open model, only when its name does not give it and models.dev lists its page | Model page |
 | Providers you have a key for | New ids that have no price yet, shown as "listed by your providers" | — |
 
-The addresses are fixed in the code (`server/catalog/watch/sources.ts`). A redirect counts as a failure. Prompts and keys are never sent to the first four;
+The addresses are fixed in the code (`server/catalog/watch/sources.ts`). A redirect counts as a failure. Prompts and keys are never sent to the first three;
 a provider's own list is asked with that provider's key, at its usual address.
 
 ## What goes in by itself, and what waits
@@ -49,6 +48,8 @@ official page. Code then checks that the page holds that exact sentence with tha
 
 `npx tsx scripts/check-new-models.ts <folder>` hides every model released in the last 30 days, runs the check on saved lists and counts.
 
+These results are from 30 December, when OpenRouter's own list was still read. Without it, the same command found 160 of 160 on 31 December; its 30 days end one day later.
+
 | Check (lists of 30 December 2026) | Result |
 | --- | --- |
 | Hidden model ids that are in the catalog again | 168 of 168 |
@@ -62,8 +63,8 @@ official page. Code then checks that the page holds that exact sentence with tha
 
 - **48 changed copies were filed as the original model.** For example, an "uncensored" GLM-5.3 was listed as an offer of GLM-5.3, so a request for the original
   could have reached the copy. They now have entries of their own. None was removed.
-- **OpenRouter was missing as a provider**, because its SDK was unknown to the sync. It is now there, with 387 offers, and with five models that no other source
-  lists (such as Claude Mythos 5.2).
+- **OpenRouter was missing as a provider**, because its SDK was unknown to the sync. It is now there, with the offers that models.dev
+  lists.
 
 Both are fixed in new lists. The catalog in the repository, which the Workers site uses, is still that of 24 December until the next `npm run catalog:sync`.
 

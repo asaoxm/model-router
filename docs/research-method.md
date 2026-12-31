@@ -14,7 +14,6 @@ artifacts.
 | Id | Source | Used for | Terms |
 | --- | --- | --- | --- |
 | S1 | models.dev `api.json` | identity, modalities, context, max output, features, list prices, per-provider offerings | MIT |
-| S2 | OpenRouter public `GET /api/v1/models` | cross-check prices, knowledge cutoff, supported parameters, entries absent from S1 | Public API, attribution |
 | S3 | Aider polyglot leaderboard (`polyglot_leaderboard.yml`) | code affinity | Public leaderboard; metric + link only |
 | S4 | SWE-bench leaderboard, Verified split (inline `leaderboard-data` JSON) | code and agentic tool-use affinity | Public leaderboard; metric + link only |
 
@@ -37,9 +36,8 @@ A canonical model is one model identity, not one provider replica:
 
 A provider row becomes an *offering* of that canonical model. Resellers
 (`openrouter`, `vercel`, `groq`, …) are offerings, never extra models.
-A public OpenRouter entry with no models.dev twin becomes a record only when it
-is chat-capable; its base id defines identity (`:free`/`:batch` variants are not
-separate models).
+Until 31 December 2026 OpenRouter's public list was also read, as source S2. The saved
+October data still names it ([decision 0058](decisions/0058-no-openrouter-list.md)).
 
 Chat-capable means input includes `text` and output includes `text`. Non-chat
 models (embedding, image, audio, video) are excluded from the count, and nothing

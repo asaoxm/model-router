@@ -1,6 +1,6 @@
 # 0056: A daily check for new models that asks before risky changes
 
-Date: 2026-12-30. Status: accepted. Extends [0045](0045-smart-ranks-by-value.md) and [0050](0050-local-first-any-language.md).
+Date: 2026-12-30. Status: accepted, changed by [0058](0058-no-openrouter-list.md). Extends [0045](0045-smart-ranks-by-value.md) and [0050](0050-local-first-any-language.md).
 
 ## Problem
 

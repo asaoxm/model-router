@@ -42,19 +42,6 @@ const input: BuildInput = {
       },
     },
   },
-  openrouter: {
-    data: [
-      {
-        id: "acme/big-2",
-        name: "Acme Big 2",
-        context_length: 250_000,
-        pricing: { prompt: "0.00002", completion: "0.00004" },
-        supported_parameters: ["tools", "response_format", "reasoning"],
-        knowledge_cutoff: "2026-02",
-        architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
-      },
-    ],
-  },
   aiderYaml: "- model: Acme Big 2\n  pass_rate_2: 68\n  date: 2026-10-01\n",
   swebench: [
     {
@@ -120,8 +107,8 @@ describe("research build", () => {
   });
 
   it("merges identity, limits, features and the cheapest price", () => {
-    expect(big.limits.contextWindow?.value).toBe(250_000);
-    expect(big.limits.knowledgeCutoff?.value).toBe("2026-02");
+    expect(big.limits.contextWindow?.value).toBe(200_000);
+    expect(big.limits.knowledgeCutoff?.value).toBe("2026-01");
     expect(big.features.tools?.value).toBe(true);
     expect(big.features.vision?.value).toBe(true);
     expect(big.pricing.inputPerMTok?.value).toBe("10");

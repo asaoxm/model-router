@@ -101,7 +101,7 @@ export function NewModels() {
         <summary className="state-layer min-h-12 cursor-pointer rounded-lg py-3 type-label-large text-primary">About these checks</summary>
         <div className="space-y-3 type-body-medium text-on-surface-variant">
           <p>
-            Once a day this computer reads the public lists of models.dev, OpenRouter and Epoch AI. Your prompts and keys are not sent to them.
+            Once a day this computer reads the public lists of models.dev and Epoch AI. Your prompts and keys are not sent to them.
             An estimated score comes from price, size and release date, so treat it as a first guess.
           </p>
           {waiting ? <p>{waiting === 1 ? "1 large price change is" : `${waiting} large price changes are`} used after two days, if the price stays.</p> : null}

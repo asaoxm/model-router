@@ -35,15 +35,6 @@ export const RESEARCH_SOURCES: Source[] = [
     kind: "json",
   },
   {
-    id: "S2",
-    title: "OpenRouter public model list",
-    url: "https://openrouter.ai/api/v1/models",
-    file: "openrouter.json",
-    license: "Public API; attribution required",
-    usedFor: ["pricing cross-check", "supported parameters", "knowledge cutoff", "availability"],
-    kind: "json",
-  },
-  {
     id: "S3",
     title: "Aider polyglot leaderboard",
     url: "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_data/polyglot_leaderboard.yml",

@@ -4,7 +4,6 @@ import type { ModelsDevModel, ModelsDevProvider, Payload } from "../build";
 
 export const SOURCES = {
   modelsDev: { name: "models.dev", url: "https://models.dev/api.json", maxBytes: 40_000_000 },
-  openRouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1/models", maxBytes: 15_000_000 },
   epoch: { name: "Epoch AI", url: "https://epoch.ai/data/benchmark_data.zip", maxBytes: 30_000_000 },
 } as const;
 export type SourceId = keyof typeof SOURCES;

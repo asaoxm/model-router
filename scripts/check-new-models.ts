@@ -2,7 +2,7 @@
  * Replays the daily check for new models on saved lists: hides every model released in the last 30 days, runs the
  * check, and counts what it finds. Needs no internet, no key and no model call.
  *
- *   npx tsx scripts/check-new-models.ts <folder with modelsdev.json, openrouter.json and epoch.zip> [sample file]
+ *   npx tsx scripts/check-new-models.ts <folder with modelsdev.json and epoch.zip> [sample file]
  *
  * The sample file gets 100 joins (one offer to one model) to check by hand.
  */
@@ -12,7 +12,6 @@ import { buildSnapshot } from "../server/catalog/build";
 import { readEpochArchive } from "../server/catalog/local/zip";
 import { loadCatalogIndex } from "../server/catalog/load";
 import type { CatalogSnapshot } from "../server/catalog/schema";
-import { parseOpenRouter, withOpenRouter } from "../server/catalog/watch/openrouter";
 import { SOURCES, parseModelsDev } from "../server/catalog/watch/sources";
 import { usualSuggestions } from "../server/catalog/watch/suggestions";
 import { memoryWatchStore } from "../server/catalog/watch/memory";
@@ -24,14 +23,16 @@ import { createValueRouter, isSpecialPurpose, parseValueArtifact } from "../serv
 
 const [folder, sampleFile] = process.argv.slice(2);
 if (!folder) throw new Error("Usage: npx tsx scripts/check-new-models.ts <folder> [sample file]");
-const files: Record<string, string> = { [SOURCES.modelsDev.url]: "modelsdev.json", [SOURCES.openRouter.url]: "openrouter.json", [SOURCES.epoch.url]: "epoch.zip" };
+const files: Record<string, string> = { [SOURCES.modelsDev.url]: "modelsdev.json", [SOURCES.epoch.url]: "epoch.zip" };
 const saved = (name: string) => readFileSync(join(folder, name));
 const text = (name: string) => JSON.parse(saved(name).toString("utf8")) as unknown;
 const DAY = 86_400_000;
 
-const listed = parseOpenRouter(text("openrouter.json"));
-const now = Math.max(...listed.map(({ created }) => created)) * 1000 + DAY;
-const { snapshot: all } = buildSnapshot(withOpenRouter(parseModelsDev(text("modelsdev.json")), listed), new Date(now).toISOString());
+const payload = parseModelsDev(text("modelsdev.json"));
+/** The day after the newest release on the list. Announced dates in the future do not count. */
+const dates = Object.values(payload).flatMap(({ models }) => Object.values(models ?? {}).map(({ release_date }) => Date.parse(release_date ?? ""))).filter((date) => date <= Date.now());
+const now = dates.reduce((a, b) => Math.max(a, b), 0) + DAY;
+const { snapshot: all } = buildSnapshot(payload, new Date(now).toISOString());
 const cut = new Date(now - 30 * DAY).toISOString().slice(0, 10);
 const hidden = new Set(all.models.filter(({ releaseDate }) => releaseDate !== undefined && releaseDate >= cut).map(({ id }) => id));
 const endpoints = all.endpoints.filter(({ modelId }) => !hidden.has(modelId));

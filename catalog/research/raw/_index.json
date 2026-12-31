@@ -19,24 +19,6 @@
     "contentType": "application/json"
   },
   {
-    "id": "S2",
-    "url": "https://openrouter.ai/api/v1/models",
-    "file": "openrouter.json",
-    "status": 200,
-    "bytes": 810208,
-    "sha256": "7c8d127c5244b6af3167c9459ac07d6da5e87fd53f57a2a7bf1fe1e1b29e8686",
-    "retrievedAt": "2026-10-31T08:13:31.144Z",
-    "license": "Public API; attribution required",
-    "title": "OpenRouter public model list",
-    "usedFor": [
-      "pricing cross-check",
-      "supported parameters",
-      "knowledge cutoff",
-      "availability"
-    ],
-    "contentType": "application/json"
-  },
-  {
     "id": "S3",
     "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_data/polyglot_leaderboard.yml",
     "file": "aider.yml",

@@ -2,9 +2,9 @@ import { CONSOLE_URL, LOGIN_URL } from "../lib/links";
 
 const QUESTIONS = [
   {
-    question: "Is this a drop-in replacement for OpenRouter?",
+    question: "Does this compete with OpenRouter?",
     answer:
-      "The API matches OpenRouter's documented, publicly observable behavior: the same request options, model ID grammar, streaming shape and error envelope. A compatibility matrix records every field and its status.",
+      "No. This is a student project that suggests a model for your task and improves your prompt. It sells no model access and is not affiliated with OpenRouter. It accepts the same request format, so you can use OpenRouter with your own key.",
   },
   {
     question: "Where do model prices and limits come from?",
