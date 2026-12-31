@@ -2,6 +2,7 @@
   "name": "modelrouter-console",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Material 3 admin console for the ModelRouter gateway, served by Next.js and Cloudflare Workers.",
   "type": "module",
   "engines": {

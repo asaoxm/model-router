@@ -36,10 +36,23 @@ Apache 2.0 fits the model itself. Some of the lessons' questions were written by
 
 ## Two things to settle in this repository
 
-1. **It has no licence of its own.** It is public, so people can read it, but without a licence nobody may reuse the code. Pick one: MIT is short and lets people do almost anything with credit. Apache 2.0
-   does the same and adds a patent clause. Check first whether the college has a claim on project work.
+1. **Its licence: settled.** Apache 2.0, the owner's choice on 31 December 2026: see `LICENSE`, and `NOTICE` for credits. It says that contributions come under the same licence. Each contributor still owns
+   what they wrote, unless they agree otherwise in writing.
 2. **It holds raw copies of four public lists** in `catalog/research/raw/`, from the first commit. models.dev is MIT and Aider is Apache 2.0. For the OpenRouter list and the SWE-bench site we found no clear open licence,
    and our own notes say "metric + link only" for SWE-bench. The files are used to rebuild the research data offline, so nothing was removed.
+
+## OpenRouter
+
+Their [terms](https://openrouter.ai/terms) (section 7, updated 31 August 2026) forbid copying information from their site with scripts, and using the service for "otherwise developing a competing service". Our reading:
+
+| | |
+|---|---|
+| Name them, link to them, say that a model is available there | Fine. Their [brand page](https://openrouter.ai/brand) offers official logos, to be used unchanged |
+| Show their models and prices | Fine through models.dev (MIT), which lists 384 of them |
+| Read their list with our daily check, and keep a raw copy | **Not allowed without their permission.** Still in the project, waiting for the owner's decision |
+| Let users connect their own key | Their normal use. Never resell access |
+
+Without their list, the daily check finds 1,345 models instead of 1,350.
 
 ## What a new user gets without our model
 
@@ -59,6 +72,5 @@ Measured on 31 December 2026 with a second Ollama that held only the two models 
 
 ## Next, once the owner agrees
 
-1. Choose the repository's licence and add a list of credits.
-2. Write the model card, then upload the model (2.7 GB) to a public model site.
-3. Change the [setup page](report/setup.md) so that it downloads the model.
+1. Write the model card, then upload the model (2.7 GB) to a public model site.
+2. Change the [setup page](report/setup.md) so that it downloads the model.

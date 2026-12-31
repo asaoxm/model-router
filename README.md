@@ -33,6 +33,10 @@ For a local model, install Ollama in Ubuntu WSL2, run `ollama serve`, then pull 
 - [Safe GitHub upload commands](docs/github-upload.md)
 - [Documentation index](docs/README.md)
 
+## Licence
+
+[Apache 2.0](LICENSE). Data from others keeps its own terms, listed in [NOTICE](NOTICE). This is an independent student project, not affiliated with OpenRouter or any provider named in it.
+
 ---
 
 # ModelRouter Console
